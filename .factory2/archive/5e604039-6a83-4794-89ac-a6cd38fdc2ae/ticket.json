@@ -1,0 +1,451 @@
+{
+  "schema_version": 1,
+  "ticket_id": "5e604039-6a83-4794-89ac-a6cd38fdc2ae",
+  "revision": 19,
+  "title": "indigo_agent_scheduler: clearer reason for a deferred task without a project",
+  "description": "While the project time accounting is on, a task without @project is DEFERRED with the reason 'no @project, accounting is on'. The owner chose a clearer text: 'no project given, the accounting runs only tasks of known projects'. Change the reason in indigo_drivers/agent_scheduler/indigo_agent_scheduler_accounting.c (around line 98), keep the flag 'no project' unchanged, update every place that quotes the old text (indigo_docs/PROPERTIES.md, indigo_drivers/agent_scheduler/doc/SCHEDULER.md, indigo_docs/INDIGO_SCHEDULER_GUIDE.md, SCHEDULER_DATA_MODEL.md if it has it, scheduler.html if it matches it), the unit and integration test assertions, and bump DRIVER_VERSION.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-29T23:32:31.054310Z",
+  "status": "closed",
+  "branch": "ticket/5e604039-6a83-4794-89ac-a6cd38fdc2ae",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "371fcfbd-9682-47a1-9a2d-6779ff68f90b",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "3a0c612f-20fb-4a53-92ae-0bc5cb6b4fe8",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-29T23:36:19.501306Z",
+          "last_activity_at": "2026-12-29T23:58:39.337076Z",
+          "ended_at": "2026-12-29T23:58:39.337076Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1339835.77,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T23:36:19.501306Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/5e604039-6a83-4794-89ac-a6cd38fdc2ae"
+        },
+        {
+          "at": "2026-12-29T23:58:39.337076Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 1339835.77,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "0cfdcec0-8f51-4d19-be3a-e17ae1f476b9",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "4463c7d9-377e-45ee-8338-8ef812b173c6",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-29T23:58:39.337125Z",
+          "last_activity_at": "2026-12-29T23:59:56.937760Z",
+          "ended_at": "2026-12-29T23:59:56.937760Z",
+          "outcome": {
+            "summary": "Read the 8-file diff at 8438196874; git grep (excluding .factory2) finds no remaining 'no @project' and the new text in exactly the 9 expected places; scheduler.html and other clients do not match on the reason text; the reason reaches only INDIGO_VALUE_SIZE buffers (scheduler_task_deferred, urgent-task message, task row account_reason) and the 1024-byte task row, never waiting_reason or SCHEDULER_CONDITIONS_REASON_SIZE; doc context read in the guide, PROPERTIES.md and SCHEDULER.md; DRIVER_VERSION 0x03000068 to 0x03000069. Tests not rerun; relied on the recorded whitespace, unit and integration checks.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 77600.635,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T23:58:39.337125Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-29T23:59:56.937760Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Read the 8-file diff at 8438196874; git grep (excluding .factory2) finds no remaining 'no @project' and the new text in exactly the 9 expected places; scheduler.html and other clients do not match on the reason text; the reason reaches only INDIGO_VALUE_SIZE buffers (scheduler_task_deferred, urgent-task message, task row account_reason) and the 1024-byte task row, never waiting_reason or SCHEDULER_CONDITIONS_REASON_SIZE; doc context read in the guide, PROPERTIES.md and SCHEDULER.md; DRIVER_VERSION 0x03000068 to 0x03000069. Tests not rerun; relied on the recorded whitespace, unit and integration checks."
+        }
+      ],
+      "result": {
+        "summary": "Read the 8-file diff at 8438196874; git grep (excluding .factory2) finds no remaining 'no @project' and the new text in exactly the 9 expected places; scheduler.html and other clients do not match on the reason text; the reason reaches only INDIGO_VALUE_SIZE buffers (scheduler_task_deferred, urgent-task message, task row account_reason) and the 1024-byte task row, never waiting_reason or SCHEDULER_CONDITIONS_REASON_SIZE; doc context read in the guide, PROPERTIES.md and SCHEDULER.md; DRIVER_VERSION 0x03000068 to 0x03000069. Tests not rerun; relied on the recorded whitespace, unit and integration checks.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 77600.635,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "615fd51b-2a71-456e-a9e9-e8f337ba7206",
+      "event": "ticket/created",
+      "at": "2026-12-29T23:32:31.055058Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "cb7e1178-8bae-42c1-bc8c-771eba0cbb9c",
+      "event": "ticket/confirmed",
+      "at": "2026-12-29T23:36:09.277459Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "33170a0b-5498-469b-b3ed-12d16d4a9888",
+      "event": "task/progress",
+      "at": "2026-12-29T23:36:19.501461Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "371fcfbd-9682-47a1-9a2d-6779ff68f90b",
+      "text": "Implementation started on branch ticket/5e604039-6a83-4794-89ac-a6cd38fdc2ae"
+    },
+    {
+      "event_id": "b7480863-bade-4d02-82eb-d365c40f0523",
+      "event": "ticket/started",
+      "at": "2026-12-29T23:36:19.502249Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/5e604039-6a83-4794-89ac-a6cd38fdc2ae",
+      "base": "scheduler_accounting"
+    },
+    {
+      "event_id": "3e244771-5dd2-4995-b16a-e10a3d85a5e9",
+      "event": "task/progress",
+      "at": "2026-12-29T23:36:45.847330Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "371fcfbd-9682-47a1-9a2d-6779ff68f90b",
+      "text": "Implementer started: replacing deferred reason text and checking buffers",
+      "attempt_id": "3a0c612f-20fb-4a53-92ae-0bc5cb6b4fe8",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "b7b919bd-2d0b-4b1b-bf0d-e0899ead8ed6",
+      "event": "task/progress",
+      "at": "2026-12-29T23:37:23.620024Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "371fcfbd-9682-47a1-9a2d-6779ff68f90b",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "dfb256b2-bcfe-46f9-9816-f9b97731a698",
+      "event": "task/progress",
+      "at": "2026-12-29T23:37:23.739025Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "371fcfbd-9682-47a1-9a2d-6779ff68f90b",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d994c605-3f16-413e-b20c-41dd42b4c275",
+      "event": "task/progress",
+      "at": "2026-12-29T23:37:23.743385Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "371fcfbd-9682-47a1-9a2d-6779ff68f90b",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "5170c43e-b985-4653-98bf-9bd4b170bdc7",
+      "event": "task/progress",
+      "at": "2026-12-29T23:46:01.759139Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "371fcfbd-9682-47a1-9a2d-6779ff68f90b",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "5f9de5fa-8cd3-4699-a8ca-f728a6cb663c",
+      "event": "check/passed",
+      "at": "2026-12-29T23:46:01.764334Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "8438196874f8eaf6c4b0e63735843ba218bec2b1",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "914fb6d8-dcc6-45ad-afba-fa369b6f9544",
+      "event": "task/progress",
+      "at": "2026-12-29T23:46:30.538320Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "371fcfbd-9682-47a1-9a2d-6779ff68f90b",
+      "text": "Configured checks passed; running full scheduler integration suite"
+    },
+    {
+      "event_id": "ef6b4f59-e34a-4053-9ccf-d49de052f203",
+      "event": "task/progress",
+      "at": "2026-12-29T23:46:30.731367Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "371fcfbd-9682-47a1-9a2d-6779ff68f90b",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "cb1c0b8a-d88e-4001-81ab-3e3ddfea1cae",
+      "event": "task/progress",
+      "at": "2026-12-29T23:58:04.535552Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "371fcfbd-9682-47a1-9a2d-6779ff68f90b",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "faf46be8-183d-4a45-a503-5b7352a716d2",
+      "event": "check/passed",
+      "at": "2026-12-29T23:58:04.541032Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "8438196874f8eaf6c4b0e63735843ba218bec2b1",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "041e7004-cc1b-4fe2-a1cb-3c815793eea2",
+      "event": "task/progress",
+      "at": "2026-12-29T23:58:16.274643Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "371fcfbd-9682-47a1-9a2d-6779ff68f90b",
+      "text": "Integration suite 388/388 passed; implementation done"
+    },
+    {
+      "event_id": "3c844ec8-0d04-46a2-bf71-56b5b9d1fba3",
+      "event": "task/progress",
+      "at": "2026-12-29T23:58:39.337199Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0cfdcec0-8f51-4d19-be3a-e17ae1f476b9",
+      "text": "Review started"
+    },
+    {
+      "event_id": "119d4c06-ccd6-4d63-9361-731aac9fd99f",
+      "event": "review/started",
+      "at": "2026-12-29T23:58:39.337948Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "495b671c-ffed-460d-b26b-f38f768d1274",
+      "event": "task/progress",
+      "at": "2026-12-29T23:58:51.347389Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0cfdcec0-8f51-4d19-be3a-e17ae1f476b9",
+      "text": "Reviewer started: reading diff",
+      "attempt_id": "4463c7d9-377e-45ee-8338-8ef812b173c6",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "1d1f8493-8983-44a2-9858-b42eda44180b",
+      "event": "task/progress",
+      "at": "2026-12-29T23:59:56.937881Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0cfdcec0-8f51-4d19-be3a-e17ae1f476b9",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "f35d302e-8701-460d-89f5-4f86d79485dc",
+      "event": "review/passed",
+      "at": "2026-12-29T23:59:56.938482Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0cfdcec0-8f51-4d19-be3a-e17ae1f476b9",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "8438196874f8eaf6c4b0e63735843ba218bec2b1",
+      "returned": 0
+    },
+    {
+      "event_id": "a1ce1ff9-b7fc-405a-b751-d38186c04269",
+      "event": "ticket/closed",
+      "at": "2026-12-30T00:01:42.835865Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-30T00:01:42.835835Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "dc289ba63d5393553e16ff82bbeda7df98a519c2"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_accounting",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "8438196874f8eaf6c4b0e63735843ba218bec2b1",
+        "tree": "0461b752fb23e8b1504582c069681d705456b446",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T23:37:23.738363Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/5e604039-6a83-4794-89ac-a6cd38fdc2ae/0461b752fb23-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "8438196874f8eaf6c4b0e63735843ba218bec2b1",
+        "tree": "0461b752fb23e8b1504582c069681d705456b446",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T23:46:01.758433Z",
+        "duration_s": 518.0,
+        "log": "/tmp/factory-flow/5e604039-6a83-4794-89ac-a6cd38fdc2ae/0461b752fb23-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-agent-scheduler",
+        "commit": "8438196874f8eaf6c4b0e63735843ba218bec2b1",
+        "tree": "0461b752fb23e8b1504582c069681d705456b446",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T23:58:04.534412Z",
+        "duration_s": 693.8,
+        "log": "/tmp/factory-flow/5e604039-6a83-4794-89ac-a6cd38fdc2ae/0461b752fb23-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the 8-file diff at 8438196874; git grep (excluding .factory2) finds no remaining 'no @project' and the new text in exactly the 9 expected places; scheduler.html and other clients do not match on the reason text; the reason reaches only INDIGO_VALUE_SIZE buffers (scheduler_task_deferred, urgent-task message, task row account_reason) and the 1024-byte task row, never waiting_reason or SCHEDULER_CONDITIONS_REASON_SIZE; doc context read in the guide, PROPERTIES.md and SCHEDULER.md; DRIVER_VERSION 0x03000068 to 0x03000069. Tests not rerun; relied on the recorded whitespace, unit and integration checks.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "8438196874f8eaf6c4b0e63735843ba218bec2b1",
+        "tree": "0461b752fb23e8b1504582c069681d705456b446",
+        "at": "2026-12-29T23:59:56.937737Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "dc289ba63d5393553e16ff82bbeda7df98a519c2",
+      "tree": "0461b752fb23e8b1504582c069681d705456b446",
+      "base": "scheduler_accounting",
+      "at": "2026-12-30T00:01:42.696030Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-29T23:32:31.054310Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-29T23:36:09.277428Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1417436.405,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 25,
+    "sha256": "9a7af337317a8b8c637c25cce7d397314ede5f48c1d81c324f28af77e072bb7f"
+  }
+}

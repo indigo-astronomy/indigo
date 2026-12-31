@@ -157,6 +157,9 @@ typedef struct {
 	char waiting_reason[128];
 	// the verdict of the measured sky conditions over the passes, not saved; a new task has passed them since before the first observation
 	scheduler_conditions_track conditions;
+	// the project of @project in the project table, see scheduler_projects_resolve(): the slot + 1, 0 for none or unknown, valid while account_generation equals the generation of the table; account_generation 0 means not looked up, after a create or an edit
+	int account;
+	unsigned account_generation;
 	// the sky data, NULL while the task does not need it
 	scheduler_task_sky *sky;
 	indigo_property *property;

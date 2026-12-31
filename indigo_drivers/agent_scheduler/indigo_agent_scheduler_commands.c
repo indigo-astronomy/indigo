@@ -285,6 +285,10 @@ static void reject(indigo_device *device, indigo_property *property, const char 
 	va_end(args);
 	// only a request is rejected, outside a pass nothing waits for publication
 	assert(!PRIVATE_DATA->publication.deferred);
+	// every item is sent, so that a client learns the kept values it has to roll back to
+	for (int i = 0; i < property->count; i++) {
+		property->items[i].do_update = true;
+	}
 	property->state = INDIGO_ALERT_STATE;
 	indigo_update_property(device, property, "%s", message);
 }
@@ -623,7 +627,15 @@ static void urgent_task(indigo_device *device, indigo_property *request) {
 	// the urgent task is not saved, but the next task ID it advanced is
 	schedule_save(device);
 	URGENT_TASK_PROPERTY->state = INDIGO_OK_STATE;
-	indigo_update_property(device, URGENT_TASK_PROPERTY, PRIVATE_DATA->started ? NULL : "Urgent task queued, but the scheduler is not running");
+	// an urgent task the accounting keeps from starting, without a known project for example, is accepted with a warning
+	scheduler_model model;
+	build_model(device, &model);
+	char reason[INDIGO_VALUE_SIZE];
+	if (scheduler_task_deferred(&model, PRIVATE_DATA->tasks + slot, model.now, reason, sizeof(reason)) != ACCOUNT_OK) {
+		indigo_update_property(device, URGENT_TASK_PROPERTY, "Urgent task '%s' accepted, it is deferred: %s", header.name, reason);
+	} else {
+		indigo_update_property(device, URGENT_TASK_PROPERTY, PRIVATE_DATA->started ? NULL : "Urgent task queued, but the scheduler is not running");
+	}
 	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 }
 
@@ -846,6 +858,10 @@ static void refuse_abort_task(indigo_device *device, const char *format, ...) {
 	if (ABORT_PROCESS_PROPERTY->state != INDIGO_BUSY_STATE) {
 		ABORT_PROCESS_PROPERTY->state = INDIGO_ALERT_STATE;
 	}
+	// every item is sent, so that a client that turned ABORT_TASK on learns it is off
+	for (int i = 0; i < ABORT_PROCESS_PROPERTY->count; i++) {
+		ABORT_PROCESS_PROPERTY->items[i].do_update = true;
+	}
 	indigo_update_property(device, ABORT_PROCESS_PROPERTY, "%s", message);
 }
 
@@ -942,6 +958,11 @@ static void abort_process(indigo_device *device, indigo_property *request) {
 	} else if (PRIVATE_DATA->phase == RUN_STOPPING && (PRIVATE_DATA->stop == STOP_PREEMPT || PRIVATE_DATA->stop == STOP_ABORT_TASK)) {
 		set_stop_reason(device, STOP_ABORT);
 	}
+	// an ABORT while the shutdown hook waits for a sequence of another client stops the scheduler without the hook, unless the unsafe hold is already aborting that sequence: that wait is limited by STOP_TIMEOUT and the hook runs after it
+	bool hold_aborts = PRIVATE_DATA->phase == RUN_STOPPING && PRIVATE_DATA->stop == STOP_UNSAFE && PRIVATE_DATA->current < 0;
+	if (PRIVATE_DATA->stop_requested && PRIVATE_DATA->shutdown_state == SHUTDOWN_WAITS && !hold_aborts) {
+		PRIVATE_DATA->shutdown_state = SHUTDOWN_GIVEN_UP;
+	}
 	if (PRIVATE_DATA->started) {
 		request_stop(device, INDIGO_ALERT_STATE, "Scheduler aborted");
 	} else {
@@ -1012,11 +1033,22 @@ void command_handler(indigo_device *device, void *data) {
 	indigo_property *request = command->property;
 	// a task deleted after the request was queued leaves its slot free or to a new task, whose property is the same object under another name
 	bool task_target = false, task_found = false;
-	for (int i = 0; i < MAX_TASKS && !task_target; i++) {
+	for (int i = 0; i < MAX_TASKS && !task_target && !command->accounting; i++) {
 		scheduler_task *task = PRIVATE_DATA->tasks + i;
 		if (task->property == command->target) {
 			task_target = true;
 			task_found = task->used && task->stored && indigo_property_match_changeable(task->property, request);
+		}
+	}
+	// a semester or project property deleted after the request was queued, or defined again meanwhile, is found by name
+	if (command->accounting) {
+		command->target = accounting_target(device, request);
+		if (command->target == NULL) {
+			indigo_send_message(device, ALERT_PROPERTY, "Property '%s' no longer exists", request->name);
+			indigo_release_property(request);
+			free(command);
+			pass_unless_restoring(device);
+			return;
 		}
 	}
 	if (task_target && !task_found) {
@@ -1034,7 +1066,9 @@ void command_handler(indigo_device *device, void *data) {
 		command->target->state = INDIGO_BUSY_STATE;
 		indigo_update_property(device, command->target, NULL);
 	}
-	if (indigo_property_match_changeable(ADD_TASK_PROPERTY, request)) {
+	if (command->accounting) {
+		accounting_request(device, command->target, request, command->config_reader);
+	} else if (indigo_property_match_changeable(ADD_TASK_PROPERTY, request)) {
 		add_task(device, request, command->config_reader);
 	} else if (indigo_property_match_changeable(DELETE_TASK_PROPERTY, request)) {
 		delete_task(device, request);
@@ -1072,9 +1106,15 @@ void command_handler(indigo_device *device, void *data) {
 		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 	} else if (indigo_property_match_changeable(CLEAR_HISTORY_PROPERTY, request)) {
 		CLEAR_HISTORY_ITEM->sw.value = false;
-		if (clear_history(device)) {
+		char archive[512];
+		if (clear_history(device, archive, sizeof(archive))) {
 			CLEAR_HISTORY_PROPERTY->state = INDIGO_OK_STATE;
-			indigo_update_property(device, CLEAR_HISTORY_PROPERTY, NULL);
+			if (*archive) {
+				const char *name = strrchr(archive, INDIGO_PATH_SEPATATOR);
+				indigo_update_property(device, CLEAR_HISTORY_PROPERTY, "History cleared, the old log is kept as %s", name != NULL ? name + 1 : archive);
+			} else {
+				indigo_update_property(device, CLEAR_HISTORY_PROPERTY, NULL);
+			}
 			schedule_save(device);
 		} else {
 			reject(device, CLEAR_HISTORY_PROPERTY, "The history log could not be cleared, the history is kept");
@@ -1149,8 +1189,7 @@ void command_handler(indigo_device *device, void *data) {
 		// only a relative BASE with a '.' or '..' folder or with %nS, %I or %M is refused
 		indigo_item *base = indigo_get_item(request, AGENT_SCHEDULER_DATA_DIR_BASE_ITEM_NAME);
 		if (base != NULL && !scheduler_base_valid(indigo_get_text_item_value(base))) {
-			DATA_DIR_PROPERTY->state = INDIGO_ALERT_STATE;
-			indigo_update_property(device, DATA_DIR_PROPERTY, "The relative base folder '%s' must not have a '.' or '..' folder or %%nS, %%I or %%M", indigo_get_text_item_value(base));
+			reject(device, DATA_DIR_PROPERTY, "The relative base folder '%s' must not have a '.' or '..' folder or %%nS, %%I or %%M", indigo_get_text_item_value(base));
 		} else {
 			indigo_property_copy_values(DATA_DIR_PROPERTY, request, false);
 			DATA_DIR_PROPERTY->state = INDIGO_OK_STATE;

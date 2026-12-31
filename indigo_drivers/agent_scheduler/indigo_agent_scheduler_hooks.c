@@ -393,16 +393,24 @@ static bool end_hold(indigo_device *device, time_t now) {
 	return false;
 }
 
+// a sequence started by hand that runs when the hold begins is aborted, once per hold; true when it was aborted, the next decision comes after its stop
+bool abort_hand_sequence(indigo_device *device) {
+	if (PRIVATE_DATA->hold != HOLD_RUN || PRIVATE_DATA->hand_abort_done) {
+		return false;
+	}
+	PRIVATE_DATA->hand_abort_done = true;
+	PRIVATE_DATA->current = -1;
+	PRIVATE_DATA->kind = RUN_TASK;
+	INDIGO_COPY_VALUE(PRIVATE_DATA->stop_message, "");
+	indigo_send_message(device, NULL, "A sequence started by hand was aborted by unsafe conditions");
+	begin_stop(device, STOP_UNSAFE);
+	return true;
+}
+
 // a decision during the hold; true when it is taken, false when the hold ended and the normal decision follows
 bool process_hold(indigo_device *device, time_t now, bool occupied) {
 	if (occupied) {
-		if (PRIVATE_DATA->hold == HOLD_RUN && !PRIVATE_DATA->hand_abort_done) {
-			PRIVATE_DATA->hand_abort_done = true;
-			PRIVATE_DATA->current = -1;
-			PRIVATE_DATA->kind = RUN_TASK;
-			INDIGO_COPY_VALUE(PRIVATE_DATA->stop_message, "");
-			indigo_send_message(device, NULL, "A sequence started by hand was aborted by unsafe conditions");
-			begin_stop(device, STOP_UNSAFE);
+		if (abort_hand_sequence(device)) {
 			return true;
 		}
 		// a sequence started by hand during the hold may be the operator closing the roof, it is left alone

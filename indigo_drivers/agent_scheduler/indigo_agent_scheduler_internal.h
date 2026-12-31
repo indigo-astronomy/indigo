@@ -49,6 +49,8 @@
 #include "indigo_agent_scheduler_night.h"
 #include "indigo_agent_scheduler_task.h"
 #include "indigo_agent_scheduler_records.h"
+#include "indigo_agent_scheduler_accounting.h"
+#include "indigo_agent_scheduler_accounting_props.h"
 #include "indigo_agent_scheduler_history.h"
 #include "indigo_agent_scheduler_script.h"
 #include "indigo_agent_scheduler_observe.h"
@@ -59,6 +61,10 @@
 
 #define TASKS_GROUP								"Tasks"
 #define AGENTS_GROUP							"Agents"
+#define HISTORY_GROUP							"History"
+#define ACCOUNTING_GROUP					"Accounting"
+#define SEMESTERS_AND_PROJECTS_GROUP	"Semesters and Projects"
+#define SETTINGS_GROUP						"Settings"
 #define ESTIMATE_TIMEOUT					10
 // the most runs of a plan; a task that could still run after the plan was cut off by this limit, see indigo_scheduler_plan_cut(), is unplanned with PLAN_FULL_REASON
 #define MAX_PLAN_RUNS							256
@@ -202,6 +208,13 @@ typedef enum {
 	DEFAULTS_UNSUPPORTED
 } defaults_check;
 
+// the shutdown hook of a requested stop, SCHEDULER.md "Hooks": due, waiting for the end of a sequence of another client, which is told once per stop, or given up by an ABORT during that wait
+typedef enum {
+	SHUTDOWN_DUE = 0,
+	SHUTDOWN_WAITS,
+	SHUTDOWN_GIVEN_UP
+} shutdown_wait;
+
 typedef enum {
 	NIGHT_NOTICE_NONE = 0,
 	NIGHT_NOTICE_OK,
@@ -221,8 +234,9 @@ typedef struct {
 	double plan_due;
 	// an input of the plan changed since the last plan, not only the time or the progress of the runs: the last VISIBILITY plan seeds the next one but is not kept as it is
 	bool plan_changed;
-	// the configuration is saved at save_due, 0 when nothing is to be saved
+	// the configuration is saved at save_due, 0 when nothing is to be saved; save_now tells that schedule_save_now() asked for the save at the end of the pass, which a later schedule_save() then does not postpone
 	double save_due;
+	bool save_now;
 } scheduler_due;
 
 // the message-less publications a pass collects, SCHEDULER.md "Publishing": the values are applied to the properties where they change, the bus learns them once at the end of the pass in the order of the bits
@@ -236,8 +250,11 @@ typedef enum {
 	PUBLISH_HISTORY = 1 << 6,
 	PUBLISH_PLAN = 1 << 7,
 	PUBLISH_TIMELINE = 1 << 8,
+	PUBLISH_PROJECTS_DEFINE = 1 << 9,
+	PUBLISH_PROJECTS_UPDATE = 1 << 10,
+	PUBLISH_CURRENT_SEMESTER = 1 << 11,
 	// two bits per role, define and update, from PUBLISH_SELECTORS on
-	PUBLISH_SELECTORS = 1 << 9
+	PUBLISH_SELECTORS = 1 << 12
 } publish_bit;
 
 #define PUBLISH_SELECTOR_DEFINE(role)	(PUBLISH_SELECTORS << (2 * (role)))
@@ -296,6 +313,8 @@ typedef struct {
 	indigo_property *safety_missing_property;
 	indigo_property *agents_property;
 	indigo_property *agent_list_properties[ROLE_COUNT];
+	// the project time accounting, SCHEDULER.md "Project time accounting": the semesters, the projects, their allocations and their properties
+	scheduler_accounting_agent accounting;
 	// the agents listed by the selectors, sorted, and the generation of the observed agents they were taken from
 	char listed[ROLE_COUNT][MAX_ROLE_AGENTS][INDIGO_NAME_SIZE];
 	int listed_count[ROLE_COUNT];
@@ -366,6 +385,9 @@ typedef struct {
 	char stop_text[INDIGO_VALUE_SIZE];
 	bool startup_pending;
 	bool shutdown_ran;
+	// reset by the request of a stop; a shutdown hook the wrapper refused is not started again before shutdown_retry, 0 when the Busy update of the other sequence has arrived
+	shutdown_wait shutdown_state;
+	double shutdown_retry;
 	bool idle_hook_done;
 	// an idle hook that names no task is reported once per idle period, without keeping the hook from starting once it does
 	bool idle_hook_reported;
@@ -378,6 +400,8 @@ typedef struct {
 	bool standby;
 	// the standby before the current run started, put back when the wrapper refuses the run
 	bool start_standby;
+	// the unsafe hold when the current run started: a hold that began during a start the wrapper refused aborts the other sequence
+	hold_kind start_hold;
 	night_notice notice;
 	// hooks that run back to back: a task serving two of them runs once
 	int chain_slot;
@@ -459,6 +483,8 @@ typedef struct scheduler_command {
 	indigo_property *property;
 	indigo_property *target;
 	bool config_reader;
+	// the target is an accounting property, found again by name on the handler: a semester or project property can be deleted or defined again meanwhile
+	bool accounting;
 	struct scheduler_command *previous, *next;
 } scheduler_command;
 
@@ -483,6 +509,8 @@ extern const char *agent_name(indigo_device *device, agent_role role);
 // indigo_agent_scheduler_persist.c
 extern void save_config(indigo_device *device);
 extern void schedule_save(indigo_device *device);
+extern void schedule_save_now(indigo_device *device);
+extern void write_event(indigo_device *device, scheduler_record_kind kind, const char *project, bool charged, long long charge, const char *reason);
 extern bool history_log_path(indigo_device *device, char *path, size_t size);
 extern double site_longitude(indigo_device *device);
 extern void load_history(indigo_device *device);
@@ -491,7 +519,7 @@ extern void finish_record(indigo_device *device, scheduler_record *record);
 extern void begin_event(indigo_device *device, scheduler_record_kind kind, const char *reason);
 extern void end_event(indigo_device *device, scheduler_record_kind kind);
 extern void write_shutdown_records(indigo_device *device);
-extern bool clear_history(indigo_device *device);
+extern bool clear_history(indigo_device *device, char *archive, size_t size);
 
 // indigo_agent_scheduler_publish.c
 extern void define_task_property(indigo_device *device, int slot);
@@ -531,6 +559,7 @@ extern scheduler_process_state process_state(indigo_device *device);
 extern void check_process_transition(indigo_device *device, scheduler_process_state from);
 extern void release_owner(indigo_device *device);
 extern void set_reason(indigo_device *device, const char *reason);
+extern bool task_run_in_progress(indigo_device *device);
 extern bool request_stop(indigo_device *device, indigo_property_state state, const char *text);
 extern void capture_original(indigo_device *device);
 // whether AGENT_SCHEDULER_DATA_DIR.BASE is accepted: a relative SUBDIR prefix without a '.' or '..' folder and without %nS, %I or %M, or any absolute folder
@@ -569,6 +598,7 @@ extern bool process_night(indigo_device *device, time_t now, int slot);
 extern void evaluate_safety(indigo_device *device, time_t now);
 extern bool hold_safe(indigo_device *device, time_t now);
 extern void enter_hold(indigo_device *device);
+extern bool abort_hand_sequence(indigo_device *device);
 extern bool process_hold(indigo_device *device, time_t now, bool occupied);
 
 #if defined(__GNUC__)

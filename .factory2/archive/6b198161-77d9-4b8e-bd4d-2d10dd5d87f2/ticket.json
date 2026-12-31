@@ -1,0 +1,644 @@
+{
+  "schema_version": 1,
+  "ticket_id": "6b198161-77d9-4b8e-bd4d-2d10dd5d87f2",
+  "revision": 28,
+  "title": "indigo_agent_scheduler: fix history logs with Windows line ends losing the project and charge",
+  "description": "Found by the test and coverage review of agent version 3.0.0.109 (f55fc9136).\n\nDEFECT\nA history log saved with CRLF line ends (for example by an editor) is read wrongly. open_log() in indigo_drivers/agent_scheduler/indigo_agent_scheduler_records.c does not strip a trailing CR from header lines, while log_record() strips it from rows. The header is therefore not recognised and rows of the accounting layout are read by the base layout: Project and Charge are lost and appear inside REASON (for example 'P | 0h10 | -'). The file itself is not damaged. The effect on project balances was not checked; check it as part of this ticket.\nFix: strip a trailing CR from header lines as is done for rows. Raise the driver version.\n\nTESTS TO ADD\n1. CRLF log: header and rows, base and accounting layouts, mixed line ends. Must fail before the fix.\n2. Hook refused because another client starts a sequence at the same moment (refuse_start() in indigo_agent_scheduler_exec.c): shutdown hook (current behaviour: reported as could not run, the scheduler stops, no retry), unsafe hook (runs after the other sequence ends), night start hook (runs later, before the first task). Each behaved this way in a temporary probe. Also cover the night end hook, which was not probed.\n3. Night times when the Sun crosses 0h right ascension at the March equinox (_night.c).\n4. History log with many header changes (more than 4 layouts), with random bytes, and with a large number of rows.\n5. The message shown when the history log cannot be written.\n6. CLEAR refused in the running agent when the history log cannot be cleared (Alert state and message); only the function underneath is tested now.\n7. Server clock stepping backwards while the scheduler runs.\n\nA defect found by a new test is reported to the owner before the behaviour is changed. Whether a refused shutdown hook should be retried is an owner decision and is not part of this ticket.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-30T23:54:52.328781Z",
+  "status": "closed",
+  "branch": "ticket/6b198161-77d9-4b8e-bd4d-2d10dd5d87f2",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "1e8029e5-c1c1-4474-b653-2e31f69a35fb",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2f4134d4-8efd-4136-bee2-94dec1c852b3",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T00:00:32.647531Z",
+          "last_activity_at": "2026-12-31T00:32:12.580558Z",
+          "ended_at": "2026-12-31T00:32:12.580558Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1899933.027,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a80ffd7c-2f81-4866-9246-ca881c9c0edb",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-31T00:39:35.722501Z",
+          "last_activity_at": "2026-12-31T00:47:34.952603Z",
+          "ended_at": "2026-12-31T00:47:34.952603Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 479230.102,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T00:00:32.647531Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/6b198161-77d9-4b8e-bd4d-2d10dd5d87f2"
+        },
+        {
+          "at": "2026-12-31T00:32:12.580558Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-31T00:39:35.722501Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-31T00:47:34.952603Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 2379163.129,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "7106f114-cd33-4e3c-8e78-4b28aae885a6",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "fd19965c-6d93-4267-ba14-9aca0621c908",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-31T00:32:12.580605Z",
+          "last_activity_at": "2026-12-31T00:39:35.722416Z",
+          "ended_at": "2026-12-31T00:39:35.722416Z",
+          "outcome": {
+            "summary": "indigo_test/unit/test_agent_scheduler_night.c:125 (test_night_ends_at_the_march_equinox): the comment gives wrong night lengths, 'about 10.4 hours at the equator, 8.8 to 9 at 45 degrees'. A probe with the same inputs gives 10.40 h at the equator and 9.65 to 9.79 h at both +45 and -45 degrees (the hour angle for -12 degrees at latitude 45 also gives 9.7 h). The bounds 8..11 h in the assertion are right; only the comment misleads. Correct it to 'about 10.4 hours at the equator, 9.6 to 9.8 at 45 degrees'.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 443141.811,
+          "tokens": null
+        },
+        {
+          "attempt_id": "c5de0b6a-fe95-447e-89ad-d2c148fa97ee",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-31T00:47:34.952616Z",
+          "last_activity_at": "2026-12-31T00:47:34.952644Z",
+          "ended_at": "2026-12-31T00:47:34.952644Z",
+          "outcome": {
+            "summary": "Recheck: the only change since tree ba72855c is the corrected comment, which matches the probed values (10.40 h; 9.65 to 9.79 h). Limits of the first round still apply: log_with_random_bytes and log_with_many_rows not mutation tested, full suites not rerun by the reviewer, clock step defect confirmed by reading the code only, Linux only.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.028,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T00:32:12.580605Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T00:39:35.722416Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "indigo_test/unit/test_agent_scheduler_night.c:125 (test_night_ends_at_the_march_equinox): the comment gives wrong night lengths, 'about 10.4 hours at the equator, 8.8 to 9 at 45 degrees'. A probe with the same inputs gives 10.40 h at the equator and 9.65 to 9.79 h at both +45 and -45 degrees (the hour angle for -12 degrees at latitude 45 also gives 9.7 h). The bounds 8..11 h in the assertion are right; only the comment misleads. Correct it to 'about 10.4 hours at the equator, 9.6 to 9.8 at 45 degrees'."
+        },
+        {
+          "at": "2026-12-31T00:47:34.952616Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T00:47:34.952644Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck: the only change since tree ba72855c is the corrected comment, which matches the probed values (10.40 h; 9.65 to 9.79 h). Limits of the first round still apply: log_with_random_bytes and log_with_many_rows not mutation tested, full suites not rerun by the reviewer, clock step defect confirmed by reading the code only, Linux only."
+        }
+      ],
+      "result": {
+        "summary": "Recheck: the only change since tree ba72855c is the corrected comment, which matches the probed values (10.40 h; 9.65 to 9.79 h). Limits of the first round still apply: log_with_random_bytes and log_with_many_rows not mutation tested, full suites not rerun by the reviewer, clock step defect confirmed by reading the code only, Linux only.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 443141.839,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "a6faeee7-9ce3-4cdc-ab54-1e99ab2e55bd",
+      "event": "ticket/created",
+      "at": "2026-12-30T23:54:52.329579Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "40b80a73-3cef-43fc-a37b-0f0ecd52ffb8",
+      "event": "ticket/confirmed",
+      "at": "2026-12-31T00:00:21.969290Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "df54bd0d-cbd3-4a95-9c82-882b14b8c345",
+      "event": "ticket/note",
+      "at": "2026-12-31T00:00:22.094268Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Test 2: leave the SHUTDOWN hook case out of this ticket. Its behaviour changes in a separate ticket (retry once the other sequence ends), which adds its test. Set DRIVER_VERSION to 3.0.0.110 here; the other ticket takes 3.0.0.111.",
+      "tokens": null
+    },
+    {
+      "event_id": "6be74422-234d-4eec-8bd4-1281504b3695",
+      "event": "task/progress",
+      "at": "2026-12-31T00:00:32.647622Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1e8029e5-c1c1-4474-b653-2e31f69a35fb",
+      "text": "Implementation started on branch ticket/6b198161-77d9-4b8e-bd4d-2d10dd5d87f2"
+    },
+    {
+      "event_id": "45156eec-fe57-4cf4-9fc0-c39012570955",
+      "event": "ticket/started",
+      "at": "2026-12-31T00:00:32.648183Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/6b198161-77d9-4b8e-bd4d-2d10dd5d87f2",
+      "base": "scheduler_accounting"
+    },
+    {
+      "event_id": "0ba9b266-c954-48bf-ae5e-b0f8c67e027e",
+      "event": "task/progress",
+      "at": "2026-12-31T00:01:11.313326Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1e8029e5-c1c1-4474-b653-2e31f69a35fb",
+      "text": "Implementer launched; reading the code",
+      "attempt_id": "2f4134d4-8efd-4136-bee2-94dec1c852b3",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f7bfc205-745d-446e-ad4c-f513b3ba807c",
+      "event": "task/progress",
+      "at": "2026-12-31T00:04:25.820043Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1e8029e5-c1c1-4474-b653-2e31f69a35fb",
+      "text": "Writing the unit tests: CRLF, many headers, random bytes, many rows, March equinox"
+    },
+    {
+      "event_id": "7097e383-c637-4f3c-a18a-97661b1b3be3",
+      "event": "task/progress",
+      "at": "2026-12-31T00:05:46.194743Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1e8029e5-c1c1-4474-b653-2e31f69a35fb",
+      "text": "Writing the integration tests: refused hooks, unwritable log, refused CLEAR, CRLF balances, clock step"
+    },
+    {
+      "event_id": "9793c13e-7cfd-4bf0-b35b-8013fccb9cd7",
+      "event": "task/progress",
+      "at": "2026-12-31T00:13:04.679231Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1e8029e5-c1c1-4474-b653-2e31f69a35fb",
+      "text": "Running the full scheduler integration suite (2 parallel cases) and flow check"
+    },
+    {
+      "event_id": "d2f7daf1-c09e-40d4-9df8-4d88a0d0b179",
+      "event": "task/progress",
+      "at": "2026-12-31T00:13:05.023319Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1e8029e5-c1c1-4474-b653-2e31f69a35fb",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "29f80adc-92b9-43bf-8b92-23de7d45d1d3",
+      "event": "task/progress",
+      "at": "2026-12-31T00:13:05.142587Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1e8029e5-c1c1-4474-b653-2e31f69a35fb",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "3cb7f8e8-7338-4e43-b92b-97a5cf2e7807",
+      "event": "task/progress",
+      "at": "2026-12-31T00:13:05.147299Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1e8029e5-c1c1-4474-b653-2e31f69a35fb",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "83356805-cafd-4074-ad27-499fe455338f",
+      "event": "task/progress",
+      "at": "2026-12-31T00:20:58.024404Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1e8029e5-c1c1-4474-b653-2e31f69a35fb",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "3ac23bd3-6a07-4e12-b25f-269fdaf37b48",
+      "event": "check/passed",
+      "at": "2026-12-31T00:20:58.029211Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "6b367b48b71eff27251e2e620786f6720af41268",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "ce3cd63f-6cf5-4e20-9624-4658d85479f6",
+      "event": "ticket/note",
+      "at": "2026-12-31T00:31:47.971887Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction: unit case log_with_crlf_line_ends and integration case accounting_log_with_crlf_keeps_projects_and_balances fail with the old open_log() (PROJECT and CHARGE read into REASON) and pass with the fix. Balances: not affected, they come from the saved configuration; with the old code only the history columns were wrong. Results: flow check whitespace and unit passed; scheduler integration suite 402 run, 402 passed; the new integration cases also pass with AddressSanitizer. Defect found by the clock step probe, not changed: update of the sky grid (exec.c, now - sky->start < SKY_REFRESH_INTERVAL) and of the nights (hooks.c refresh_nights, now - nights->built) is skipped while the clock is behind their build time. After a step back of 2 h a task with @target stays 'beyond the forecast' until the clock catches up; after a step back of 3 days START reports that the Sun does not go below the night limit and the night start hook does not run.",
+      "tokens": null
+    },
+    {
+      "event_id": "a6e230b7-848a-4323-b0ad-f1a704809a5a",
+      "event": "task/progress",
+      "at": "2026-12-31T00:31:48.105865Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1e8029e5-c1c1-4474-b653-2e31f69a35fb",
+      "text": "Implementation done: 402/402 integration cases, flow check passed"
+    },
+    {
+      "event_id": "9e2936e2-3d52-4016-8b47-c1026f018751",
+      "event": "task/progress",
+      "at": "2026-12-31T00:32:12.580673Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7106f114-cd33-4e3c-8e78-4b28aae885a6",
+      "text": "Review started"
+    },
+    {
+      "event_id": "eb819766-4199-475f-baed-204686510d3d",
+      "event": "review/started",
+      "at": "2026-12-31T00:32:12.581290Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "e095d847-2075-4e61-bf0b-cd5d758eca1c",
+      "event": "task/progress",
+      "at": "2026-12-31T00:32:12.734725Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7106f114-cd33-4e3c-8e78-4b28aae885a6",
+      "text": "Reviewer launched, reading the diff",
+      "attempt_id": "fd19965c-6d93-4267-ba14-9aca0621c908",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "660ee411-b35b-469f-a7f2-fb3f15974c2b",
+      "event": "task/progress",
+      "at": "2026-12-31T00:33:23.701185Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7106f114-cd33-4e3c-8e78-4b28aae885a6",
+      "text": "Mutation probes: new cases against altered agent sources in a scratch directory"
+    },
+    {
+      "event_id": "801d5fc3-7627-41f2-9bb8-bd61746f97c4",
+      "event": "task/progress",
+      "at": "2026-12-31T00:39:35.722492Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7106f114-cd33-4e3c-8e78-4b28aae885a6",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "413696da-783e-4ab7-a6a9-4e0f72db8958",
+      "event": "task/progress",
+      "at": "2026-12-31T00:39:35.722531Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1e8029e5-c1c1-4474-b653-2e31f69a35fb",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "2c0c8216-f229-4c08-980f-ddf7d5c5bc9d",
+      "event": "review/changes_requested",
+      "at": "2026-12-31T00:39:35.723180Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7106f114-cd33-4e3c-8e78-4b28aae885a6",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "6b367b48b71eff27251e2e620786f6720af41268",
+      "returned": 0
+    },
+    {
+      "event_id": "373b08f8-8911-4890-8272-9bd1f40cbf9d",
+      "event": "task/progress",
+      "at": "2026-12-31T00:40:06.453184Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1e8029e5-c1c1-4474-b653-2e31f69a35fb",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d4f3cfdd-4d88-43ee-8f10-837385661f61",
+      "event": "task/progress",
+      "at": "2026-12-31T00:40:06.573788Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1e8029e5-c1c1-4474-b653-2e31f69a35fb",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "1dad674b-28ce-4363-84ff-6318dadaf10d",
+      "event": "task/progress",
+      "at": "2026-12-31T00:40:06.579991Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1e8029e5-c1c1-4474-b653-2e31f69a35fb",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "4dbea426-f29f-4328-af24-76d38920f9fd",
+      "event": "task/progress",
+      "at": "2026-12-31T00:47:17.143190Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1e8029e5-c1c1-4474-b653-2e31f69a35fb",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "c21feb63-17c2-4cd2-9036-023b3f402985",
+      "event": "check/passed",
+      "at": "2026-12-31T00:47:17.153352Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "8c7199f3610a99e6af31289d5cabf6013bfc2633",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "e4a0313f-2881-4478-9c0c-964d7a3b95a6",
+      "event": "task/progress",
+      "at": "2026-12-31T00:47:34.952713Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7106f114-cd33-4e3c-8e78-4b28aae885a6",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "8194a14c-1e23-40ed-b052-76e56d011ec3",
+      "event": "review/passed",
+      "at": "2026-12-31T00:47:34.953427Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7106f114-cd33-4e3c-8e78-4b28aae885a6",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "8c7199f3610a99e6af31289d5cabf6013bfc2633",
+      "returned": 0
+    },
+    {
+      "event_id": "4d0c861c-b523-4745-8949-263a228c2507",
+      "event": "ticket/title_changed",
+      "at": "2026-12-31T01:31:55.276620Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_agent_scheduler: history log with Windows line ends is read by the wrong layout; add tests for untested edge cases",
+      "title": "indigo_agent_scheduler: fix history logs with Windows line ends losing the project and charge"
+    },
+    {
+      "event_id": "49e0b7bd-f655-4109-9494-446c9d9ca0fe",
+      "event": "ticket/closed",
+      "at": "2026-12-31T01:31:55.604079Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-31T01:31:55.603991Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "e1b3aeb5467dd0b0967d49e9655cd7fa67f309fb"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_accounting",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "6b367b48b71eff27251e2e620786f6720af41268",
+        "tree": "ba72855c61eacfac751c945b1e5f12da04fc2d7f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T00:13:05.141830Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/6b198161-77d9-4b8e-bd4d-2d10dd5d87f2/ba72855c61ea-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "6b367b48b71eff27251e2e620786f6720af41268",
+        "tree": "ba72855c61eacfac751c945b1e5f12da04fc2d7f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T00:20:58.023661Z",
+        "duration_s": 472.9,
+        "log": "/tmp/factory-flow/6b198161-77d9-4b8e-bd4d-2d10dd5d87f2/ba72855c61ea-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "8c7199f3610a99e6af31289d5cabf6013bfc2633",
+        "tree": "1b37aefeaf3d434d75cfab0cb5d7acfdf21877c8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T00:40:06.572850Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/6b198161-77d9-4b8e-bd4d-2d10dd5d87f2/1b37aefeaf3d-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "8c7199f3610a99e6af31289d5cabf6013bfc2633",
+        "tree": "1b37aefeaf3d434d75cfab0cb5d7acfdf21877c8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T00:47:17.141829Z",
+        "duration_s": 430.6,
+        "log": "/tmp/factory-flow/6b198161-77d9-4b8e-bd4d-2d10dd5d87f2/1b37aefeaf3d-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_test/unit/test_agent_scheduler_night.c:125 (test_night_ends_at_the_march_equinox): the comment gives wrong night lengths, 'about 10.4 hours at the equator, 8.8 to 9 at 45 degrees'. A probe with the same inputs gives 10.40 h at the equator and 9.65 to 9.79 h at both +45 and -45 degrees (the hour angle for -12 degrees at latitude 45 also gives 9.7 h). The bounds 8..11 h in the assertion are right; only the comment misleads. Correct it to 'about 10.4 hours at the equator, 9.6 to 9.8 at 45 degrees'.",
+        "coverage": "No other defect found. New cases run against mutated agent sources in a scratch build, each failed when its behaviour was broken: header CR strip, right ascension wrap at 0h, refuse_start() of the unsafe, night start and night end hooks, layouts beyond 4, log write message, history kept on a failed clear, negative charge after a clock step; all passed unmutated. log_with_random_bytes and log_with_many_rows were read and run, not mutated. The unit suite and full integration suite were not rerun (recorded results used). The clock step defect in the note is confirmed by reading the code only. Linux only.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "6b367b48b71eff27251e2e620786f6720af41268",
+        "tree": "ba72855c61eacfac751c945b1e5f12da04fc2d7f",
+        "at": "2026-12-31T00:39:35.722388Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck: the only change since tree ba72855c is the corrected comment, which matches the probed values (10.40 h; 9.65 to 9.79 h). Limits of the first round still apply: log_with_random_bytes and log_with_many_rows not mutation tested, full suites not rerun by the reviewer, clock step defect confirmed by reading the code only, Linux only.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "8c7199f3610a99e6af31289d5cabf6013bfc2633",
+        "tree": "1b37aefeaf3d434d75cfab0cb5d7acfdf21877c8",
+        "at": "2026-12-31T00:47:34.952577Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-31T00:00:22.093721Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Test 2: leave the SHUTDOWN hook case out of this ticket. Its behaviour changes in a separate ticket (retry once the other sequence ends), which adds its test. Set DRIVER_VERSION to 3.0.0.110 here; the other ticket takes 3.0.0.111.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T00:31:47.971279Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction: unit case log_with_crlf_line_ends and integration case accounting_log_with_crlf_keeps_projects_and_balances fail with the old open_log() (PROJECT and CHARGE read into REASON) and pass with the fix. Balances: not affected, they come from the saved configuration; with the old code only the history columns were wrong. Results: flow check whitespace and unit passed; scheduler integration suite 402 run, 402 passed; the new integration cases also pass with AddressSanitizer. Defect found by the clock step probe, not changed: update of the sky grid (exec.c, now - sky->start < SKY_REFRESH_INTERVAL) and of the nights (hooks.c refresh_nights, now - nights->built) is skipped while the clock is behind their build time. After a step back of 2 h a task with @target stays 'beyond the forecast' until the clock catches up; after a step back of 3 days START reports that the Sun does not go below the night limit and the night start hook does not run.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "e1b3aeb5467dd0b0967d49e9655cd7fa67f309fb",
+      "tree": "1b37aefeaf3d434d75cfab0cb5d7acfdf21877c8",
+      "base": "scheduler_accounting",
+      "at": "2026-12-31T01:31:55.481201Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-30T23:54:52.328781Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-31T00:00:21.969260Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2822304.968,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 39,
+    "sha256": "ae713d8d7016da43bcea3ba5644496abd9460619b9cb6caf5f5bbfcf95e3c735"
+  }
+}

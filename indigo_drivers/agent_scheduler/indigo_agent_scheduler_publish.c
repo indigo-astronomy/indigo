@@ -109,6 +109,7 @@ void publish_pending(indigo_device *device) {
 	if (mask & PUBLISH_TIMELINE) {
 		indigo_update_property(device, TIMELINE_PROPERTY, NULL);
 	}
+	accounting_publish_pending(device, mask);
 	for (int role = 0; role < ROLE_COUNT; role++) {
 		publish_selector(device, AGENT_LIST_PROPERTY(role), PUBLISH_SELECTOR_DEFINE(role), PUBLISH_SELECTOR_UPDATE(role));
 	}
@@ -557,6 +558,8 @@ void update_plan(indigo_device *device, time_t now) {
 	bool unplanned[MAX_TASKS] = { false };
 	const char *reasons[MAX_TASKS] = { NULL };
 	int interrupted[MAX_TASKS];
+	// the accounting reasons, formatted below: 1 the hours of the project are taken by the planned runs, 2 the semester ends before the run can finish
+	unsigned char account_reasons[MAX_TASKS] = { 0 };
 	// where the run limit cut the plan off, 0 when it did not
 	time_t cut = indigo_scheduler_plan_cut(PRIVATE_DATA->plan_runs, runs, MAX_PLAN_RUNS, end);
 	for (int i = 0; i < count; i++) {
@@ -571,9 +574,20 @@ void update_plan(indigo_device *device, time_t now) {
 			reasons[PRIVATE_DATA->plan_slots[i]] = task->conditions.reason;
 			continue;
 		}
+		if (indigo_scheduler_plan_account_full(PRIVATE_DATA->plan_tasks, count, PRIVATE_DATA->plan_runs, runs, i, STRATEGY_VISIBILITY_ITEM->sw.value)) {
+			unplanned[PRIVATE_DATA->plan_slots[i]] = true;
+			account_reasons[PRIVATE_DATA->plan_slots[i]] = 1;
+			continue;
+		}
 		time_t from = PRIVATE_DATA->plan_tasks[i].available_from > now ? PRIVATE_DATA->plan_tasks[i].available_from : now;
 		const char *reason = NULL;
 		time_t start = indigo_scheduler_points_next(&PRIVATE_DATA->sky, task_points(task), &task->header, from, PRIVATE_DATA->plan_tasks[i].duration, end, &reason);
+		time_t latest_end = PRIVATE_DATA->plan_tasks[i].latest_end;
+		if (latest_end > 0 && (start > 0 ? start : from) + PRIVATE_DATA->plan_tasks[i].duration > latest_end) {
+			unplanned[PRIVATE_DATA->plan_slots[i]] = true;
+			account_reasons[PRIVATE_DATA->plan_slots[i]] = 2;
+			continue;
+		}
 		if (start > 0 && cut > 0 && indigo_scheduler_points_next(&PRIVATE_DATA->sky, task_points(task), &task->header, from > cut ? from : cut, PRIVATE_DATA->plan_tasks[i].duration, end, NULL) > 0) {
 			// the task could run after the plan ended at its run limit
 			reason = PLAN_FULL_REASON;
@@ -589,13 +603,18 @@ void update_plan(indigo_device *device, time_t now) {
 	for (int slot = 0; slot < MAX_TASKS; slot++) {
 		scheduler_task *task = PRIVATE_DATA->tasks + slot;
 		task->unplanned = unplanned[slot];
-		INDIGO_COPY_VALUE(task->unplanned_reason, unplanned[slot] ? reasons[slot] : "");
+		INDIGO_COPY_VALUE(task->unplanned_reason, unplanned[slot] && reasons[slot] != NULL ? reasons[slot] : "");
+		if (unplanned[slot] && account_reasons[slot] != 0) {
+			scheduler_accounting_unplanned_text(&PRIVATE_DATA->accounting.model, task, account_reasons[slot], now, task->unplanned_reason, sizeof(task->unplanned_reason));
+		}
 		if (unplanned[slot] && interrupted[slot] >= 0) {
 			const scheduler_plan_run *run = PRIVATE_DATA->plan_runs + interrupted[slot];
 			scheduler_interrupted_reason(PRIVATE_DATA->tasks[PRIVATE_DATA->plan_slots[run->task]].header.name, run->start, task->unplanned_reason, sizeof(task->unplanned_reason));
 		}
 	}
 	PRIVATE_DATA->due.plan_changed = false;
+	// the PLANNED column follows the plan
+	accounting_touch(device);
 	if (PRIVATE_DATA->reason_follows_plan) {
 		set_next_run_reason(device);
 	}
@@ -704,7 +723,9 @@ static void build_task_list(indigo_device *device, const scheduler_model *model)
 		redefine = PRIVATE_DATA->listed_ids[i] != PRIVATE_DATA->tasks[PRIVATE_DATA->slots[i]].id;
 	}
 	indigo_property_state state = scheduler_tasks_state(model);
-	bool changed = TASKS_PROPERTY->state != state;
+	// the PROJECT column is shown while the accounting is on
+	const char *header = model->accounting != NULL ? SCHEDULER_TASKS_ACCOUNTING_HEADER : SCHEDULER_TASKS_HEADER;
+	bool changed = TASKS_PROPERTY->state != state || strcmp(indigo_get_text_item_value(TASKS_HEADER_ITEM), header);
 	char (*rows)[SCHEDULER_ROW_SIZE] = indigo_safe_malloc((size_t)(count + 1) * SCHEDULER_ROW_SIZE);
 	for (int i = 0; i < count; i++) {
 		scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->slots[i];
@@ -725,6 +746,9 @@ static void build_task_list(indigo_device *device, const scheduler_model *model)
 	}
 	if (redefine || changed) {
 		pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
+		if (strcmp(indigo_get_text_item_value(TASKS_HEADER_ITEM), header)) {
+			indigo_set_text_item_value(TASKS_HEADER_ITEM, header);
+		}
 		for (int i = 0; i < count; i++) {
 			indigo_item *item = TASKS_PROPERTY->items + 1 + i;
 			int id = PRIVATE_DATA->tasks[PRIVATE_DATA->slots[i]].id;
@@ -857,8 +881,10 @@ void publish_views(indigo_device *device, time_t now) {
 	// a clock set back can bring a record back into the window
 	bool window_changed = !built->valid || built->hours != hours || now < built->timeline_time || (built->timeline_expiry != 0 && now >= built->timeline_expiry);
 	if (store_changed) {
-		char *text = scheduler_records_text(&PRIVATE_DATA->records);
-		if (set_view_text(device, HISTORY_ENTRIES_ITEM, text)) {
+		bool accounting = PRIVATE_DATA->accounting.model.enabled;
+		bool header = set_view_text(device, HISTORY_HEADER_ITEM, accounting ? SCHEDULER_RECORD_ACCOUNTING_HEADER : SCHEDULER_RECORD_HEADER);
+		char *text = scheduler_records_text_mode(&PRIVATE_DATA->records, accounting);
+		if (set_view_text(device, HISTORY_ENTRIES_ITEM, text) || header) {
 			publish(device, PUBLISH_HISTORY);
 		}
 		free(text);
@@ -880,4 +906,5 @@ void publish_views(indigo_device *device, time_t now) {
 	built->valid = true;
 	built->generation = PRIVATE_DATA->records.generation;
 	built->hours = hours;
+	accounting_publish(device, &model, now);
 }

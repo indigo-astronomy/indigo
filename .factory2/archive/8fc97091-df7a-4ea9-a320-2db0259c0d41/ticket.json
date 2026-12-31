@@ -1,0 +1,624 @@
+{
+  "schema_version": 1,
+  "ticket_id": "8fc97091-df7a-4ea9-a320-2db0259c0d41",
+  "revision": 37,
+  "title": "indigo_agent_scheduler: regroup the agent properties",
+  "description": "Owner-agreed grouping (2026-12-29); group is a display label only, no protocol, configuration or client-logic change. Groups and defining order: 1) Agent (AGENT_MAIN_GROUP): AGENT_START_PROCESS, AGENT_PAUSE_PROCESS, AGENT_ABORT_PROCESS, AGENT_SCHEDULER_STATE, AGENT_SCHEDULER_CURRENT, AGENT_SCHEDULER_TASK_PROGRESS. 2) Scheduler (SCHEDULER_GROUP): AGENT_SCHEDULER_TASKS, ADD_TASK, URGENT_TASK, RESET_TASK, DELETE_TASK, TASK_COMMAND, PLAN, TIMELINE, TIMELINE_HISTORY_WINDOW, STRATEGY. 3) History: HISTORY, HISTORY_LENGTH, CLEAR_HISTORY. 4) Accounting: ACCOUNTING, SEMESTER, SEMESTER_COMMAND, PROJECTS, PROJECT, DELETE_PROJECT. 5) Settings: SETTINGS, NIGHT, OPERATION_DURATIONS, SAFETY_MISSING, DATA, DATA_DIR, HOOKS, AGENTS and the six AGENT_SCHEDULER_<role>_AGENT_LIST selectors (the Agents group is merged into Settings). 6) Advanced (ADVANCED_GROUP): AGENT_SCHEDULER_RESTORE_STATE. Tasks group unchanged: the AGENT_SCHEDULER_TASK_<id> properties. The properties the scheduler defines on the Scripting Agent stay in SCHEDULER_GROUP. Check first that no client in the repository (scheduler.html, tests, other tools) depends on these group names or on the definition order; any change to the saved configuration order must keep old configurations loading (AGENT_SCHEDULER_AGENTS is saved first). Update SCHEDULER.md and PROPERTIES.md group mentions, bump DRIVER_VERSION, run unit, integration and page tests.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-29T13:24:45.506061Z",
+  "status": "closed",
+  "branch": "ticket/8fc97091-df7a-4ea9-a320-2db0259c0d41",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "9c94d1ac-367e-46c5-ae90-a9ea77bf1dd1",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "23ab05f9-229b-4bc3-b146-33834d023ee3",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-29T13:36:50.492469Z",
+          "last_activity_at": "2026-12-29T14:04:14.460214Z",
+          "ended_at": "2026-12-29T14:04:14.460214Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1643967.745,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T13:36:50.492469Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/8fc97091-df7a-4ea9-a320-2db0259c0d41"
+        },
+        {
+          "at": "2026-12-29T14:04:14.460214Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 1643967.745,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "8739a15c-57ec-4363-9ced-24f489702d94",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "3b27f5b0-0100-4299-8574-9c2860f1af8d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-sonnet-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-29T14:04:14.460252Z",
+          "last_activity_at": "2026-12-29T14:05:02.898000Z",
+          "ended_at": "2026-12-29T14:05:02.898000Z",
+          "outcome": {
+            "summary": "Static review of diff scheduler_accounting...HEAD: each property group and the define and enumerate order match the final ticket note (checked by script against the base file, same property sets, no duplicates); save-only copies in _persist.c carry matching groups and the save order is unchanged; change matching and detach untouched; Scripting Agent properties stay in Scheduler; scheduler.html and the integration test do not depend on the changed group names; SCHEDULER.md and PROPERTIES.md group lists; DRIVER_VERSION 0x03000067. Tests not run by the reviewer (unit, page and integration runs are the implementer's and coordinator's); group display not viewed in a live client; no hardware.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 48437.748,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T14:04:14.460252Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-29T14:05:02.898000Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Static review of diff scheduler_accounting...HEAD: each property group and the define and enumerate order match the final ticket note (checked by script against the base file, same property sets, no duplicates); save-only copies in _persist.c carry matching groups and the save order is unchanged; change matching and detach untouched; Scripting Agent properties stay in Scheduler; scheduler.html and the integration test do not depend on the changed group names; SCHEDULER.md and PROPERTIES.md group lists; DRIVER_VERSION 0x03000067. Tests not run by the reviewer (unit, page and integration runs are the implementer's and coordinator's); group display not viewed in a live client; no hardware."
+        }
+      ],
+      "result": {
+        "summary": "Static review of diff scheduler_accounting...HEAD: each property group and the define and enumerate order match the final ticket note (checked by script against the base file, same property sets, no duplicates); save-only copies in _persist.c carry matching groups and the save order is unchanged; change matching and detach untouched; Scripting Agent properties stay in Scheduler; scheduler.html and the integration test do not depend on the changed group names; SCHEDULER.md and PROPERTIES.md group lists; DRIVER_VERSION 0x03000067. Tests not run by the reviewer (unit, page and integration runs are the implementer's and coordinator's); group display not viewed in a live client; no hardware.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 48437.748,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "234c1a49-df2b-448c-8d6e-0565831e928b",
+      "event": "ticket/created",
+      "at": "2026-12-29T13:24:45.506679Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "43ac0765-d302-4610-b6c7-d2b763cddc1b",
+      "event": "ticket/note",
+      "at": "2026-12-29T13:26:20.801459Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner change (2026-12-29): AGENT_SCHEDULER_TASK_PROGRESS goes to the Scheduler group, not Agent. Agent group: AGENT_START_PROCESS, AGENT_PAUSE_PROCESS, AGENT_ABORT_PROCESS, AGENT_SCHEDULER_STATE, AGENT_SCHEDULER_CURRENT. Scheduler group: TASK_PROGRESS plus the properties listed in the description.",
+      "tokens": null
+    },
+    {
+      "event_id": "75573d46-0e24-4f0b-bfa7-5ff04de674a0",
+      "event": "ticket/note",
+      "at": "2026-12-29T13:27:15.592808Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner change (2026-12-29): AGENT_SCHEDULER_CURRENT also goes to the Scheduler group. Final Agent group: AGENT_START_PROCESS, AGENT_PAUSE_PROCESS, AGENT_ABORT_PROCESS, AGENT_SCHEDULER_STATE. Scheduler group: CURRENT, TASK_PROGRESS plus the properties listed in the description.",
+      "tokens": null
+    },
+    {
+      "event_id": "043e555b-38f0-4d1a-9fb3-416b67e0fe7e",
+      "event": "ticket/note",
+      "at": "2026-12-29T13:27:53.465169Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner change (2026-12-29): keep the Agents group separate (AGENT_SCHEDULER_AGENTS and the six AGENT_SCHEDULER_<role>_AGENT_LIST selectors stay in 'Agents', not merged into Settings). Final grouping: Agent: AGENT_START_PROCESS, AGENT_PAUSE_PROCESS, AGENT_ABORT_PROCESS, AGENT_SCHEDULER_STATE. Scheduler: CURRENT, TASK_PROGRESS, TASKS, ADD_TASK, URGENT_TASK, RESET_TASK, DELETE_TASK, TASK_COMMAND, PLAN, TIMELINE, TIMELINE_HISTORY_WINDOW, STRATEGY. History: HISTORY, HISTORY_LENGTH, CLEAR_HISTORY. Accounting: ACCOUNTING, SEMESTER, SEMESTER_COMMAND, PROJECTS, PROJECT, DELETE_PROJECT. Settings: SETTINGS, NIGHT, OPERATION_DURATIONS, SAFETY_MISSING, DATA, DATA_DIR, HOOKS. Agents: unchanged. Advanced: RESTORE_STATE. Tasks: unchanged (AGENT_SCHEDULER_TASK_<id>). This note supersedes the grouping in the description and earlier notes.",
+      "tokens": null
+    },
+    {
+      "event_id": "abb61692-042c-4017-80b2-8f1134c43940",
+      "event": "ticket/note",
+      "at": "2026-12-29T13:28:51.839460Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner change (2026-12-29): AGENT_SCHEDULER_STATE also goes to the Scheduler group. Final Agent group: AGENT_START_PROCESS, AGENT_PAUSE_PROCESS, AGENT_ABORT_PROCESS. Scheduler: STATE, CURRENT, TASK_PROGRESS, TASKS, ADD_TASK, URGENT_TASK, RESET_TASK, DELETE_TASK, TASK_COMMAND, PLAN, TIMELINE, TIMELINE_HISTORY_WINDOW, STRATEGY. All other groups as in the previous note.",
+      "tokens": null
+    },
+    {
+      "event_id": "565b38f4-dc0b-4ad6-ba6c-894a8035f5d7",
+      "event": "ticket/note",
+      "at": "2026-12-29T13:34:55.062634Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner change (2026-12-29): AGENT_SCHEDULER_STRATEGY goes to Settings, right after AGENT_SCHEDULER_SETTINGS. No Plan group. FINAL grouping (supersedes the description and all earlier notes), in defining order: Agent: AGENT_START_PROCESS, AGENT_PAUSE_PROCESS, AGENT_ABORT_PROCESS. Scheduler: STATE, CURRENT, TASK_PROGRESS, TASKS, ADD_TASK, URGENT_TASK, RESET_TASK, DELETE_TASK, TASK_COMMAND, PLAN, TIMELINE, TIMELINE_HISTORY_WINDOW. History: HISTORY, HISTORY_LENGTH, CLEAR_HISTORY. Accounting: ACCOUNTING, SEMESTER, SEMESTER_COMMAND, PROJECTS, PROJECT, DELETE_PROJECT. Settings: SETTINGS, STRATEGY, NIGHT, OPERATION_DURATIONS, SAFETY_MISSING, DATA, DATA_DIR, HOOKS. Agents: AGENTS and the six AGENT_SCHEDULER_<role>_AGENT_LIST (unchanged). Advanced: RESTORE_STATE. Tasks: AGENT_SCHEDULER_TASK_<id> (unchanged).",
+      "tokens": null
+    },
+    {
+      "event_id": "3ba2b863-1ef6-47de-aa95-c7f08cb6a8ee",
+      "event": "ticket/confirmed",
+      "at": "2026-12-29T13:36:40.195571Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "d0a8e076-df5b-4402-ac9d-49fa19c0dbfe",
+      "event": "task/progress",
+      "at": "2026-12-29T13:36:50.492680Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c94d1ac-367e-46c5-ae90-a9ea77bf1dd1",
+      "text": "Implementation started on branch ticket/8fc97091-df7a-4ea9-a320-2db0259c0d41"
+    },
+    {
+      "event_id": "882b3449-4e24-45c2-b219-1e52a83bca8a",
+      "event": "ticket/started",
+      "at": "2026-12-29T13:36:50.493377Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/8fc97091-df7a-4ea9-a320-2db0259c0d41",
+      "base": "scheduler_accounting"
+    },
+    {
+      "event_id": "7d2e2bfd-a5f0-4509-9790-6db2b8c74215",
+      "event": "task/progress",
+      "at": "2026-12-29T13:37:08.160665Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c94d1ac-367e-46c5-ae90-a9ea77bf1dd1",
+      "text": "Implementer launched",
+      "attempt_id": "23ab05f9-229b-4bc3-b146-33834d023ee3",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0a89e86a-2267-423b-b8b8-b5148d66671a",
+      "event": "task/progress",
+      "at": "2026-12-29T13:37:30.011720Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c94d1ac-367e-46c5-ae90-a9ea77bf1dd1",
+      "text": "Checking repository for dependencies on scheduler group names and define order"
+    },
+    {
+      "event_id": "25a800ed-3e5b-446a-963e-846cfec1820d",
+      "event": "task/progress",
+      "at": "2026-12-29T13:38:59.284505Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c94d1ac-367e-46c5-ae90-a9ea77bf1dd1",
+      "text": "Regrouping properties and reordering define/enumerate lists"
+    },
+    {
+      "event_id": "9eaeb42a-bd3c-40a4-87b0-f62ac4cd6833",
+      "event": "task/progress",
+      "at": "2026-12-29T13:39:32.193777Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c94d1ac-367e-46c5-ae90-a9ea77bf1dd1",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "1a5e2d50-2ab5-4f8b-97b1-ab60d977e277",
+      "event": "task/progress",
+      "at": "2026-12-29T13:39:32.314408Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c94d1ac-367e-46c5-ae90-a9ea77bf1dd1",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e2226797-947a-429f-a6b5-0a6b7a76a006",
+      "event": "check/passed",
+      "at": "2026-12-29T13:39:32.321637Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3a3d73b5020bcb20dcd73616a89567572d838043",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "90b683ed-4a79-4085-9469-92bdffd8b6c3",
+      "event": "task/progress",
+      "at": "2026-12-29T13:39:39.775348Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c94d1ac-367e-46c5-ae90-a9ea77bf1dd1",
+      "text": "Check command-1 started: ELECTRON_RUN_AS_NODE=1 /usr/share/code/code --test indigo_test/unit/test_scheduler_page.js"
+    },
+    {
+      "event_id": "13821d7b-8f22-4e5a-b8ca-23b9172052e4",
+      "event": "task/progress",
+      "at": "2026-12-29T13:39:40.547128Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c94d1ac-367e-46c5-ae90-a9ea77bf1dd1",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "440bb7ed-fc5b-42ae-8a49-4b71e10b472f",
+      "event": "check/passed",
+      "at": "2026-12-29T13:39:40.552469Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3a3d73b5020bcb20dcd73616a89567572d838043",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "e65eb0f4-5138-4f28-887f-4a3ee0a374c7",
+      "event": "task/progress",
+      "at": "2026-12-29T13:39:44.489351Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c94d1ac-367e-46c5-ae90-a9ea77bf1dd1",
+      "text": "Running the full scheduler suite: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "822fdb61-ddf5-4c3d-a55a-68f1c594fb87",
+      "event": "task/progress",
+      "at": "2026-12-29T13:39:52.823394Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c94d1ac-367e-46c5-ae90-a9ea77bf1dd1",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "2263e1a6-f2c1-472f-ba25-511ed305e9fa",
+      "event": "task/progress",
+      "at": "2026-12-29T13:39:52.845541Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c94d1ac-367e-46c5-ae90-a9ea77bf1dd1",
+      "text": "Check command-1 failed: exit code 2"
+    },
+    {
+      "event_id": "7f82bdff-8690-47e9-8ce3-611011d8e397",
+      "event": "check/failed",
+      "at": "2026-12-29T13:39:52.850751Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3a3d73b5020bcb20dcd73616a89567572d838043",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "a08e93c1-ef97-4f51-b99f-c3842a0d520d",
+      "event": "task/progress",
+      "at": "2026-12-29T13:40:08.920097Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c94d1ac-367e-46c5-ae90-a9ea77bf1dd1",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "3882967f-1211-4140-8281-39dddb1b384b",
+      "event": "task/progress",
+      "at": "2026-12-29T13:48:48.336648Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c94d1ac-367e-46c5-ae90-a9ea77bf1dd1",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "98296831-1ae7-4667-bdc3-10525575a699",
+      "event": "check/passed",
+      "at": "2026-12-29T13:48:48.342770Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3a3d73b5020bcb20dcd73616a89567572d838043",
+      "checks": "unit passed"
+    },
+    {
+      "event_id": "be1d9c66-5e65-4832-8a79-8ea9faa9a3f4",
+      "event": "task/progress",
+      "at": "2026-12-29T13:49:07.488696Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c94d1ac-367e-46c5-ae90-a9ea77bf1dd1",
+      "text": "Running the full scheduler suite after the build"
+    },
+    {
+      "event_id": "dc86f2f4-5ed5-473e-ac68-28086bd89df4",
+      "event": "task/progress",
+      "at": "2026-12-29T13:49:07.663605Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c94d1ac-367e-46c5-ae90-a9ea77bf1dd1",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "72dd2750-46cb-40e1-9950-73b05ff30850",
+      "event": "task/progress",
+      "at": "2026-12-29T14:01:32.933437Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c94d1ac-367e-46c5-ae90-a9ea77bf1dd1",
+      "text": "Check command-1 failed: exit code 2"
+    },
+    {
+      "event_id": "83a79c93-8f8d-4bd6-acf9-f71848608654",
+      "event": "check/failed",
+      "at": "2026-12-29T14:01:32.940305Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3a3d73b5020bcb20dcd73616a89567572d838043",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "2cac5829-acf9-4ba4-b26b-19d09a203e6f",
+      "event": "task/progress",
+      "at": "2026-12-29T14:01:59.887815Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c94d1ac-367e-46c5-ae90-a9ea77bf1dd1",
+      "text": "Repeating unsafe_hold_during_a_refused_start_records_no_run 20 times to check flakiness"
+    },
+    {
+      "event_id": "6b821615-2b87-4981-a337-2fec8eee5983",
+      "event": "task/progress",
+      "at": "2026-12-29T14:04:14.460319Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8739a15c-57ec-4363-9ced-24f489702d94",
+      "text": "Review started"
+    },
+    {
+      "event_id": "657b46b1-c1ff-40c3-949b-aab4434c54ee",
+      "event": "review/started",
+      "at": "2026-12-29T14:04:14.460936Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "34d5bc6a-4011-400b-80f9-daa97fe9a192",
+      "event": "task/progress",
+      "at": "2026-12-29T14:04:14.738626Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8739a15c-57ec-4363-9ced-24f489702d94",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "585c4db0-2c2e-4e1a-af1f-31048f8ebe4c",
+      "event": "task/progress",
+      "at": "2026-12-29T14:04:26.758348Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8739a15c-57ec-4363-9ced-24f489702d94",
+      "text": "Reviewer launched",
+      "attempt_id": "3b27f5b0-0100-4299-8574-9c2860f1af8d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "7fa10f56-2850-4f52-a28c-00f39afcaba2",
+      "event": "task/progress",
+      "at": "2026-12-29T14:05:02.898076Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8739a15c-57ec-4363-9ced-24f489702d94",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "2a6d6144-d307-4464-ab8c-24ce7e69f1b7",
+      "event": "review/passed",
+      "at": "2026-12-29T14:05:02.898735Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8739a15c-57ec-4363-9ced-24f489702d94",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "3a3d73b5020bcb20dcd73616a89567572d838043",
+      "returned": 0
+    },
+    {
+      "event_id": "22a30a7f-622b-4259-b89b-0f425d83bea5",
+      "event": "task/progress",
+      "at": "2026-12-29T14:16:33.643899Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "515b8b85-4d75-4750-9fdc-afcaf53bdfb8",
+      "event": "check/passed",
+      "at": "2026-12-29T14:16:33.649432Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3a3d73b5020bcb20dcd73616a89567572d838043",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "0cbee475-e9af-4bc8-8243-9760ea50b53b",
+      "event": "ticket/closed",
+      "at": "2026-12-29T14:25:37.002110Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-29T14:25:37.002079Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "c953740c59c5fc1b4ee22d2f119f50bcee269475"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_accounting",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3a3d73b5020bcb20dcd73616a89567572d838043",
+        "tree": "98c997ca42e68ec98de6cca1d6f7d4a273309b60",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T13:39:32.313194Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/8fc97091-df7a-4ea9-a320-2db0259c0d41/98c997ca42e6-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "3a3d73b5020bcb20dcd73616a89567572d838043",
+        "tree": "98c997ca42e68ec98de6cca1d6f7d4a273309b60",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T13:48:48.335659Z",
+        "duration_s": 519.4,
+        "log": "/tmp/factory-flow/8fc97091-df7a-4ea9-a320-2db0259c0d41/98c997ca42e6-unit.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-agent-scheduler",
+        "commit": "3a3d73b5020bcb20dcd73616a89567572d838043",
+        "tree": "98c997ca42e68ec98de6cca1d6f7d4a273309b60",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T14:16:33.642870Z",
+        "duration_s": 738.9,
+        "log": "/tmp/factory-flow/8fc97091-df7a-4ea9-a320-2db0259c0d41/98c997ca42e6-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Static review of diff scheduler_accounting...HEAD: each property group and the define and enumerate order match the final ticket note (checked by script against the base file, same property sets, no duplicates); save-only copies in _persist.c carry matching groups and the save order is unchanged; change matching and detach untouched; Scripting Agent properties stay in Scheduler; scheduler.html and the integration test do not depend on the changed group names; SCHEDULER.md and PROPERTIES.md group lists; DRIVER_VERSION 0x03000067. Tests not run by the reviewer (unit, page and integration runs are the implementer's and coordinator's); group display not viewed in a live client; no hardware.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "3a3d73b5020bcb20dcd73616a89567572d838043",
+        "tree": "98c997ca42e68ec98de6cca1d6f7d4a273309b60",
+        "at": "2026-12-29T14:05:02.897970Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-29T13:26:20.800969Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner change (2026-12-29): AGENT_SCHEDULER_TASK_PROGRESS goes to the Scheduler group, not Agent. Agent group: AGENT_START_PROCESS, AGENT_PAUSE_PROCESS, AGENT_ABORT_PROCESS, AGENT_SCHEDULER_STATE, AGENT_SCHEDULER_CURRENT. Scheduler group: TASK_PROGRESS plus the properties listed in the description.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-29T13:27:15.592312Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner change (2026-12-29): AGENT_SCHEDULER_CURRENT also goes to the Scheduler group. Final Agent group: AGENT_START_PROCESS, AGENT_PAUSE_PROCESS, AGENT_ABORT_PROCESS, AGENT_SCHEDULER_STATE. Scheduler group: CURRENT, TASK_PROGRESS plus the properties listed in the description.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-29T13:27:53.464586Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner change (2026-12-29): keep the Agents group separate (AGENT_SCHEDULER_AGENTS and the six AGENT_SCHEDULER_<role>_AGENT_LIST selectors stay in 'Agents', not merged into Settings). Final grouping: Agent: AGENT_START_PROCESS, AGENT_PAUSE_PROCESS, AGENT_ABORT_PROCESS, AGENT_SCHEDULER_STATE. Scheduler: CURRENT, TASK_PROGRESS, TASKS, ADD_TASK, URGENT_TASK, RESET_TASK, DELETE_TASK, TASK_COMMAND, PLAN, TIMELINE, TIMELINE_HISTORY_WINDOW, STRATEGY. History: HISTORY, HISTORY_LENGTH, CLEAR_HISTORY. Accounting: ACCOUNTING, SEMESTER, SEMESTER_COMMAND, PROJECTS, PROJECT, DELETE_PROJECT. Settings: SETTINGS, NIGHT, OPERATION_DURATIONS, SAFETY_MISSING, DATA, DATA_DIR, HOOKS. Agents: unchanged. Advanced: RESTORE_STATE. Tasks: unchanged (AGENT_SCHEDULER_TASK_<id>). This note supersedes the grouping in the description and earlier notes.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-29T13:28:51.838951Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner change (2026-12-29): AGENT_SCHEDULER_STATE also goes to the Scheduler group. Final Agent group: AGENT_START_PROCESS, AGENT_PAUSE_PROCESS, AGENT_ABORT_PROCESS. Scheduler: STATE, CURRENT, TASK_PROGRESS, TASKS, ADD_TASK, URGENT_TASK, RESET_TASK, DELETE_TASK, TASK_COMMAND, PLAN, TIMELINE, TIMELINE_HISTORY_WINDOW, STRATEGY. All other groups as in the previous note.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-29T13:34:55.062129Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner change (2026-12-29): AGENT_SCHEDULER_STRATEGY goes to Settings, right after AGENT_SCHEDULER_SETTINGS. No Plan group. FINAL grouping (supersedes the description and all earlier notes), in defining order: Agent: AGENT_START_PROCESS, AGENT_PAUSE_PROCESS, AGENT_ABORT_PROCESS. Scheduler: STATE, CURRENT, TASK_PROGRESS, TASKS, ADD_TASK, URGENT_TASK, RESET_TASK, DELETE_TASK, TASK_COMMAND, PLAN, TIMELINE, TIMELINE_HISTORY_WINDOW. History: HISTORY, HISTORY_LENGTH, CLEAR_HISTORY. Accounting: ACCOUNTING, SEMESTER, SEMESTER_COMMAND, PROJECTS, PROJECT, DELETE_PROJECT. Settings: SETTINGS, STRATEGY, NIGHT, OPERATION_DURATIONS, SAFETY_MISSING, DATA, DATA_DIR, HOOKS. Agents: AGENTS and the six AGENT_SCHEDULER_<role>_AGENT_LIST (unchanged). Advanced: RESTORE_STATE. Tasks: AGENT_SCHEDULER_TASK_<id> (unchanged).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "c953740c59c5fc1b4ee22d2f119f50bcee269475",
+      "tree": "98c997ca42e68ec98de6cca1d6f7d4a273309b60",
+      "base": "scheduler_accounting",
+      "at": "2026-12-29T14:25:36.883127Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-29T13:24:45.506061Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-29T13:36:40.195539Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1692405.493,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 43,
+    "sha256": "30f7d05b9bfacf538c878152403f34834841245c09675dd774323e5fc9cc8eb1"
+  }
+}

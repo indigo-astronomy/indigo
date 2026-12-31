@@ -141,6 +141,10 @@ bool request_stop(indigo_device *device, indigo_property_state state, const char
 		return false;
 	}
 	scheduler_process_state from = process_state(device);
+	if (!PRIVATE_DATA->stop_requested) {
+		PRIVATE_DATA->shutdown_state = SHUTDOWN_DUE;
+		PRIVATE_DATA->shutdown_retry = 0;
+	}
 	PRIVATE_DATA->stop_requested = true;
 	PRIVATE_DATA->automatic_stop = false;
 	PRIVATE_DATA->stop_state = state;
@@ -496,6 +500,7 @@ static void begin_run_record(indigo_device *device, scheduler_task *task, run_ki
 	memset(run, 0, sizeof(*run));
 	run->task = task->id;
 	run->number = PRIVATE_DATA->run_id;
+	run->start = PRIVATE_DATA->run_start;
 	if (kind != RUN_TASK) {
 		run->kind = RECORD_KIND_HOOK;
 		snprintf(priority, sizeof(priority), "hook %s", plan_hook_name(kind));
@@ -505,8 +510,9 @@ static void begin_run_record(indigo_device *device, scheduler_task *task, run_ki
 		run->done = task->runs;
 		run->repeat = task->header.repeat;
 		run->target_type = indigo_scheduler_header_target_type(&task->header);
+		// the project of the run, whatever the accounting mode and a later edit: the stored spelling of a known project, otherwise the @project text; the run is bound to the project and the current semester it is charged to at its end
+		accounting_run_started(device, task, run);
 	}
-	run->start = PRIVATE_DATA->run_start;
 	run->end = run->start + task_duration(task, NULL);
 	run->state = RECORD_RUNNING;
 	run->quality = run_quality(device, task, run->start, run->end);
@@ -694,6 +700,14 @@ static bool remove_finished_task(indigo_device *device, int slot, scheduler_task
 	return true;
 }
 
+// a SUCCEEDED run is charged with its measured time to the project and the semester it started with, SCHEDULER.md "Charge"; the history row carries the charge
+static void charge_run(indigo_device *device, scheduler_task *task, bool success, long long measured) {
+	if (!PRIVATE_DATA->records.running_valid) {
+		begin_run_record(device, task, PRIVATE_DATA->kind, "");
+	}
+	accounting_run_finished(device, task, &PRIVATE_DATA->records.running, success, measured);
+}
+
 static void finish_task(indigo_device *device, bool success, const char *message) {
 	if (PRIVATE_DATA->kind != RUN_TASK) {
 		finish_hook(device, success ? RESULT_SUCCEEDED : RESULT_FAILED, message);
@@ -705,9 +719,10 @@ static void finish_task(indigo_device *device, bool success, const char *message
 	check_run_end(device, task, now);
 	restore_context(device);
 	clear_track_rate_offset(device);
-	add_history(device, task, success ? RESULT_SUCCEEDED : RESULT_FAILED, message);
 	// the measured duration leaves out the pauses of the run, as AGENT_SCHEDULER_TASK_PROGRESS does
 	time_t paused = PRIVATE_DATA->run_paused + (PRIVATE_DATA->run_pause_start != 0 ? now - PRIVATE_DATA->run_pause_start : 0);
+	charge_run(device, task, success, now - (PRIVATE_DATA->run_start + paused));
+	add_history(device, task, success ? RESULT_SUCCEEDED : RESULT_FAILED, message);
 	scheduler_task_outcome outcome = scheduler_task_finish_run(task, success, PRIVATE_DATA->run_start + paused, now);
 	send_task_message(device, task, outcome.message, message);
 	set_phase(device, RUN_IDLE);
@@ -864,6 +879,7 @@ void start_task(indigo_device *device, int slot, run_kind kind) {
 	PRIVATE_DATA->observed.run_received = false;
 	pthread_mutex_unlock(&PRIVATE_DATA->observed.mutex);
 	PRIVATE_DATA->start_standby = PRIVATE_DATA->standby;
+	PRIVATE_DATA->start_hold = PRIVATE_DATA->hold;
 	// the new sequence starts without a pause, see forward_pause()
 	PRIVATE_DATA->pause_forwarded = false;
 	PRIVATE_DATA->current = slot;
@@ -1104,6 +1120,11 @@ static void refuse_start(indigo_device *device) {
 			break;
 		case RUN_SHUTDOWN_HOOK:
 			PRIVATE_DATA->shutdown_ran = false;
+			PRIVATE_DATA->shutdown_retry = indigo_monotonic_time() + SETTINGS_IDLE_CHECK_ITEM->number.value;
+			// the hold that began during the start has not aborted the other sequence, which counts as one started by hand before the hold, as in finish_refused_stop()
+			if (PRIVATE_DATA->hold == HOLD_RUN && PRIVATE_DATA->start_hold != HOLD_RUN) {
+				PRIVATE_DATA->hand_abort_done = false;
+			}
 			break;
 		case RUN_UNSAFE_HOOK:
 			PRIVATE_DATA->unsafe_hook_done = false;
@@ -1585,7 +1606,6 @@ typedef struct {
 	bool scripting;
 	bool sequencer;
 	bool occupied;
-	bool ready;
 	int slot;
 } scheduler_idle;
 
@@ -1603,7 +1623,6 @@ static bool idle_not_started(indigo_device *device, scheduler_idle *idle) {
 	idle->sequencer = observed->sequencer_present;
 	idle->occupied = observed->sequence_state == INDIGO_BUSY_STATE;
 	pthread_mutex_unlock(&observed->mutex);
-	idle->ready = idle->scripting && idle->sequencer && !idle->occupied;
 	return false;
 }
 
@@ -1618,6 +1637,25 @@ static bool idle_cancel_automatic_stop(indigo_device *device, scheduler_idle *id
 	return false;
 }
 
+// the shutdown hook can start when no sequence of another client runs; otherwise it waits for its end, which is told once per stop and looked for at every pass. The stop aborts no such sequence, the unsafe hold does as usual.
+// After a refused start the Busy update of the other sequence may still be on its way, until it arrives the hook is tried again only at the regular check
+static bool shutdown_must_wait(indigo_device *device, scheduler_idle *idle, int slot) {
+	if (idle->occupied) {
+		PRIVATE_DATA->shutdown_retry = 0;
+		if (abort_hand_sequence(device)) {
+			return true;
+		}
+	} else if (indigo_monotonic_time() >= PRIVATE_DATA->shutdown_retry) {
+		return false;
+	}
+	set_reason(device, "another sequence is running");
+	if (PRIVATE_DATA->shutdown_state == SHUTDOWN_DUE) {
+		PRIVATE_DATA->shutdown_state = SHUTDOWN_WAITS;
+		indigo_send_message(device, NULL, "The shutdown hook '%s' waits, another sequence is running", PRIVATE_DATA->tasks[slot].header.name);
+	}
+	return true;
+}
+
 // every stop runs the shutdown hook once, when it can run
 static bool idle_stop_requested(indigo_device *device, scheduler_idle *idle) {
 	if (!PRIVATE_DATA->stop_requested) {
@@ -1628,14 +1666,21 @@ static bool idle_stop_requested(indigo_device *device, scheduler_idle *idle) {
 		// the task has just run as the night end or idle hook, it runs once
 		PRIVATE_DATA->shutdown_ran = true;
 	}
-	if (slot >= 0 && !PRIVATE_DATA->shutdown_ran && idle->ready) {
-		PRIVATE_DATA->shutdown_ran = true;
-		start_task(device, slot, RUN_SHUTDOWN_HOOK);
+	bool present = idle->scripting && idle->sequencer;
+	if (slot >= 0 && !PRIVATE_DATA->shutdown_ran && present && PRIVATE_DATA->shutdown_state != SHUTDOWN_GIVEN_UP) {
+		if (!shutdown_must_wait(device, idle, slot)) {
+			PRIVATE_DATA->shutdown_ran = true;
+			// nothing runs now, so a sequence that refuses this start during the hold started during it and is left alone; not so after a refused start whose other sequence was never seen
+			if (PRIVATE_DATA->shutdown_retry == 0) {
+				PRIVATE_DATA->hand_abort_done = true;
+			}
+			start_task(device, slot, RUN_SHUTDOWN_HOOK);
+		}
 	} else {
 		if (slot < 0 && *indigo_get_text_item_value(HOOKS_SHUTDOWN_ITEM)) {
 			send_hook_notice(device, "shutdown", HOOKS_SHUTDOWN_ITEM);
 		} else if (slot >= 0 && !PRIVATE_DATA->shutdown_ran) {
-			indigo_send_message(device, NULL, "The shutdown hook '%s' could not run, %s", PRIVATE_DATA->tasks[slot].header.name, idle->occupied ? "another sequence is running" : "the Scripting Agent or Sequencer.js is missing");
+			indigo_send_message(device, NULL, "The shutdown hook '%s' could not run, %s", PRIVATE_DATA->tasks[slot].header.name, present ? "another sequence is running" : "the Scripting Agent or Sequencer.js is missing");
 		}
 		stop_scheduler(device, PRIVATE_DATA->stop_state, PRIVATE_DATA->stop_text);
 	}
@@ -1709,8 +1754,12 @@ static bool idle_startup_hook(indigo_device *device, scheduler_idle *idle) {
 static bool idle_all_finished(indigo_device *device, scheduler_idle *idle) {
 	if (all_tasks_finished(device)) {
 		scheduler_process_state from = process_state(device);
-		set_reason(device, "all tasks finished");
-		request_stop(device, INDIGO_OK_STATE, "All tasks finished, the scheduler stopped");
+		scheduler_model model;
+		build_model(device, &model);
+		// the tasks the accounting keeps from starting count as finished, unless they wait for the next semester
+		bool deferred = scheduler_any_deferred(&model);
+		set_reason(device, deferred ? "all tasks deferred by accounting" : "all tasks finished");
+		request_stop(device, INDIGO_OK_STATE, deferred ? "All remaining tasks are deferred by accounting, the scheduler stopped" : "All tasks finished, the scheduler stopped");
 		PRIVATE_DATA->automatic_stop = true;
 		check_process_transition(device, from);
 		return true;
@@ -1849,6 +1898,16 @@ static void step_estimation(indigo_device *device, scheduler_pass_state *pass) {
 	process_estimation(device);
 }
 
+// a task run is charged when it ends, so it holds the balances of its semester back; a hook does not
+bool task_run_in_progress(indigo_device *device) {
+	return PRIVATE_DATA->phase != RUN_IDLE && PRIVATE_DATA->kind == RUN_TASK && PRIVATE_DATA->current >= 0;
+}
+
+// the current semester at now, a boundary changes the next decision and the plan at once; the balances of the semesters that ended, SCHEDULER.md "End of a semester and balances"
+static void step_accounting(indigo_device *device, scheduler_pass_state *pass) {
+	accounting_step(device, pass->now);
+}
+
 // delays and expiry, at every idle pass and at the checks while a task runs
 static void step_task_timers(indigo_device *device, scheduler_pass_state *pass) {
 	if (PRIVATE_DATA->phase == RUN_IDLE || PRIVATE_DATA->due.dirty || indigo_monotonic_time() >= PRIVATE_DATA->due.next_check) {
@@ -1901,7 +1960,7 @@ static void step_phase(indigo_device *device, scheduler_pass_state *pass) {
 
 static void step_idle(indigo_device *device, scheduler_pass_state *pass) {
 	if (PRIVATE_DATA->phase == RUN_IDLE && !pass->stopped_now) {
-		scheduler_idle idle = { pass->now, false, false, false, false, -1 };
+		scheduler_idle idle = { pass->now, false, false, false, -1 };
 		for (int i = 0; i < (int)(sizeof(idle_steps) / sizeof(idle_steps[0])); i++) {
 			if (idle_steps[i](device, &idle)) {
 				break;
@@ -1911,7 +1970,7 @@ static void step_idle(indigo_device *device, scheduler_pass_state *pass) {
 }
 
 // the pass, SCHEDULER.md "The decision point": the steps in this order, then the publication
-static const scheduler_step pass_steps[] = { step_flip, step_sky, step_nights, step_agents, step_library, step_owner, step_estimation, step_task_timers, step_conditions, step_safety, step_phase, step_idle };
+static const scheduler_step pass_steps[] = { step_flip, step_sky, step_nights, step_agents, step_library, step_owner, step_estimation, step_accounting, step_task_timers, step_conditions, step_safety, step_phase, step_idle };
 
 void scheduler_pass(indigo_device *device) {
 	scheduler_pass_state pass = { time(NULL), false, false };

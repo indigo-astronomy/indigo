@@ -113,10 +113,118 @@
 			}
 			.scheduler-progress .progress-bar {
 				background-color: #5cb85c;
+				/* a finished exposure, batch or task empties its bar at once */
+				transition: none;
 			}
 			.scheduler-progress-label {
 				font-size: 0.8rem;
 				padding: 0.2rem 0.25rem 0.1rem;
+			}
+			/* the Semester block of the side panel: the days left at the left, the exhausted projects tile at the right */
+			.scheduler-semester {
+				display: flex;
+				align-items: center;
+				gap: 0.5rem;
+				margin: 0.1rem 0.5rem 0.25rem;
+				font-size: 0.875rem;
+			}
+			.scheduler-semester > :first-child {
+				flex: 1 1 0;
+				min-width: 0;
+			}
+			.scheduler-semester .scheduler-tile {
+				flex: 0 0 auto;
+				min-width: 6.5rem;
+				text-align: center;
+				cursor: pointer;
+			}
+			.scheduler-negative,
+			.scheduler-table .scheduler-negative {
+				color: var(--scheduler-failed);
+			}
+			.scheduler-table > tbody > tr.scheduler-exhausted > td {
+				--bs-table-bg-state: rgba(217, 83, 79, 0.18);
+			}
+			.scheduler-table > tbody > tr.scheduler-exhausted.scheduler-selected > td {
+				--bs-table-bg-state: rgba(13, 110, 253, 0.25);
+			}
+			.scheduler-table > tfoot > tr > td {
+				font-weight: 600;
+			}
+			/* the tables of the projects: the current semester highlighted, a cell sent and not yet answered pale yellow */
+			.scheduler-grid .scheduler-current {
+				background-color: rgba(13, 110, 253, 0.12);
+			}
+			.scheduler-grid .scheduler-semester-column {
+				cursor: pointer;
+			}
+			.scheduler-grid .scheduler-cell {
+				width: 6rem;
+				min-width: 5rem;
+				font-family: monospace;
+			}
+			.scheduler-grid .scheduler-cell-title {
+				min-width: 16rem;
+			}
+			.scheduler-grid .scheduler-current-title {
+				max-width: 16rem;
+			}
+			.scheduler-matrix {
+				width: auto;
+			}
+			/* the Project column of the Allocations view stays visible while the table scrolls */
+			.scheduler-matrix .scheduler-sticky {
+				position: sticky;
+				left: 0;
+				z-index: 2;
+				background-color: var(--bg-card);
+			}
+			.scheduler-matrix > thead .scheduler-sticky {
+				z-index: 3;
+			}
+			/* the use bar of a project in the current semester: the width is Hours, solid used time, pale yellow-green planned time;
+			   over 100 % the used segment fills the bar in red and a red tip follows */
+			.scheduler-use {
+				display: flex;
+				align-items: stretch;
+				width: 8rem;
+				height: 0.8rem;
+			}
+			.scheduler-use-quota {
+				display: flex;
+				flex: 1 1 auto;
+				overflow: hidden;
+				border-radius: 2px;
+				background-color: var(--readonly-chip-bg);
+			}
+			.scheduler-use-used {
+				background-color: #5cb85c;
+			}
+			.scheduler-use-used.scheduler-use-red {
+				background-color: var(--scheduler-failed);
+			}
+			.scheduler-use-planned {
+				background-color: #dce775;
+			}
+			.scheduler-use-over {
+				flex: 0 0 0.5rem;
+				margin-left: 1px;
+				border-radius: 2px;
+				background-color: var(--scheduler-failed);
+				color: #fff;
+				font-size: 0.6rem;
+				font-weight: 700;
+				line-height: 0.8rem;
+				text-align: center;
+			}
+			/* the elapsed part of the current semester in the semester bar */
+			.scheduler-elapsed {
+				width: 10rem;
+				height: 0.8rem;
+			}
+			.scheduler-grid .scheduler-draft {
+				background-color: #fff8d6;
+				color: #212529;
 			}
 			.scheduler-tabs {
 				border-bottom-color: var(--chip-border);
@@ -124,6 +232,10 @@
 			.scheduler-tabs .nav-link {
 				color: var(--text-color);
 				padding: 0.35rem 0.75rem;
+			}
+			.scheduler-subtabs .nav-link {
+				padding: 0.25rem 0.75rem;
+				font-size: 0.9rem;
 			}
 			.scheduler-tabs .nav-link.active {
 				color: var(--text-color);
@@ -234,6 +346,10 @@
 				align-items: center;
 				gap: 0.35rem;
 				min-width: 0;
+			}
+			/* a note under the inputs of a field: past the label and its gap */
+			.scheduler-field-note {
+				padding-left: 12rem;
 			}
 			.scheduler-field-prefix {
 				white-space: nowrap;
@@ -450,7 +566,7 @@
 							<div class="card p-1 m-1 bg-light scheduler-text-color">
 								<div class="input-group input-group-sm p-1">
 									<span class="input-group-text">Agent</span>
-									<select class="form-select form-select-sm" :disabled="window.schedulerAgents().length < 2" :value="window.schedulerAgent()" @change="window.schedulerView.agent = $event.target.value">
+									<select class="form-select form-select-sm" :disabled="window.schedulerAgents().length < 2" :value="window.schedulerAgent()" @change="window.schedulerSelectAgent($event.target.value)">
 										<option v-for="agent in window.schedulerAgents()" :value="agent">{{agent}}</option>
 									</select>
 								</div>
@@ -467,7 +583,7 @@
 									<button v-if="window.schedulerHasAbortTask()" type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerCanAbortTask()" title="Abort only the running task and go on with the next one; the task is not run again until it is reset or edited" @click="window.schedulerConfirmAbortTask()">
 										<span class="glyphicons glyphicons-remove-circle" aria-hidden="true"></span>Abort task
 									</button>
-									<button type="button" class="btn btn-sm alert-state" :disabled="!window.schedulerCanAbort()" title="Abort the running task at once, run the shutdown hook and stop" @click="window.schedulerConfirmAbort()">
+									<button type="button" class="btn btn-sm alert-state" :disabled="!window.schedulerCanAbort()" :title="window.schedulerShutdownWaits() ? 'Stop at once without the shutdown hook, which waits for another sequence; the equipment stays as it is' : 'Abort the running task at once, run the shutdown hook and stop'" @click="window.schedulerConfirmAbort()">
 										<span class="glyphicons glyphicons-ban-circle" aria-hidden="true"></span>Abort
 									</button>
 								</div>
@@ -491,6 +607,24 @@
 										<div class="scheduler-tile-caption scheduler-muted">{{tile.caption}}</div>
 									</div>
 								</div>
+								<template v-if="window.schedulerAccountingOn()">
+									<template v-for="bar in [ window.schedulerSemesterBar() ]" :key="'semester'">
+										<div class="scheduler-heading">
+											Semester
+											<span class="badge scheduler-badge text-truncate" :class="bar.light" :title="bar.title">{{bar.name}}</span>
+										</div>
+										<div class="scheduler-semester">
+											<div :title="bar.title">
+												<div class="text-truncate" :class="{ 'scheduler-negative': bar.alert }">{{bar.left}}</div>
+												<div class="scheduler-status-detail scheduler-muted text-truncate">{{bar.detail}}</div>
+											</div>
+											<div class="scheduler-tile" role="button" tabindex="0" title="The projects without time left in the current semester; opens the Projects tab" @click="window.schedulerShowProjects()" @keydown.enter="window.schedulerShowProjects()">
+												<div class="scheduler-tile-value" :class="{ failed: window.schedulerExhausted() > 0 }">{{window.schedulerExhausted()}}</div>
+												<div class="scheduler-tile-caption scheduler-muted">projects exhausted</div>
+											</div>
+										</div>
+									</template>
+								</template>
 								<div class="scheduler-heading">Task progress</div>
 								<div class="px-1 pb-1">
 									<template v-for="bar in window.schedulerProgress()">
@@ -529,7 +663,7 @@
 							<div class="card p-1 m-1 bg-light scheduler-text-color">
 								<template v-if="!window.schedulerView.editor.open">
 									<ul class="nav nav-tabs scheduler-tabs mx-1 mt-1">
-										<li v-for="tab in window.schedulerTabs" class="nav-item">
+										<li v-for="tab in window.schedulerTabList()" class="nav-item">
 											<a href="#" class="nav-link" :class="{ active: window.schedulerView.tab == tab.id }" @click.prevent="window.schedulerView.tab = tab.id">{{tab.title}}</a>
 										</li>
 									</ul>
@@ -562,7 +696,13 @@
 													<a class="dropdown-item" href="#" @click.prevent="window.schedulerTaskCommand('DELETE_ALL')">Delete all tasks</a>
 												</div>
 											</div>
-											<div class="input-group input-group-sm w-auto ms-auto">
+											<div v-if="window.schedulerHasColumn('AGENT_SCHEDULER_TASKS', 'PROJECT')" class="input-group input-group-sm w-auto ms-auto" title="Show only the tasks of one project">
+												<span class="input-group-text">Project</span>
+												<select class="form-select form-select-sm" :value="window.schedulerView.taskProject" @change="window.schedulerView.taskProject = $event.target.value">
+													<option v-for="option in window.schedulerProjectOptions(window.schedulerTasks())" :value="option.value">{{option.label}}</option>
+												</select>
+											</div>
+											<div class="input-group input-group-sm w-auto" :class="{ 'ms-auto': !window.schedulerHasColumn('AGENT_SCHEDULER_TASKS', 'PROJECT') }">
 												<span class="input-group-text">Order by</span>
 												<select class="form-select form-select-sm" :value="window.schedulerView.order" @change="window.schedulerSetOrder($event.target.value)">
 													<option value="state">State</option>
@@ -575,13 +715,13 @@
 											<table class="table table-sm table-hover scheduler-table mb-1">
 												<thead>
 													<tr>
-														<th>ID</th><th>Name</th><th>State</th><th>Flags</th><th>Priority</th><th>Runs</th><th>Retries</th><th>Duration</th><th>Next</th><th>Last</th><th>Target type</th><th>Reason</th>
+														<th>ID</th><th>Name</th><th>State</th><th>Flags</th><th>Priority</th><th>Runs</th><th>Retries</th><th>Duration</th><th>Next</th><th>Last</th><th>Target type</th><th v-if="window.schedulerHasColumn('AGENT_SCHEDULER_TASKS', 'PROJECT')">Project</th><th>Reason</th>
 													</tr>
 												</thead>
 												<tbody>
 													<template v-for="group in window.schedulerTaskGroups()" :key="group.title">
 														<tr v-if="group.title != ''" class="scheduler-group">
-															<td colspan="12">{{group.title}} ({{group.tasks.length}})</td>
+															<td :colspan="window.schedulerTaskColumns().length">{{group.title}} ({{group.tasks.length}})</td>
 														</tr>
 														<tr v-for="task in group.tasks" :key="task.id" :class="{ 'scheduler-selected': window.schedulerView.selected == task.id }" @click="window.schedulerView.selected = task.id" @dblclick="window.schedulerEdit(task.id)">
 															<td class="scheduler-nowrap">#{{task.id}}</td>
@@ -595,11 +735,15 @@
 															<td class="scheduler-nowrap">{{window.schedulerShortTime(task.NEXT)}}</td>
 															<td class="scheduler-nowrap">{{task.LAST}}</td>
 															<td>{{task.TARGET_TYPE}}</td>
+															<td v-if="window.schedulerHasColumn('AGENT_SCHEDULER_TASKS', 'PROJECT')" class="text-break"><a v-if="window.schedulerFindProject(task.PROJECT) != null" href="#" title="Show the project" @click.prevent.stop="window.schedulerShowProject(task.PROJECT)">{{task.PROJECT}}</a><template v-else>{{task.PROJECT}}</template></td>
 															<td>{{task.REASON}}</td>
 														</tr>
 													</template>
 													<tr v-if="window.schedulerTasks().length == 0">
-														<td colspan="12" class="text-center scheduler-muted">No tasks. Write one with New or import task files from the All tasks menu.</td>
+														<td :colspan="window.schedulerTaskColumns().length" class="text-center scheduler-muted">No tasks. Write one with New or import task files from the All tasks menu.</td>
+													</tr>
+													<tr v-else-if="window.schedulerTaskGroups().length == 0">
+														<td :colspan="window.schedulerTaskColumns().length" class="text-center scheduler-muted">No tasks of the selected project.</td>
 													</tr>
 												</tbody>
 											</table>
@@ -667,7 +811,13 @@
 												<span class="input-group-text">Filter</span>
 												<input type="text" class="form-control" placeholder="A name, #15 for every run of task 15, #15.1 for one run" :value="window.schedulerView.historyFilter" @input="window.schedulerHistoryFilter($event.target.value)">
 											</div>
-											<button type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerWritable('AGENT_SCHEDULER_CLEAR_HISTORY')" title="Delete all history entries permanently" @click="window.schedulerClearHistory()">
+											<div v-if="window.schedulerHasColumn('AGENT_SCHEDULER_HISTORY', 'PROJECT')" class="input-group input-group-sm w-auto" title="Show only the runs, hours, adjustments and balances of one project, and the semester events">
+												<span class="input-group-text">Project</span>
+												<select class="form-select form-select-sm" :value="window.schedulerView.historyProject" @change="window.schedulerHistoryProject($event.target.value)">
+													<option v-for="option in window.schedulerProjectOptions(window.schedulerRows('AGENT_SCHEDULER_HISTORY'))" :value="option.value">{{option.label}}</option>
+												</select>
+											</div>
+											<button type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerWritable('AGENT_SCHEDULER_CLEAR_HISTORY')" title="Clear the history; the old history log is kept in a file" @click="window.schedulerClearHistory()">
 												<span class="glyphicons glyphicons-bin" aria-hidden="true"></span>Clear
 											</button>
 										</div>
@@ -675,7 +825,7 @@
 											<table class="table table-sm scheduler-table mb-1">
 												<thead>
 													<tr>
-														<th>Night</th><th>Start</th><th>End</th><th>ID</th><th>Name</th><th>Kind</th><th>Priority</th><th>State</th><th>Repeat</th><th>Quality</th><th>Target type</th><th>Target</th><th>Reason</th>
+														<th>Night</th><th>Start</th><th>End</th><th>ID</th><th>Name</th><th>Kind</th><th>Priority</th><th>State</th><th>Repeat</th><th>Quality</th><th>Target type</th><th>Target</th><th v-if="window.schedulerHasColumn('AGENT_SCHEDULER_HISTORY', 'PROJECT')">Project</th><th v-if="window.schedulerHasColumn('AGENT_SCHEDULER_HISTORY', 'CHARGE')">Charge</th><th>Reason</th>
 													</tr>
 												</thead>
 												<tbody>
@@ -684,7 +834,7 @@
 														<td class="scheduler-nowrap">{{window.schedulerHM(row.START)}}</td>
 														<td class="scheduler-nowrap">{{window.schedulerHM(row.END)}}</td>
 														<td class="scheduler-nowrap">{{row.ID}}</td>
-														<td class="text-break scheduler-name">{{window.schedulerRowTitle(row)}}</td>
+														<td class="text-break scheduler-name"><span v-if="window.schedulerRowIcon(row) != ''" class="glyphicons me-1" :class="window.schedulerRowIcon(row)" aria-hidden="true"></span>{{window.schedulerRowTitle(row)}}</td>
 														<td>{{row.KIND}}</td>
 														<td class="scheduler-nowrap">{{row.PRIORITY}}</td>
 														<td><span class="badge scheduler-badge" :class="window.schedulerRunLight(row.STATE)">{{row.STATE}}</span></td>
@@ -692,13 +842,199 @@
 														<td>{{row.QUALITY}}</td>
 														<td>{{row.TARGET_TYPE}}</td>
 														<td class="scheduler-nowrap">{{row.TARGET}}</td>
+														<td v-if="window.schedulerHasColumn('AGENT_SCHEDULER_HISTORY', 'PROJECT')" class="text-break">{{row.PROJECT}}</td>
+														<td v-if="window.schedulerHasColumn('AGENT_SCHEDULER_HISTORY', 'CHARGE')" class="scheduler-nowrap" :class="{ 'scheduler-negative': String(row.CHARGE).startsWith('-') }">{{row.CHARGE}}</td>
 														<td>{{row.REASON}}</td>
 													</tr>
 													<tr v-if="window.schedulerHistoryRows().length == 0">
-														<td colspan="13" class="text-center scheduler-muted">No runs.</td>
+														<td :colspan="window.schedulerHistoryColumns().length" class="text-center scheduler-muted">No runs.</td>
 													</tr>
 												</tbody>
 											</table>
+										</div>
+									</template>
+									<template v-else-if="window.schedulerView.tab == 'projects'">
+										<div class="d-flex flex-wrap align-items-center gap-2 p-1 scheduler-buttons">
+											<div class="d-flex align-items-center gap-2">
+												<span class="fw-bold">Accounting</span>
+												<div class="btn-group btn-group-sm" role="group" aria-label="Project time accounting">
+													<button type="button" class="btn" :class="window.schedulerAccountingOn() ? 'ok-state' : 'idle-state'" :aria-pressed="window.schedulerAccountingOn()" :disabled="!window.schedulerWritable('AGENT_SCHEDULER_ACCOUNTING')" title="Start a task only while its project has hours left in the current semester, and charge every successful run to it" @click="window.schedulerSetAccounting(true)">On</button>
+													<button type="button" class="btn" :class="!window.schedulerAccountingOn() ? 'ok-state' : 'idle-state'" :aria-pressed="!window.schedulerAccountingOn()" :disabled="!window.schedulerWritable('AGENT_SCHEDULER_ACCOUNTING')" title="Run every task without limits and charge nothing" @click="window.schedulerSetAccounting(false)">Off</button>
+												</div>
+											</div>
+										</div>
+										<div v-if="!window.schedulerAccountingOn()" class="px-1 small scheduler-muted">Accounting is off: all tasks run without limits; the table only shows the configured values.</div>
+										<div v-if="window.schedulerView.accountingNote != null" class="alert m-1 py-1 small text-break d-flex align-items-center gap-2" :class="window.schedulerView.accountingNote.ok ? 'alert-success' : 'alert-danger'" role="status">
+											<span class="flex-grow-1">{{window.schedulerView.accountingNote.text}}</span>
+											<button type="button" class="btn-close btn-sm" aria-label="Close" @click="window.schedulerView.accountingNote = null"></button>
+										</div>
+										<ul class="nav nav-tabs scheduler-tabs scheduler-subtabs mx-1 mt-2" role="tablist">
+											<li v-for="view in [ { id: 'current', title: 'Current semester' }, { id: 'allocations', title: 'Allocations' } ]" :key="view.id" class="nav-item" role="presentation">
+												<a href="#" class="nav-link" :class="{ active: window.schedulerView.projectView == view.id }" role="tab" :aria-selected="window.schedulerView.projectView == view.id" aria-controls="scheduler-project-view" @click.prevent="window.schedulerSetProjectView(view.id)">{{view.title}}</a>
+											</li>
+										</ul>
+										<div id="scheduler-project-view" role="tabpanel">
+											<template v-if="window.schedulerView.projectView == 'allocations'">
+												<div class="d-flex flex-wrap gap-1 p-1 scheduler-buttons">
+													<button type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerWritable('AGENT_SCHEDULER_ADD_PROJECT')" title="Add a project; its hours are set in the table" @click="window.schedulerOpenAddProject()">
+														<span class="glyphicons glyphicons-plus" aria-hidden="true"></span>Add project...
+													</button>
+													<button type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerWritable('AGENT_SCHEDULER_ADD_SEMESTER')" title="Add a semester, optionally with the hours of the projects copied from another one" @click="window.schedulerOpenNewSemester()">
+														<span class="glyphicons glyphicons-calendar" aria-hidden="true"></span>New semester...
+													</button>
+													<button type="button" class="btn btn-sm idle-state" :disabled="window.schedulerShownProject() == null || window.schedulerAdjustSemesters(window.schedulerShownProject().PROJECT).length == 0 || !window.schedulerWritable('AGENT_SCHEDULER_ADJUST')" title="Charge or refund used time of the selected project in a semester, with a note for the history" @click="window.schedulerOpenAdjust()">
+														<span class="glyphicons glyphicons-adjust-alt" aria-hidden="true"></span>Adjust...
+													</button>
+													<button type="button" class="btn btn-sm idle-state" :disabled="window.schedulerShownProject() == null || !window.schedulerWritable('AGENT_SCHEDULER_DELETE_PROJECT')" title="Delete the selected project" @click="window.schedulerConfirmDeleteProject()">
+														<span class="glyphicons glyphicons-bin" aria-hidden="true"></span>Delete
+													</button>
+													<div class="input-group input-group-sm w-auto ms-auto" title="Show only the projects whose ID or title contains the text, without regard to case">
+														<span class="input-group-text">Filter</span>
+														<input type="text" class="form-control form-control-sm" placeholder="ID or title" aria-label="Filter the projects" :value="window.schedulerView.projectFilter" @input="window.schedulerView.projectFilter = $event.target.value">
+													</div>
+												</div>
+												<div class="table-responsive scheduler-scroll mx-1">
+													<table v-for="semesters in [ window.schedulerSemesters() ]" :key="'allocations'" class="table table-sm table-hover scheduler-table scheduler-grid scheduler-matrix mb-1">
+														<thead>
+															<tr>
+																<th class="scheduler-sticky">Project</th><th>Title</th>
+																<th v-for="semester in semesters" :key="semester.property" class="text-end scheduler-semester-column" :class="{ 'scheduler-current': semester.current, 'scheduler-muted': semester.ended }" role="button" tabindex="0" :title="window.schedulerSemesterColumn(semester).title" @click="window.schedulerOpenSemester(semester.name)" @keydown.enter="window.schedulerOpenSemester(semester.name)" @keydown.space.prevent="window.schedulerOpenSemester(semester.name)">{{semester.name}}<div class="small fw-normal scheduler-nowrap">{{window.schedulerSemesterColumn(semester).line}}</div></th>
+															</tr>
+														</thead>
+														<tbody>
+															<tr v-for="row in window.schedulerAllocationRows()" :key="row.PROJECT" :id="window.schedulerProjectRowId(row.PROJECT)" :class="{ 'scheduler-selected': window.schedulerSelectedProject() != null && window.schedulerSelectedProject().PROJECT == row.PROJECT }" @click="window.schedulerView.project = row.PROJECT" @focusin="window.schedulerView.project = row.PROJECT">
+																<td class="text-break scheduler-name scheduler-sticky">{{row.PROJECT}}</td>
+																<td v-for="cell in [ window.schedulerCell(row, 'TITLE') ]" :key="'title'">
+																	<input type="text" class="form-control form-control-sm scheduler-cell-title" :class="{ 'is-invalid': cell.invalid, 'scheduler-draft': cell.sent }" placeholder="—" :aria-label="'Title of ' + row.PROJECT" :title="cell.note" :value="cell.value" :disabled="!window.schedulerWritable(row.property)" @input="window.schedulerCellInput(row, 'TITLE', $event.target.value)" @change="window.schedulerCellCommit(row, 'TITLE', $event.target.value)" @keydown.enter="$event.target.blur()" @blur="window.schedulerCellBlur(row, 'TITLE')">
+																</td>
+																<td v-for="semester in semesters" :key="semester.property" :class="{ 'scheduler-current': semester.current }">
+																	<template v-for="cell in [ window.schedulerCell(row, semester.name) ]" :key="'cell'">
+																		<input type="text" class="form-control form-control-sm text-end scheduler-cell" :class="{ 'is-invalid': cell.invalid, 'scheduler-draft': cell.sent, 'scheduler-muted': semester.ended }" placeholder="—" :aria-label="'Hours of ' + row.PROJECT + ' in ' + semester.name" :title="cell.note != '' ? cell.note : 'hours of ' + row.PROJECT + ' in ' + semester.name + ', empty = no allocation'" :value="cell.value" :disabled="!window.schedulerWritable(row.property)" @input="window.schedulerCellInput(row, semester.name, $event.target.value)" @change="window.schedulerCellCommit(row, semester.name, $event.target.value)" @keydown.enter="$event.target.blur()" @blur="window.schedulerCellBlur(row, semester.name)">
+																		<div v-if="cell.note != ''" class="small text-end" :class="cell.invalid ? 'scheduler-negative' : 'scheduler-muted'">{{cell.note}}</div>
+																	</template>
+																</td>
+															</tr>
+															<tr v-if="window.schedulerAllocationRows().length == 0">
+																<td :colspan="2 + semesters.length" class="text-center scheduler-muted">{{window.schedulerProjects().length == 0 ? 'No projects. Add one with Add project.' : 'No project matches the filter.'}}</td>
+															</tr>
+															<tr v-if="semesters.length == 0">
+																<td colspan="2" class="text-center scheduler-muted">No semesters. Add one with New semester.</td>
+															</tr>
+														</tbody>
+														<tfoot v-if="window.schedulerAllocationRows().length > 0 && semesters.length > 0">
+															<tr v-for="total in [ window.schedulerAllocationTotal() ]" :key="'total'">
+																<td class="scheduler-sticky">Total</td>
+																<td></td>
+																<td v-for="semester in semesters" :key="semester.property" class="text-end scheduler-nowrap" :class="{ 'scheduler-current': semester.current, 'scheduler-muted': semester.ended }">{{total[semester.name]}}</td>
+															</tr>
+														</tfoot>
+													</table>
+												</div>
+											</template>
+											<template v-else>
+												<div v-for="bar in [ window.schedulerSemesterBar() ]" :key="'semester-bar'" class="d-flex flex-wrap align-items-center gap-2 p-1 mt-1">
+													<span class="fw-bold">Semester</span>
+													<span class="badge scheduler-badge" :class="bar.light" :title="bar.title">{{bar.name}}</span>
+													<span v-if="bar.span != ''" class="small">{{bar.span}}</span>
+													<template v-for="progress in [ window.schedulerSemesterProgress() ]" :key="'progress'">
+														<template v-if="progress != null">
+															<div class="progress scheduler-progress scheduler-elapsed" role="progressbar" aria-label="Elapsed part of the semester" :aria-valuenow="progress.value" aria-valuemin="0" aria-valuemax="100" :title="progress.tip">
+																<div class="progress-bar" :style="{ width: progress.percent + '%' }"></div>
+															</div>
+															<span class="small" :title="progress.tip">{{progress.text}}</span>
+														</template>
+													</template>
+													<span class="small fw-bold" :class="{ 'scheduler-negative': bar.alert && window.schedulerAccountingOn() }">{{bar.left}}</span>
+													<span v-if="bar.next != ''" class="small scheduler-muted">{{bar.next}}</span>
+													<button type="button" class="btn btn-sm idle-state ms-auto" :disabled="!window.schedulerCanEndNow()" title="End the current semester now: its END becomes the current second" @click="window.schedulerEndNow()">
+														<span class="glyphicons glyphicons-flag" aria-hidden="true"></span>End now
+													</button>
+												</div>
+												<div class="d-flex flex-wrap gap-1 p-1 scheduler-buttons">
+													<button type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerWritable('AGENT_SCHEDULER_ADD_PROJECT')" title="Add a project; its hours are set in Allocations" @click="window.schedulerOpenAddProject()">
+														<span class="glyphicons glyphicons-plus" aria-hidden="true"></span>Add project...
+													</button>
+													<button type="button" class="btn btn-sm idle-state" :disabled="window.schedulerShownProject() == null || window.schedulerAdjustSemesters(window.schedulerShownProject().PROJECT).length == 0 || !window.schedulerWritable('AGENT_SCHEDULER_ADJUST')" title="Charge or refund used time of the selected project in a semester, with a note for the history" @click="window.schedulerOpenAdjust()">
+														<span class="glyphicons glyphicons-adjust-alt" aria-hidden="true"></span>Adjust...
+													</button>
+													<button type="button" class="btn btn-sm idle-state" :disabled="window.schedulerShownProject() == null || !window.schedulerWritable('AGENT_SCHEDULER_DELETE_PROJECT')" title="Delete the selected project" @click="window.schedulerConfirmDeleteProject()">
+														<span class="glyphicons glyphicons-bin" aria-hidden="true"></span>Delete
+													</button>
+													<div class="input-group input-group-sm w-auto ms-auto" title="Show only the projects whose ID or title contains the text, without regard to case">
+														<span class="input-group-text">Filter</span>
+														<input type="text" class="form-control form-control-sm" placeholder="ID or title" aria-label="Filter the projects" :value="window.schedulerView.projectFilter" @input="window.schedulerView.projectFilter = $event.target.value">
+													</div>
+													<div class="input-group input-group-sm w-auto">
+														<span class="input-group-text">Order by</span>
+														<select class="form-select form-select-sm" :value="window.schedulerView.projectOrder" @change="window.schedulerSetProjectOrder($event.target.value)">
+															<option value="name">Name</option>
+															<option value="remaining">Remaining</option>
+															<option value="use">Use</option>
+														</select>
+													</div>
+												</div>
+												<div v-if="window.schedulerCurrentEmpty() != ''" class="text-center small scheduler-muted p-2">{{window.schedulerCurrentEmpty()}} <a href="#" @click.prevent="window.schedulerSetProjectView('allocations')">Allocations</a>.</div>
+												<template v-else>
+													<div class="table-responsive scheduler-scroll mx-1">
+														<table v-for="current in [ window.schedulerCurrentSemesterEntry() ]" :key="'current'" class="table table-sm table-hover scheduler-table scheduler-grid mb-1">
+															<thead>
+																<tr>
+																	<th>Project</th><th>Title</th><th class="text-end">Hours</th><th class="text-end">Used</th><th class="text-end">Planned</th><th class="text-end">Remaining</th><th class="text-end">Tasks</th><th>Use</th><th>State</th>
+																</tr>
+															</thead>
+															<tbody>
+																<tr v-for="row in window.schedulerCurrentRows()" :key="row.PROJECT" :id="window.schedulerProjectRowId(row.PROJECT)" :class="{ 'scheduler-selected': window.schedulerSelectedProject() != null && window.schedulerSelectedProject().PROJECT == row.PROJECT, 'scheduler-exhausted': row.STATE == 'exhausted' }" @click="window.schedulerView.project = row.PROJECT" @focusin="window.schedulerView.project = row.PROJECT">
+																	<td class="text-break scheduler-name">{{row.PROJECT}}</td>
+																	<td class="scheduler-current-title" :title="row.TITLE"><div class="text-truncate" :class="{ 'scheduler-muted': row.TITLE == '' }">{{row.TITLE == '' ? '—' : row.TITLE}}</div></td>
+																	<td v-for="cell in [ window.schedulerCell(row, current.name) ]" :key="'hours'">
+																		<input type="text" class="form-control form-control-sm text-end scheduler-cell" :class="{ 'is-invalid': cell.invalid, 'scheduler-draft': cell.sent }" placeholder="—" :aria-label="'Hours of ' + row.PROJECT + ' in ' + current.name" :title="cell.note != '' ? cell.note : 'hours of ' + row.PROJECT + ' in ' + current.name + ', empty = no allocation'" :value="cell.value" :disabled="!window.schedulerWritable(row.property)" @input="window.schedulerCellInput(row, current.name, $event.target.value)" @change="window.schedulerCellCommit(row, current.name, $event.target.value)" @keydown.enter="$event.target.blur()" @blur="window.schedulerCellBlur(row, current.name)">
+																		<div v-if="cell.note != ''" class="small text-end" :class="cell.invalid ? 'scheduler-negative' : 'scheduler-muted'">{{cell.note}}</div>
+																	</td>
+																	<td class="text-end scheduler-nowrap"><a href="#" :title="window.schedulerUsedTip(row)" @click.prevent.stop="window.schedulerShowProjectHistory(row.PROJECT)">{{row.USED || '-'}}</a></td>
+																	<td class="text-end scheduler-nowrap">{{row.PLANNED || '-'}}</td>
+																	<td class="text-end scheduler-nowrap" :class="{ 'scheduler-negative': row.remaining != null && row.remaining < 0 }">{{row.REMAINING || '-'}}</td>
+																	<td class="text-end">{{row.TASKS}}</td>
+																	<td class="scheduler-nowrap">
+																		<div class="scheduler-use" role="img" :aria-label="row.bar.tip" :title="row.bar.tip">
+																			<div class="scheduler-use-quota">
+																				<div class="scheduler-use-used" :class="{ 'scheduler-use-red': row.bar.over }" :style="{ width: row.bar.used + '%' }"></div>
+																				<div class="scheduler-use-planned" :style="{ width: row.bar.planned + '%' }"></div>
+																			</div>
+																			<div v-if="row.bar.over" class="scheduler-use-over">!</div>
+																		</div>
+																	</td>
+																	<td class="scheduler-nowrap"><span class="badge scheduler-badge" :class="row.STATE == 'exhausted' ? 'alert-state' : row.STATE == 'active' ? 'ok-state' : 'idle-state'">{{row.STATE}}</span></td>
+																</tr>
+																<tr v-if="window.schedulerCurrentRows().length == 0">
+																	<td colspan="9" class="text-center scheduler-muted">{{window.schedulerCurrentEmptyRow()}}</td>
+																</tr>
+															</tbody>
+															<tfoot v-if="window.schedulerCurrentRows().length > 0">
+																<tr v-for="total in [ window.schedulerCurrentTotal() ]" :key="'total'">
+																	<td>Total</td>
+																	<td></td>
+																	<td class="text-end scheduler-nowrap">{{total.HOURS}}</td>
+																	<td class="text-end scheduler-nowrap">{{total.USED}}</td>
+																	<td class="text-end scheduler-nowrap">{{total.PLANNED}}</td>
+																	<td class="text-end scheduler-nowrap" :class="{ 'scheduler-negative': total.remaining < 0 }">{{total.REMAINING}}</td>
+																	<td class="text-end">{{total.TASKS}}</td>
+																	<td class="scheduler-nowrap">
+																		<div class="scheduler-use" role="img" :aria-label="total.bar.tip" :title="total.bar.tip">
+																			<div class="scheduler-use-quota">
+																				<div class="scheduler-use-used" :class="{ 'scheduler-use-red': total.bar.over }" :style="{ width: total.bar.used + '%' }"></div>
+																				<div class="scheduler-use-planned" :style="{ width: total.bar.planned + '%' }"></div>
+																			</div>
+																			<div v-if="total.bar.over" class="scheduler-use-over">!</div>
+																		</div>
+																	</td>
+																	<td></td>
+																</tr>
+															</tfoot>
+														</table>
+													</div>
+													<div v-if="window.schedulerOmittedCount() > 0" class="px-1 pb-1 small scheduler-muted">{{window.schedulerOmittedNote()}} <a href="#" @click.prevent="window.schedulerSetProjectView('allocations')">Allocations</a>.</div>
+												</template>
+											</template>
 										</div>
 									</template>
 									<div v-else class="scheduler-settings p-1">
@@ -707,14 +1043,14 @@
 											<div v-if="section.note" class="scheduler-setting text-danger small ms-1">{{section.note}}</div>
 											<div v-for="row in section.rows" :key="row.key" class="scheduler-setting" :title="row.tip">
 												<div v-if="row.type == 'check'" class="form-check ms-1">
-													<input :id="row.key" class="form-check-input" type="checkbox" :checked="row.value" :disabled="row.disabled" @change="window.schedulerSetCheck(row, $event.target.checked)">
+													<input :id="row.key" class="form-check-input" type="checkbox" :checked="window.schedulerSettingValue(row)" :disabled="row.disabled" @change="window.schedulerSetCheck(row, $event.target.checked)">
 													<label class="form-check-label" :for="row.key">{{row.label}}</label>
 												</div>
 												<template v-else>
 													<label :for="row.key">{{row.label}}</label>
-													<input v-if="row.type == 'number'" :id="row.key" type="number" class="form-control form-control-sm" :class="row.state" :min="row.min" :max="row.max" :step="row.step" :value="row.value" :disabled="row.disabled" @change="window.schedulerSetNumber(row, $event)">
-													<input v-else-if="row.type == 'text'" :id="row.key" type="text" class="form-control form-control-sm scheduler-wide" :class="row.state" :placeholder="row.placeholder" :value="row.value" :disabled="row.disabled" @change="window.schedulerSetText(row, $event.target.value)">
-													<select v-else :id="row.key" class="form-select form-select-sm" :class="row.state" :value="row.value" :disabled="row.disabled" @change="window.schedulerSetSelect(row, $event.target.value)">
+													<input v-if="row.type == 'number'" :id="row.key" type="number" class="form-control form-control-sm" :class="row.state" :min="row.min" :max="row.max" :step="row.step" :value="window.schedulerSettingValue(row)" :disabled="row.disabled" @input="window.schedulerSettingInput(row, $event.target.value)" @change="window.schedulerSetNumber(row, $event)" @blur="window.schedulerSettingBlur(row)">
+													<input v-else-if="row.type == 'text'" :id="row.key" type="text" class="form-control form-control-sm scheduler-wide" :class="row.state" :placeholder="row.placeholder" :value="window.schedulerSettingValue(row)" :disabled="row.disabled" @input="window.schedulerSettingInput(row, $event.target.value)" @change="window.schedulerSetText(row, $event.target.value)" @blur="window.schedulerSettingBlur(row)">
+													<select v-else :id="row.key" class="form-select form-select-sm" :class="row.state" :value="window.schedulerSettingValue(row)" :disabled="row.disabled" @change="window.schedulerSetSelect(row, $event.target.value)">
 														<option v-for="option in row.options" :value="option.value">{{option.label}}</option>
 													</select>
 												</template>
@@ -757,6 +1093,10 @@
 										<div :class="window.schedulerView.editor.page == 'scheduling' ? 'col-12 scheduler-form-column' : 'col-12'">
 											<div v-if="window.schedulerHookConflicts().length > 0" class="alert alert-warning m-1 py-1" role="status">A hook task takes none of these keys: {{window.schedulerHookConflicts().join(', ')}}.</div>
 											<div v-for="line in window.schedulerUnmetKeys()" class="alert alert-warning m-1 py-1" role="status">{{line}}</div>
+											<div v-if="window.schedulerEditorProjectWarning() != ''" class="alert alert-warning m-1 py-1" role="status">{{window.schedulerEditorProjectWarning()}}</div>
+											<datalist id="scheduler-project-list">
+												<option v-for="project in window.schedulerProjects()" :value="project.PROJECT"></option>
+											</datalist>
 											<template v-for="group in window.schedulerFormGroups(window.schedulerView.editor.page)" :key="group.title">
 												<div class="scheduler-section">{{group.title}}</div>
 												<div v-if="group.target" class="px-1 scheduler-search">
@@ -772,9 +1112,10 @@
 																<option value="">{{part.empty || '(default)'}}</option>
 																<option v-for="option in window.schedulerFieldOptions(field, index)" :value="option">{{option}}</option>
 															</select>
-															<input v-else :id="index == 0 ? 'scheduler-field-' + field.key : null" type="text" class="form-control form-control-sm scheduler-field-value" :class="[ 'scheduler-part-' + index, { 'is-invalid': window.schedulerFieldInvalid(field) } ]" :placeholder="part.placeholder" :aria-label="field.label + (part.prefix ? ' ' + part.prefix : '')" :value="window.schedulerFieldValue(field, index)" :disabled="window.schedulerFieldDisabled(field)" @change="window.schedulerFieldChange(field, index, $event.target.value)">
+															<input v-else :id="index == 0 ? 'scheduler-field-' + field.key : null" type="text" class="form-control form-control-sm scheduler-field-value" :class="[ 'scheduler-part-' + index, { 'is-invalid': window.schedulerFieldInvalid(field) } ]" :placeholder="part.placeholder" :aria-label="field.label + (part.prefix ? ' ' + part.prefix : '')" :list="field.suggest == 'projects' ? 'scheduler-project-list' : null" :value="window.schedulerFieldValue(field, index)" :disabled="window.schedulerFieldDisabled(field)" @input="window.schedulerFieldInput(field, index, $event.target.value)" @change="window.schedulerFieldChange(field, index, $event.target.value)">
 														</template>
 													</div>
+													<div v-if="field.key == 'project' && window.schedulerEditorProjectWarning() != ''" class="small text-warning w-100 scheduler-field-note">{{window.schedulerEditorProjectWarning()}}</div>
 												</div>
 											</template>
 											<template v-if="window.schedulerView.editor.page == 'extra' && window.schedulerOtherKeys().length > 0">
@@ -830,6 +1171,112 @@
 					</div>
 				</div>
 			</div>
+			<div id="scheduler-add-project" class="modal" tabindex="-1" aria-labelledby="scheduler-add-project-title">
+				<div class="modal-dialog modal-dialog-centered">
+					<div v-if="window.schedulerView != null" class="modal-content bg-light scheduler-text-color">
+						<template v-for="check in [ window.schedulerAddProjectCheck() ]" :key="'add-project'">
+							<div class="modal-body">
+								<h5 id="scheduler-add-project-title">Add a project</h5>
+								<label class="form-label mb-1" for="scheduler-add-project-id">Project</label>
+								<input id="scheduler-add-project-id" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': check.idError != '' }" placeholder="the project ID, e.g. 2027A-005" :value="window.schedulerView.addProjectDialog.id" @input="window.schedulerView.addProjectDialog.id = $event.target.value">
+								<div v-if="check.idError != ''" class="small text-danger">{{check.idError}}</div>
+								<label class="form-label mb-1 mt-2" for="scheduler-add-project-title-input">Title</label>
+								<input id="scheduler-add-project-title-input" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': check.titleError != '' }" placeholder="optional" :value="window.schedulerView.addProjectDialog.title" @input="window.schedulerView.addProjectDialog.title = $event.target.value">
+								<div v-if="check.titleError != ''" class="small text-danger">{{check.titleError}}</div>
+								<div class="small scheduler-muted mt-2">The hours are set in Allocations after the project is added.</div>
+							</div>
+							<div class="d-flex justify-content-end gap-2 p-3 pt-0">
+								<button type="button" class="btn ok-state" data-bs-dismiss="modal" :disabled="!check.ok" @click="window.schedulerAddProjectSend()">Add</button>
+								<button type="button" class="btn idle-state" data-bs-dismiss="modal">Cancel</button>
+							</div>
+						</template>
+					</div>
+				</div>
+			</div>
+			<div id="scheduler-adjust" class="modal" tabindex="-1" aria-labelledby="scheduler-adjust-title">
+				<div class="modal-dialog modal-dialog-centered">
+					<div v-if="window.schedulerView != null" class="modal-content bg-light scheduler-text-color">
+						<template v-for="check in [ window.schedulerAdjustCheck() ]" :key="'adjust'">
+							<div class="modal-body">
+								<h5 id="scheduler-adjust-title" class="text-break">Adjust the used time of '{{window.schedulerView.adjustDialog.project}}'</h5>
+								<label class="form-label mb-1" for="scheduler-adjust-project">Project</label>
+								<input id="scheduler-adjust-project" type="text" class="form-control form-control-sm" readonly :value="window.schedulerView.adjustDialog.project">
+								<label class="form-label mb-1 mt-2" for="scheduler-adjust-semester">Semester</label>
+								<select id="scheduler-adjust-semester" class="form-select form-select-sm" :value="window.schedulerView.adjustDialog.semester" @change="window.schedulerView.adjustDialog.semester = $event.target.value">
+									<option v-for="semester in window.schedulerAdjustSemesters(window.schedulerView.adjustDialog.project)" :key="semester.property" :value="semester.name">{{semester.current ? semester.name + ' (current)' : semester.name}}</option>
+								</select>
+								<label class="form-label mb-1 mt-2" for="scheduler-adjust-hours">Hours (+ charge, − refund)</label>
+								<input id="scheduler-adjust-hours" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': window.schedulerView.adjustDialog.hours.trim() != '' && !check.hoursValid }" placeholder="+1.5 or -0.75" :value="window.schedulerView.adjustDialog.hours" @input="window.schedulerView.adjustDialog.hours = $event.target.value">
+								<label class="form-label mb-1 mt-2" for="scheduler-adjust-note">Note (required)</label>
+								<input id="scheduler-adjust-note" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': !check.noteValid && window.schedulerView.adjustDialog.note != '' }" placeholder="the reason, written to the history" :value="window.schedulerView.adjustDialog.note" @input="window.schedulerView.adjustDialog.note = $event.target.value">
+								<div v-if="check.preview != ''" class="small mt-2" :class="{ 'scheduler-negative': check.previewAlert }">{{check.preview}}</div>
+								<div v-if="check.previewAlert" class="small scheduler-negative">the agent refuses an adjustment that makes USED negative</div>
+								<div class="small scheduler-muted">Written to the history as an adjust event with the note.</div>
+							</div>
+							<div class="d-flex justify-content-end gap-2 p-3 pt-0">
+								<button type="button" class="btn ok-state" data-bs-dismiss="modal" :disabled="!check.ok" @click="window.schedulerAdjustSend()">Adjust</button>
+								<button type="button" class="btn idle-state" data-bs-dismiss="modal">Cancel</button>
+							</div>
+						</template>
+					</div>
+				</div>
+			</div>
+			<div id="scheduler-new-semester" class="modal" tabindex="-1" aria-labelledby="scheduler-new-semester-title">
+				<div class="modal-dialog modal-dialog-centered">
+					<div v-if="window.schedulerView != null" class="modal-content bg-light scheduler-text-color">
+						<template v-for="check in [ window.schedulerNewSemesterCheck() ]" :key="'new-semester'">
+							<div class="modal-body">
+								<h5 id="scheduler-new-semester-title">New semester</h5>
+								<label class="form-label mb-1" for="scheduler-new-semester-name">Name</label>
+								<input id="scheduler-new-semester-name" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': check.nameError != '' }" placeholder="2027A" :value="window.schedulerView.newSemesterDialog.name" @input="window.schedulerView.newSemesterDialog.name = $event.target.value">
+								<div v-if="check.nameError != ''" class="small text-danger">{{check.nameError}}</div>
+								<label class="form-label mb-1 mt-2" for="scheduler-new-semester-start">Start (UTC)</label>
+								<input id="scheduler-new-semester-start" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': check.startError != '' }" placeholder="YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ" :value="window.schedulerView.newSemesterDialog.start" @input="window.schedulerView.newSemesterDialog.start = $event.target.value">
+								<div v-if="check.startError != ''" class="small text-danger">{{check.startError}}</div>
+								<div v-else-if="check.start != window.schedulerView.newSemesterDialog.start.trim()" class="small scheduler-muted">{{check.start}}</div>
+								<label class="form-label mb-1 mt-2" for="scheduler-new-semester-end">End (UTC)</label>
+								<input id="scheduler-new-semester-end" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': check.endError != '' }" placeholder="empty = open" :value="window.schedulerView.newSemesterDialog.end" @input="window.schedulerView.newSemesterDialog.end = $event.target.value">
+								<div v-if="check.endError != ''" class="small text-danger">{{check.endError}}</div>
+								<div v-else-if="check.end != window.schedulerView.newSemesterDialog.end.trim()" class="small scheduler-muted">{{check.end}}</div>
+								<label class="form-label mb-1 mt-2" for="scheduler-new-semester-from">Copy hours from</label>
+								<select id="scheduler-new-semester-from" class="form-select form-select-sm" :value="window.schedulerView.newSemesterDialog.from" @change="window.schedulerView.newSemesterDialog.from = $event.target.value">
+									<option value="">none</option>
+									<option v-for="name in window.schedulerCopyOptions()" :key="name" :value="name">{{name}}</option>
+								</select>
+								<div v-if="check.copy != ''" class="small scheduler-muted">{{check.copy}}</div>
+								<div v-if="check.warning != ''" class="small text-warning mt-2">{{check.warning}}</div>
+							</div>
+							<div class="d-flex justify-content-end gap-2 p-3 pt-0">
+								<button type="button" class="btn ok-state" data-bs-dismiss="modal" :disabled="!check.ok" @click="window.schedulerNewSemesterSend()">Add</button>
+								<button type="button" class="btn idle-state" data-bs-dismiss="modal">Cancel</button>
+							</div>
+						</template>
+					</div>
+				</div>
+			</div>
+			<div id="scheduler-semester-dialog" class="modal" tabindex="-1" aria-labelledby="scheduler-semester-dialog-title">
+				<div class="modal-dialog modal-dialog-centered">
+					<div v-if="window.schedulerView != null" class="modal-content bg-light scheduler-text-color">
+						<template v-for="check in [ window.schedulerSemesterDialogCheck() ]" :key="'semester'">
+							<div class="modal-body">
+								<h5 id="scheduler-semester-dialog-title" class="text-break">{{check.title}} <span v-if="check.semester != null && check.semester.current" class="badge scheduler-badge ok-state">current</span></h5>
+								<label class="form-label mb-1" for="scheduler-semester-dialog-start">Start (UTC)</label>
+								<input id="scheduler-semester-dialog-start" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': check.startError != '' }" placeholder="YYYY-MM-DDTHH:MM:SSZ" :value="window.schedulerView.semesterDialog.start" @input="window.schedulerView.semesterDialog.start = $event.target.value">
+								<div v-if="check.startError != ''" class="small text-danger">{{check.startError}}</div>
+								<label class="form-label mb-1 mt-2" for="scheduler-semester-dialog-end">End (UTC)</label>
+								<input id="scheduler-semester-dialog-end" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': check.endError != '' }" placeholder="YYYY-MM-DDTHH:MM:SSZ, empty = open" :value="window.schedulerView.semesterDialog.end" @input="window.schedulerView.semesterDialog.end = $event.target.value">
+								<div v-if="check.endError != ''" class="small text-danger">{{check.endError}}</div>
+								<div class="small scheduler-muted mt-2">The name cannot be changed. Hours are edited in Allocations.</div>
+							</div>
+							<div class="d-flex gap-2 p-3 pt-0">
+								<button type="button" class="btn alert-state me-auto" data-bs-dismiss="modal" :disabled="check.semester == null || !window.schedulerWritable('AGENT_SCHEDULER_DELETE_SEMESTER')" @click="window.schedulerDeleteSemester(window.schedulerView.semesterDialog.name)"><span class="glyphicons glyphicons-bin" aria-hidden="true"></span>Delete...</button>
+								<button type="button" class="btn ok-state" data-bs-dismiss="modal" :disabled="!check.ok" @click="window.schedulerSemesterDialogSend()">Save</button>
+								<button type="button" class="btn idle-state" data-bs-dismiss="modal">Cancel</button>
+							</div>
+						</template>
+					</div>
+				</div>
+			</div>
 		</div>
 	</body>
 	<script src="jquery.min.js"></script>
@@ -850,6 +1297,7 @@
 			{ id: "tasks", title: "Tasks" },
 			{ id: "plan", title: "Night plan" },
 			{ id: "history", title: "History" },
+			{ id: "projects", title: "Projects" },
 			{ id: "hooks", title: "Hooks" },
 			{ id: "settings", title: "Settings" }
 		];
@@ -868,6 +1316,18 @@
 			order: localStorage.getItem("scheduler_order") == "id" ? "id" : "state",
 			selected: null,
 			historyFilter: "",
+			project: null,
+			projectOrder: [ "remaining", "use" ].includes(localStorage.getItem("scheduler_project_order")) ? localStorage.getItem("scheduler_project_order") : "name",
+			projectView: localStorage.getItem("scheduler_project_view") == "allocations" ? "allocations" : "current",
+			taskProject: "",
+			historyProject: "",
+			projectFilter: "",
+			newSemesterDialog: { name: "", start: "", end: "", from: "" },
+			semesterDialog: { name: "", start: "", end: "" },
+			addProjectDialog: { id: "", title: "" },
+			adjustDialog: { project: "", semester: "", hours: "", note: "" },
+			cellInvalid: { },
+			accountingNote: null,
 			abortingTask: false,
 			hooksMessage: "",
 			timelineRange: "night",
@@ -875,7 +1335,8 @@
 			minute: Math.floor(Date.now() / 60000),
 			checked: false,
 			confirm: { title: "", text: "", button: "", action: null },
-			editor: { open: false, id: null, text: "", base: "", page: "scheduling", invalid: { }, pending: null, answer: null, result: null, conflict: false }
+			settingDraft: { },
+			editor: { open: false, id: null, text: "", base: "", page: "scheduling", invalid: { }, draft: { }, pending: null, answer: null, result: null, conflict: false }
 		});
 
 		setInterval(function() {
@@ -1047,7 +1508,7 @@
 			{ title: "Running & planned", states: [ "RUNNING", "PLANNED", "RETRY", "REPEAT" ] },
 			{ title: "Queued", states: [ "QUEUED", "WAITING" ] },
 			{ title: "Unplanned", states: [ "UNPLANNED" ] },
-			{ title: "Held back", states: [ "DISABLED", "ERROR", "UNREACHABLE" ] },
+			{ title: "Held back", states: [ "DISABLED", "ERROR", "UNREACHABLE", "DEFERRED" ] },
 			{ title: "Hooks", states: [ "HOOK" ] },
 			{ title: "Finished", states: [ "DONE", "FAILED", "EXPIRED", "ABORTED" ] }
 		];
@@ -1070,9 +1531,10 @@
 		}
 
 		function schedulerTaskGroups() {
-			var tasks = schedulerTasks();
+			var filter = schedulerHasColumn("AGENT_SCHEDULER_TASKS", "PROJECT") ? schedulerView.taskProject : "";
+			var tasks = schedulerTasks().filter(function(task) { return schedulerProjectMatch(filter, task.PROJECT); });
 			if (schedulerView.order == "id") {
-				return [ { title: "", tasks: tasks.sort(function(a, b) { return Number(a.id) - Number(b.id); }) } ];
+				return tasks.length > 0 ? [ { title: "", tasks: tasks.sort(function(a, b) { return Number(a.id) - Number(b.id); }) } ] : [];
 			}
 			var groups = schedulerGroups.map(function(group) {
 				return { title: group.title, tasks: tasks.filter(function(task) { return group.states.includes(task.STATE); }).sort(schedulerCompareTasks) };
@@ -1155,8 +1617,15 @@
 			return pause.state == "Busy" || (item != null && item.value == true);
 		}
 
+		/* The scheduler stops and its shutdown hook waits, without a time limit, for the end of a sequence of another
+		   client. Whatever began the stop, also an ABORT that keeps AGENT_ABORT_PROCESS Busy, the agent accepts ABORT,
+		   which gives the hook up, and START, which cancels the stop. */
+		function schedulerShutdownWaits() {
+			return schedulerBusy() && schedulerText("AGENT_SCHEDULER_CURRENT", "STATE") == "STOPPING" && schedulerText("AGENT_SCHEDULER_CURRENT", "REASON") == "another sequence is running";
+		}
+
 		function schedulerCanStart() {
-			return schedulerWritable("AGENT_START_PROCESS") && (!schedulerBusy() || schedulerStopping());
+			return schedulerWritable("AGENT_START_PROCESS") && (!schedulerBusy() || schedulerStopping() || schedulerShutdownWaits());
 		}
 
 		function schedulerCanStop() {
@@ -1164,7 +1633,7 @@
 		}
 
 		function schedulerCanAbort() {
-			return schedulerWritable("AGENT_ABORT_PROCESS") && !schedulerAborting();
+			return schedulerWritable("AGENT_ABORT_PROCESS") && (!schedulerAborting() || schedulerShutdownWaits());
 		}
 
 		function schedulerCanPause() {
@@ -1186,6 +1655,9 @@
 			var state = schedulerProperty("AGENT_SCHEDULER_STATE");
 			if (state == null) {
 				return "No scheduler agent";
+			}
+			if (schedulerShutdownWaits()) {
+				return "Stopping, the shutdown hook waits for another sequence";
 			}
 			if (schedulerAborting()) {
 				return "Aborting";
@@ -1413,7 +1885,8 @@
 		}
 
 		function schedulerConfirmAbort() {
-			schedulerConfirm("Abort the scheduler?", "The running task is aborted at once, then the shutdown hook runs and the scheduler stops.", "Abort", function() {
+			var text = schedulerShutdownWaits() ? "The shutdown hook waits for another sequence. It is given up: the scheduler stops at once without it and the equipment stays as it is. The other sequence goes on." : "The running task is aborted at once, then the shutdown hook runs and the scheduler stops.";
+			schedulerConfirm("Abort the scheduler?", text, "Abort", function() {
 				schedulerView.abortingTask = false;
 				schedulerChange("AGENT_ABORT_PROCESS", { "ABORT": true });
 			});
@@ -1451,7 +1924,7 @@
 		}
 
 		function schedulerClearHistory() {
-			schedulerCommand("AGENT_SCHEDULER_CLEAR_HISTORY", "CLEAR", "Clear the history?", "All history entries are deleted permanently.", "Clear");
+			schedulerCommand("AGENT_SCHEDULER_CLEAR_HISTORY", "CLEAR", "Clear the history?", "The old history log is kept in a file.", "Clear");
 		}
 
 		/* ---- Task commands ---- */
@@ -1514,6 +1987,914 @@
 					setTimeout(function() { schedulerDownload(task.NAME || "task_" + task.id, text); }, index * 300);
 				}
 			});
+		}
+
+		/* ---- Project time accounting ---- */
+
+		/* The properties whose answer, Ok with a message or Alert with the refusal, is shown in the Projects tab, and the
+		   prefixes of the dynamic properties of the semesters and the projects; AGENT_SCHEDULER_PROJECTS has no "_" after PROJECT */
+		var schedulerAccountingNames = [ "AGENT_SCHEDULER_ACCOUNTING", "AGENT_SCHEDULER_CURRENT_SEMESTER", "AGENT_SCHEDULER_ADD_SEMESTER", "AGENT_SCHEDULER_DELETE_SEMESTER", "AGENT_SCHEDULER_ADD_PROJECT", "AGENT_SCHEDULER_DELETE_PROJECT", "AGENT_SCHEDULER_ADJUST" ];
+		var schedulerSemesterPrefix = "AGENT_SCHEDULER_SEMESTER_";
+		var schedulerProjectPrefix = "AGENT_SCHEDULER_PROJECT_";
+
+		/* The value of the project filters for the rows without a project; a project name never contains '|' */
+		var schedulerNoProject = "|none";
+
+		function schedulerHasColumn(name, column) {
+			return schedulerColumns(schedulerProperty(name)).includes(column);
+		}
+
+		/* The columns of the task table: PROJECT only while the agent publishes it */
+		function schedulerTaskColumns() {
+			var columns = [ "ID", "NAME", "STATE", "FLAGS", "PRIORITY", "RUNS", "RETRIES", "DURATION", "NEXT", "LAST", "TARGET_TYPE" ];
+			if (schedulerHasColumn("AGENT_SCHEDULER_TASKS", "PROJECT")) {
+				columns.push("PROJECT");
+			}
+			return columns.concat([ "REASON" ]);
+		}
+
+		function schedulerAccountingOn() {
+			var item = schedulerItem("AGENT_SCHEDULER_ACCOUNTING", "ENABLED");
+			return item != null && item.value == true;
+		}
+
+		function schedulerIsAccountingProperty(name) {
+			return schedulerAccountingNames.includes(name) || String(name).startsWith(schedulerSemesterPrefix) || String(name).startsWith(schedulerProjectPrefix);
+		}
+
+		/* Project names are compared as the agent compares them, without regard to ASCII case */
+		function schedulerAsciiLower(text) {
+			return String(text == null ? "" : text).replace(/[A-Z]/g, function(c) { return c.toLowerCase(); });
+		}
+
+		/* "20h00", "-0h45" or "+1h30" in minutes, null for anything else */
+		function schedulerHours(text) {
+			var match = /^([+-]?)(\d+)h(\d{2})$/.exec(String(text == null ? "" : text).trim());
+			if (match == null) {
+				return null;
+			}
+			var minutes = Number(match[2]) * 60 + Number(match[3]);
+			return match[1] == "-" && minutes != 0 ? -minutes : minutes;
+		}
+
+		/* Minutes as the agent writes them: "-0h45", with sign "+1h30" */
+		function schedulerHoursText(minutes, sign) {
+			var magnitude = Math.abs(Math.round(minutes));
+			return (minutes < 0 && magnitude > 0 ? "-" : sign ? "+" : "") + Math.floor(magnitude / 60) + "h" + String(magnitude % 60).padStart(2, "0");
+		}
+
+		/* A decimal number of hours as the agent reads it, within a range; null when it is not one */
+		function schedulerDecimal(text, min, max) {
+			var value = String(text == null ? "" : text).trim();
+			if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(value)) {
+				return null;
+			}
+			var number = parseFloat(value);
+			return number >= min && number <= max ? number : null;
+		}
+
+		/* Decimal hours of minutes, up to 4 decimals without trailing zeros */
+		function schedulerDecimalHours(minutes) {
+			return String(Number((minutes / 60).toFixed(4)));
+		}
+
+		/* The name of the property of a semester or a project: each "." is written as "_", the agent's mapping */
+		function schedulerDynamicName(prefix, name) {
+			return prefix + String(name).replace(/\./g, "_");
+		}
+
+		/* An ISO time as the page shows it, "2027-01-01 00:00 UTC" */
+		function schedulerUtc(iso) {
+			return iso != null && iso.length >= 16 ? iso.substring(0, 10) + " " + iso.substring(11, 16) + " UTC" : (iso || "");
+		}
+
+		/* A time in seconds as the agent takes it, "YYYY-MM-DDTHH:MM:SSZ" */
+		function schedulerIso(seconds) {
+			return new Date(Math.floor(seconds) * 1000).toISOString().substring(0, 19) + "Z";
+		}
+
+		/* ---- Semesters ---- */
+
+		/* AGENT_SCHEDULER_CURRENT_SEMESTER: the semester that contains now, Idle while the accounting is off */
+		function schedulerCurrentSemester() {
+			var property = schedulerProperty("AGENT_SCHEDULER_CURRENT_SEMESTER");
+			var text = function(item) { return schedulerText("AGENT_SCHEDULER_CURRENT_SEMESTER", item).trim(); };
+			return { name: text("NAME"), start: text("START"), end: text("END"), left: text("LEFT"), next: text("NEXT"), state: property != null ? property.state : "Idle", defined: property != null };
+		}
+
+		/* The semesters from their properties, in START order: the name from the label "Semester <name>", the current one by
+		   AGENT_SCHEDULER_CURRENT_SEMESTER, an ended one by the clock of the page */
+		function schedulerSemesters() {
+			var properties = INDIGO.devices[schedulerAgent()] || { };
+			var current = schedulerAsciiLower(schedulerCurrentSemester().name);
+			var now = schedulerView.minute * 60;
+			return Object.keys(properties).filter(function(name) { return name.startsWith(schedulerSemesterPrefix); }).map(function(key) {
+				var property = properties[key];
+				var label = String(property.label || "");
+				var name = label.startsWith("Semester ") ? label.substring(9) : key.substring(schedulerSemesterPrefix.length);
+				var start = property.item("START") != null ? String(property.item("START").value || "").trim() : "";
+				var end = property.item("END") != null ? String(property.item("END").value || "").trim() : "";
+				var endSeconds = end != "" ? schedulerSeconds(end) : null;
+				return { name: name, property: key, start: start, end: end, startSeconds: schedulerSeconds(start), endSeconds: endSeconds, open: end == "", current: current != "" && schedulerAsciiLower(name) == current, ended: endSeconds != null && endSeconds < now, state: property.state };
+			}).sort(function(a, b) { return (a.startSeconds || 0) - (b.startSeconds || 0); });
+		}
+
+		function schedulerFindSemester(name) {
+			var key = schedulerAsciiLower(String(name == null ? "" : name).trim());
+			return schedulerSemesters().find(function(semester) { return schedulerAsciiLower(semester.name) == key; }) || null;
+		}
+
+		/* The header of a semester column: the name, a short line, the full times in the tooltip */
+		function schedulerSemesterColumn(semester) {
+			var day = function(iso) { return iso.substring(5, 10); };
+			var line = semester.current ? (semester.open ? "current, open" : "current, to " + day(semester.end)) : semester.ended ? "ended " + day(semester.end) : "from " + day(semester.start) + (semester.open ? ", open" : "");
+			return { line: line, title: semester.name + ": " + schedulerUtc(semester.start) + " to " + (semester.open ? "open" : schedulerUtc(semester.end)) + (semester.current ? ", the current semester" : semester.ended ? ", ended" : "") + "; opens the semester" };
+		}
+
+		/* The semester bar and the side panel block from AGENT_SCHEDULER_CURRENT_SEMESTER: the badge by the state of the
+		   property, the times, LEFT as the agent writes it and the next semester with its start */
+		function schedulerSemesterBar() {
+			var current = schedulerCurrentSemester();
+			var next = current.next != "" ? schedulerFindSemester(current.next) : null;
+			var bar = { name: current.name != "" ? current.name : "none", light: current.state == "Alert" ? "alert-state" : current.state == "Ok" ? "ok-state" : "idle-state", span: "", left: "", next: "", alert: current.name == "" };
+			if (current.name != "") {
+				bar.span = current.end != "" ? schedulerUtc(current.start).replace(" UTC", "") + " – " + schedulerUtc(current.end) : "from " + schedulerUtc(current.start);
+				bar.left = current.left == "open" ? "open" : current.left + " left";
+			} else {
+				bar.left = "no current semester";
+			}
+			if (current.next != "") {
+				bar.next = "next: " + current.next + (next != null ? " from " + schedulerUtc(next.start) : "");
+			}
+			bar.detail = current.name == "" ? bar.next : current.end != "" ? "ends " + schedulerUtc(current.end) + (current.next != "" ? " · next " + current.next : "") : "from " + schedulerUtc(current.start) + ", no end";
+			bar.title = (current.name != "" ? "'" + current.name + "' " + bar.span + ", " + bar.left : "no current semester") + (bar.next != "" ? "; " + bar.next : "");
+			return bar;
+		}
+
+		/* A date alone is the start of that day for START and its end for END */
+		function schedulerSemesterDate(text, end) {
+			var value = String(text).trim();
+			return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value + (end ? "T23:59:59Z" : "T00:00:00Z") : value;
+		}
+
+		/* The rules of the agent for the times of a semester, in its order, against the other semesters; an open last semester
+		   that starts before a new one ends the second before it (fixOpen, an add only) */
+		function schedulerSemesterTimesCheck(start, end, except, fixOpen) {
+			var iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+			var check = { startError: "", endError: "", error: "", warning: "" };
+			if (start == "") {
+				check.startError = check.error = "START is required";
+				return check;
+			}
+			var startSeconds = iso.test(start) ? schedulerSeconds(start) : null;
+			if (startSeconds == null) {
+				check.startError = check.error = "START '" + start + "' is not YYYY-MM-DDTHH:MM:SSZ";
+				return check;
+			}
+			var endSeconds = end == "" ? Infinity : iso.test(end) ? schedulerSeconds(end) : null;
+			if (endSeconds == null) {
+				check.endError = check.error = "END '" + end + "' is not YYYY-MM-DDTHH:MM:SSZ";
+				return check;
+			}
+			if (endSeconds < startSeconds) {
+				check.endError = check.error = "END must be after START";
+				return check;
+			}
+			var others = schedulerSemesters().filter(function(semester) { return except == null || schedulerAsciiLower(semester.name) != schedulerAsciiLower(except); });
+			if (end == "") {
+				var later = others.find(function(semester) { return semester.startSeconds > startSeconds; });
+				if (later != null) {
+					check.endError = check.error = "only the last semester can be open, '" + later.name + "' starts at " + later.start;
+					return check;
+				}
+			}
+			for (var i = 0; i < others.length; i++) {
+				var other = others[i];
+				var otherEnd = other.open ? Infinity : other.endSeconds;
+				if (other.open && fixOpen && other.startSeconds < startSeconds) {
+					otherEnd = startSeconds - 1;
+					check.warning = "'" + other.name + "' will end at " + schedulerIso(otherEnd);
+				}
+				if (startSeconds <= otherEnd && other.startSeconds <= endSeconds) {
+					check.startError = check.error = "it overlaps '" + other.name + "', " + other.start + " to " + (other.open ? "open" : other.end);
+					check.warning = "";
+					return check;
+				}
+			}
+			return check;
+		}
+
+		/* A semester name as the agent takes it: 1 to 32 ASCII letters, digits, dots and dashes, not TITLE or PROJECT */
+		function schedulerSemesterNameValid(name) {
+			return /^[A-Za-z0-9.-]{1,32}$/.test(name) && ![ "title", "project" ].includes(schedulerAsciiLower(name));
+		}
+
+		function schedulerOpenNewSemester() {
+			if (!schedulerWritable("AGENT_SCHEDULER_ADD_SEMESTER")) {
+				return;
+			}
+			Object.assign(schedulerView.newSemesterDialog, { name: "", start: "", end: "", from: "" });
+			bootstrap.Modal.getOrCreateInstance(document.getElementById("scheduler-new-semester")).show();
+		}
+
+		/* The semesters to copy from, the latest first */
+		function schedulerCopyOptions() {
+			return schedulerSemesters().slice().reverse().map(function(semester) { return semester.name; });
+		}
+
+		/* What the New semester dialog shows and whether Add sends: the name rule, the times and the copied hours */
+		function schedulerNewSemesterCheck() {
+			var dialog = schedulerView.newSemesterDialog;
+			var name = dialog.name.trim();
+			var start = schedulerSemesterDate(dialog.start, false), end = schedulerSemesterDate(dialog.end, true);
+			var check = { nameError: "", startError: "", endError: "", warning: "", copy: "", start: start, end: end, ok: false };
+			if (name != "" && !schedulerSemesterNameValid(name)) {
+				check.nameError = "a semester name is 1 to 32 ASCII letters, digits, dots and dashes, not TITLE or PROJECT";
+			} else if (schedulerFindSemester(name) != null) {
+				check.nameError = "'" + name + "' exists";
+			}
+			if (dialog.start.trim() != "") {
+				var times = schedulerSemesterTimesCheck(start, end, null, true);
+				check.startError = times.startError;
+				check.endError = times.endError;
+				check.warning = times.warning;
+			}
+			if (dialog.from != "") {
+				var from = schedulerFindSemester(dialog.from);
+				var count = from != null ? schedulerProjects().filter(function(row) { return schedulerProjectHours(row.PROJECT, from.name) != ""; }).length : 0;
+				check.copy = "the hours of " + count + (count == 1 ? " project" : " projects") + " in " + dialog.from + " become their hours in " + (name != "" ? name : "the new semester") + ", with nothing used";
+			}
+			check.ok = name != "" && dialog.start.trim() != "" && check.nameError == "" && check.startError == "" && check.endError == "" && schedulerWritable("AGENT_SCHEDULER_ADD_SEMESTER");
+			return check;
+		}
+
+		function schedulerNewSemesterSend() {
+			var check = schedulerNewSemesterCheck();
+			if (!check.ok) {
+				return;
+			}
+			var dialog = schedulerView.newSemesterDialog;
+			schedulerView.accountingNote = null;
+			schedulerChange("AGENT_SCHEDULER_ADD_SEMESTER", { NAME: dialog.name.trim(), START: check.start, END: check.end, COPY_FROM: dialog.from });
+		}
+
+		/* The Semester dialog of a column header: the times of AGENT_SCHEDULER_SEMESTER_<name>, Save and Delete */
+		function schedulerOpenSemester(name) {
+			var semester = schedulerFindSemester(name);
+			if (semester == null) {
+				return;
+			}
+			Object.assign(schedulerView.semesterDialog, { name: semester.name, start: semester.start, end: semester.end });
+			bootstrap.Modal.getOrCreateInstance(document.getElementById("scheduler-semester-dialog")).show();
+		}
+
+		function schedulerSemesterDialogCheck() {
+			var dialog = schedulerView.semesterDialog;
+			var semester = schedulerFindSemester(dialog.name);
+			var start = schedulerSemesterDate(dialog.start, false), end = schedulerSemesterDate(dialog.end, true);
+			var times = schedulerSemesterTimesCheck(start, end, dialog.name, false);
+			var check = { semester: semester, title: "Semester '" + dialog.name + "'", startError: times.startError, endError: times.endError, start: start, end: end, ok: false };
+			check.changed = semester != null && (start != semester.start || end != semester.end);
+			check.ok = semester != null && check.changed && times.error == "" && schedulerWritable(semester.property);
+			return check;
+		}
+
+		function schedulerSemesterDialogSend() {
+			var check = schedulerSemesterDialogCheck();
+			if (!check.ok) {
+				return;
+			}
+			schedulerView.accountingNote = null;
+			schedulerChange(check.semester.property, { START: check.start, END: check.end });
+		}
+
+		/* A request whose hints the page has confirmed itself: the warn_on_set hints are not asked again */
+		function schedulerChangeConfirmed(name, values) {
+			var property = schedulerProperty(name);
+			var hints = property != null ? property.items.map(function(item) { return item.hints; }) : [];
+			if (property != null) {
+				property.items.forEach(function(item) { item.hints = null; });
+			}
+			try {
+				return schedulerChange(name, values);
+			} finally {
+				if (property != null) {
+					property.items.forEach(function(item, i) { item.hints = hints[i]; });
+				}
+			}
+		}
+
+		function schedulerDeleteSemester(name) {
+			var semester = schedulerFindSemester(name);
+			if (semester == null || !schedulerWritable("AGENT_SCHEDULER_DELETE_SEMESTER")) {
+				return;
+			}
+			var count = schedulerProjects().filter(function(row) { return schedulerProjectHours(row.PROJECT, semester.name) != ""; }).length;
+			var title = semester.current ? "Delete the current semester '" + semester.name + "'?" : "Delete the semester '" + semester.name + "'?";
+			var text = semester.current ? "No task of a project starts until a semester is current. The hours of " + count + (count == 1 ? " project" : " projects") + " in it are deleted; their balances are written to the history first." : "The hours of every project in it are deleted, the history keeps the balances.";
+			schedulerConfirm(title, text, "Delete", function() {
+				schedulerView.accountingNote = null;
+				schedulerChangeConfirmed("AGENT_SCHEDULER_DELETE_SEMESTER", { NAME: semester.name });
+			});
+		}
+
+		/* End now: the END of the current semester becomes the current second */
+		function schedulerCanEndNow() {
+			var current = schedulerCurrentSemester();
+			return current.name != "" && schedulerWritable(schedulerDynamicName(schedulerSemesterPrefix, current.name));
+		}
+
+		function schedulerEndNow() {
+			if (!schedulerCanEndNow()) {
+				return;
+			}
+			var current = schedulerCurrentSemester();
+			var now = schedulerIso(Date.now() / 1000);
+			var next = current.next != "" ? schedulerFindSemester(current.next) : null;
+			var text = "Its end becomes " + now + ". " + (schedulerAccountingOn() ? "Its balances are written, and no task of a project starts until " + (next != null ? "'" + next.name + "' begins on " + schedulerUtc(next.start) : "another semester is current") : "Its balances are written once the accounting is on") + ".";
+			schedulerConfirm("End the semester '" + current.name + "' now?", text, "End now", function() {
+				schedulerView.accountingNote = null;
+				schedulerChange(schedulerDynamicName(schedulerSemesterPrefix, current.name), { END: schedulerIso(Date.now() / 1000) });
+			});
+		}
+
+		/* ---- Projects and their hours ---- */
+
+		/* A project ID as the agent takes it for a new project: 1 to 56 ASCII letters, digits, dots and dashes */
+		function schedulerProjectIdValid(name) {
+			return /^[A-Za-z0-9.-]{1,56}$/.test(String(name == null ? "" : name).trim());
+		}
+
+		/* A title as the agent takes it: at most 127 bytes without "|" or control characters */
+		function schedulerTitleValid(title) {
+			return schedulerBytes(title) <= 127 && !/[|\u0000-\u001f\u007f]/.test(title);
+		}
+
+		/* The rows of AGENT_SCHEDULER_PROJECTS by its HEADER, the current semester, with the times in minutes */
+		function schedulerProjects() {
+			var property = schedulerProperty("AGENT_SCHEDULER_PROJECTS");
+			if (property == null) {
+				return [];
+			}
+			var columns = schedulerColumns(property);
+			var rows = [];
+			property.items.forEach(function(item) {
+				if (item.name == "HEADER" || !item.value) {
+					return;
+				}
+				var row = schedulerParseRow(columns, String(item.value));
+				if (!row.PROJECT) {
+					return;
+				}
+				row.hours = schedulerHours(row.HOURS);
+				row.runs = schedulerHours(row.RUNS);
+				row.adjusted = schedulerHours(row.ADJUSTED);
+				row.used = schedulerHours(row.USED);
+				row.planned = schedulerHours(row.PLANNED);
+				row.remaining = schedulerHours(row.REMAINING);
+				row.tasks = Number(row.TASKS) || 0;
+				row.TITLE = row.TITLE || "";
+				row.allocated = row.STATE != "no allocation";
+				row.property = schedulerDynamicName(schedulerProjectPrefix, row.PROJECT);
+				rows.push(row);
+			});
+			return rows;
+		}
+
+		function schedulerFindProject(name) {
+			var key = schedulerAsciiLower(String(name == null ? "" : name).trim());
+			if (key == "") {
+				return null;
+			}
+			return schedulerProjects().find(function(project) { return schedulerAsciiLower(project.PROJECT) == key; }) || null;
+		}
+
+		function schedulerSelectedProject() {
+			return schedulerFindProject(schedulerView.project);
+		}
+
+		/* The hours of a project in a semester as AGENT_SCHEDULER_PROJECT_<id> holds them, decimal hours, empty for none */
+		function schedulerProjectHours(id, semester) {
+			var property = schedulerProperty(schedulerDynamicName(schedulerProjectPrefix, id));
+			var item = property != null ? property.items.find(function(item) { return item.name != "TITLE" && schedulerAsciiLower(item.name) == schedulerAsciiLower(semester); }) : null;
+			return item != null && item.value != null ? String(item.value).trim() : "";
+		}
+
+		/* Hours typed in a cell, decimal ("18", "1.5") or as the page shows them ("18h00"), in minutes; null when invalid */
+		function schedulerCellMinutes(text) {
+			var value = String(text).trim();
+			var minutes = schedulerHours(value);
+			if (minutes != null) {
+				return minutes >= 0 && minutes <= 6000000 ? minutes : null;
+			}
+			var hours = schedulerDecimal(value, 0, 100000);
+			return hours != null ? hours * 60 : null;
+		}
+
+		/* An hours cell or the title of a row, in the Settings draft mechanism: the typed value is shown from the input until
+		   the first update of its property that is not Busy after it was sent; a refusal shows the agent's kept value marked
+		   invalid, a local refusal keeps the typed value marked and unsent */
+		function schedulerCell(row, item) {
+			var key = row.property + "." + item;
+			var draft = schedulerView.settingDraft[key];
+			var agent = item == "TITLE" ? row.TITLE : schedulerProjectHours(row.PROJECT, item);
+			var shown = item == "TITLE" || agent == "" ? agent : schedulerHoursText(Number(agent) * 60, false);
+			var invalid = schedulerView.cellInvalid[key];
+			return { key: key, item: item, value: draft != null ? draft.value : shown, shown: shown, agent: agent, sent: draft != null && draft.sent, invalid: invalid != null, note: invalid != null && invalid !== true ? invalid : draft != null && draft.sent ? "sent" : "" };
+		}
+
+		function schedulerCellInput(row, item, value) {
+			var cell = schedulerCell(row, item);
+			delete schedulerView.cellInvalid[cell.key];
+			schedulerView.settingDraft[cell.key] = { property: row.property, value: value, sent: false };
+		}
+
+		/* Leaving a cell without a change drops what is typed, except a value the page refused, which stays marked */
+		function schedulerCellBlur(row, item) {
+			var cell = schedulerCell(row, item);
+			var draft = schedulerView.settingDraft[cell.key];
+			if (draft != null && !draft.sent && schedulerView.cellInvalid[cell.key] == null) {
+				delete schedulerView.settingDraft[cell.key];
+			}
+		}
+
+		/* Enter or blur sends the one item; an unchanged value sends nothing */
+		function schedulerCellCommit(row, item, value) {
+			var cell = schedulerCell(row, item);
+			var text = String(value).trim();
+			var send;
+			if (item == "TITLE") {
+				if (!schedulerTitleValid(text)) {
+					schedulerView.cellInvalid[cell.key] = "at most 127 bytes, without '|'";
+					return;
+				}
+				if (text == cell.agent) {
+					delete schedulerView.settingDraft[cell.key];
+					return;
+				}
+				send = text;
+			} else {
+				var minutes = text == "" ? null : schedulerCellMinutes(text);
+				if (text != "" && minutes == null) {
+					schedulerView.cellInvalid[cell.key] = "0 to 100000 hours";
+					return;
+				}
+				if (text == "" && cell.agent == "") {
+					delete schedulerView.settingDraft[cell.key];
+					return;
+				}
+				var semester = schedulerFindSemester(item);
+				if (text == "" && semester != null && semester.current && row.used != null && row.used != 0) {
+					schedulerView.cellInvalid[cell.key] = "set 0 instead";
+					return;
+				}
+				if (text != "" && cell.agent != "" && Math.round(minutes) == Math.round(Number(cell.agent) * 60)) {
+					delete schedulerView.settingDraft[cell.key];
+					return;
+				}
+				send = text == "" ? "" : schedulerHours(text) != null ? schedulerDecimalHours(minutes) : text;
+			}
+			schedulerView.accountingNote = null;
+			if (schedulerChange(row.property, { [item]: send })) {
+				schedulerView.settingDraft[cell.key] = { property: row.property, value: value, sent: true };
+			} else {
+				delete schedulerView.settingDraft[cell.key];
+			}
+		}
+
+		/* The answer to a sent cell: an Alert marks the cell, whose draft schedulerSettingUpdate then drops */
+		function schedulerCellUpdate(property) {
+			if (property.state == "Busy" || !property.name.startsWith(schedulerProjectPrefix)) {
+				return;
+			}
+			if (property.state != "Alert") {
+				/* an Alert mark answers only that Alert: any other answer drops the marks of the property, the notes of invalid input typed here stay */
+				Object.keys(schedulerView.cellInvalid).forEach(function(key) {
+					if (schedulerView.cellInvalid[key] === true && key.startsWith(property.name + ".")) {
+						delete schedulerView.cellInvalid[key];
+					}
+				});
+				return;
+			}
+			Object.keys(schedulerView.settingDraft).forEach(function(key) {
+				var draft = schedulerView.settingDraft[key];
+				if (draft.sent && draft.property == property.name) {
+					schedulerView.cellInvalid[key] = true;
+				}
+			});
+		}
+
+		/* The use bar: the width is Hours, used and planned time in percent of it; over 100 % the used segment fills the bar
+		   in red and the red tip follows */
+		function schedulerProjectBar(row) {
+			var hours = Math.max(row.hours || 0, 0), used = Math.max(row.used || 0, 0), planned = Math.max(row.planned || 0, 0);
+			var bar = { used: 0, planned: 0, over: used > hours, tip: "used " + schedulerHoursText(used, false) + " + planned " + schedulerHoursText(planned, false) + " of " + schedulerHoursText(hours, false) };
+			if (bar.over) {
+				bar.used = 100;
+				bar.tip += ", used over the hours by " + schedulerHoursText(used - hours, false);
+			} else if (hours > 0) {
+				bar.used = Math.round(used / hours * 1000) / 10;
+				bar.planned = Math.round(Math.min(planned, hours - used) / hours * 1000) / 10;
+			}
+			var overrun = planned - Math.max(0, hours - used);
+			if (planned > 0 && overrun > 0) {
+				bar.tip += ", the plan may overrun by " + schedulerHoursText(overrun, false);
+			}
+			return bar;
+		}
+
+		/* Used in parts of Hours, the order Use */
+		function schedulerProjectUse(row) {
+			var hours = row.hours || 0, used = row.used || 0;
+			return hours > 0 ? used / hours : used > 0 ? Infinity : 0;
+		}
+
+		/* The tooltip of Used, which opens the history of the project */
+		function schedulerUsedTip(row) {
+			return "runs " + (row.RUNS || "-") + ", adjusted " + (row.ADJUSTED || "-") + "; opens the history of " + row.PROJECT;
+		}
+
+		function schedulerByName(a, b) {
+			var x = schedulerAsciiLower(a.PROJECT), y = schedulerAsciiLower(b.PROJECT);
+			return x < y ? -1 : x > y ? 1 : 0;
+		}
+
+		/* The projects whose ID or title contains the filter, without regard to case, in Name order */
+		function schedulerFilteredProjects() {
+			var filter = schedulerView.projectFilter.trim().toLowerCase();
+			return schedulerProjects().filter(function(row) {
+				return filter == "" || row.PROJECT.toLowerCase().includes(filter) || row.TITLE.toLowerCase().includes(filter);
+			}).sort(schedulerByName);
+		}
+
+		/* The rows of the Current semester view: the projects with hours in the current semester, filtered; Name is the
+		   order of the agent, Remaining ascending, so exhausted projects come first, Use descending */
+		function schedulerCurrentRows() {
+			var compare = schedulerByName;
+			if (schedulerView.projectOrder == "remaining") {
+				compare = function(a, b) { return (a.remaining == null ? Infinity : a.remaining) - (b.remaining == null ? Infinity : b.remaining) || schedulerByName(a, b); };
+			} else if (schedulerView.projectOrder == "use") {
+				compare = function(a, b) {
+					var x = schedulerProjectUse(a), y = schedulerProjectUse(b);
+					return x > y ? -1 : x < y ? 1 : schedulerByName(a, b);
+				};
+			}
+			return schedulerFilteredProjects().filter(function(row) { return row.allocated; }).sort(compare).map(function(row) {
+				row.bar = schedulerProjectBar(row);
+				return row;
+			});
+		}
+
+		/* The rows of the Allocations view: every project, filtered, in Name order */
+		function schedulerAllocationRows() {
+			return schedulerFilteredProjects();
+		}
+
+		/* The projects that match the filter and have no hours in the current semester, so the Current view omits them */
+		function schedulerOmittedCount() {
+			return schedulerFilteredProjects().filter(function(row) { return !row.allocated; }).length;
+		}
+
+		/* The rows of the view shown */
+		function schedulerProjectViewRows() {
+			return schedulerView.projectView == "allocations" ? schedulerAllocationRows() : schedulerCurrentRows();
+		}
+
+		/* The selected project while it is a row of the view shown, the project the buttons act on */
+		function schedulerShownProject() {
+			var project = schedulerSelectedProject();
+			if (project == null) {
+				return null;
+			}
+			return schedulerProjectViewRows().find(function(row) { return row.PROJECT == project.PROJECT; }) || null;
+		}
+
+		/* The current semester as a column of the Allocations view, null without one */
+		function schedulerCurrentSemesterEntry() {
+			return schedulerSemesters().find(function(semester) { return semester.current; }) || null;
+		}
+
+		/* The totals of the rows of the Current view, the values of the agent, and the use bar of the sums */
+		function schedulerCurrentTotal() {
+			var total = { hours: 0, used: 0, planned: 0, remaining: 0, tasks: 0 };
+			schedulerCurrentRows().forEach(function(row) {
+				[ "hours", "used", "planned", "remaining" ].forEach(function(key) {
+					total[key] += row[key] || 0;
+				});
+				total.tasks += row.tasks;
+			});
+			total.HOURS = schedulerHoursText(total.hours, false);
+			total.USED = schedulerHoursText(total.used, false);
+			total.PLANNED = schedulerHoursText(total.planned, false);
+			total.REMAINING = schedulerHoursText(total.remaining, false);
+			total.TASKS = String(total.tasks);
+			total.bar = schedulerProjectBar(total);
+			return total;
+		}
+
+		/* The Total row of the Allocations view: the hours of each semester over the rows shown */
+		function schedulerAllocationTotal() {
+			var rows = schedulerAllocationRows();
+			var total = { };
+			schedulerSemesters().forEach(function(semester) {
+				var minutes = 0;
+				rows.forEach(function(row) {
+					var hours = schedulerProjectHours(row.PROJECT, semester.name);
+					minutes += hours != "" ? Number(hours) * 60 : 0;
+				});
+				total[semester.name] = schedulerHoursText(minutes, false);
+			});
+			return total;
+		}
+
+		/* What the Current view shows instead of its table: no semesters or no current semester, with the link to Allocations */
+		function schedulerCurrentEmpty() {
+			if (schedulerSemesters().length == 0) {
+				return "No semesters yet. Add one with New semester... in";
+			}
+			if (schedulerCurrentSemesterEntry() == null) {
+				return "No semester is current. Hours are given per semester in";
+			}
+			return "";
+		}
+
+		/* The text row of an empty table of the Current view */
+		function schedulerCurrentEmptyRow() {
+			if (schedulerProjects().length == 0) {
+				return "No projects. Add one with Add project.";
+			}
+			if (schedulerFilteredProjects().length == 0) {
+				return "No project matches the filter.";
+			}
+			var current = schedulerCurrentSemesterEntry();
+			return "No project has hours in " + (current != null ? current.name : "the current semester") + ".";
+		}
+
+		/* The footnote of the Current view, before its link to Allocations */
+		function schedulerOmittedNote() {
+			var count = schedulerOmittedCount();
+			var current = schedulerCurrentSemesterEntry();
+			return count + (count == 1 ? " project has" : " projects have") + " no hours in " + (current != null ? current.name : "the current semester") + "; see";
+		}
+
+		/* The elapsed part of the current semester by the clock of the page; null for an open semester or none */
+		function schedulerSemesterProgress() {
+			var current = schedulerCurrentSemester();
+			if (current.name == "" || current.end == "") {
+				return null;
+			}
+			var start = schedulerSeconds(current.start), end = schedulerSeconds(current.end);
+			if (start == null || end == null || end <= start) {
+				return null;
+			}
+			var elapsed = Math.min(Math.max(schedulerView.minute * 60 - start, 0), end - start);
+			var span = function(seconds) { return Math.floor(seconds / 86400) + "d " + String(Math.floor(seconds % 86400 / 3600)).padStart(2, "0") + "h"; };
+			var percent = elapsed / (end - start) * 100;
+			return { percent: Math.round(percent * 10) / 10, value: Math.floor(percent), text: Math.floor(percent) + "%", tip: "elapsed " + span(elapsed) + " of " + span(end - start) };
+		}
+
+		function schedulerSetProjectOrder(order) {
+			schedulerView.projectOrder = order;
+			localStorage.setItem("scheduler_project_order", order);
+		}
+
+		/* The sub-tab of the Projects tab, "current" or "allocations", kept across a reload */
+		function schedulerSetProjectView(view) {
+			schedulerView.projectView = view == "allocations" ? "allocations" : "current";
+			localStorage.setItem("scheduler_project_view", schedulerView.projectView);
+		}
+
+		function schedulerExhausted() {
+			return schedulerProjects().filter(function(row) { return row.STATE == "exhausted"; }).length;
+		}
+
+		/* The editor stays open; the tab is shown when it closes */
+		function schedulerShowProjects() {
+			schedulerView.tab = "projects";
+			schedulerSetProjectView("current");
+		}
+
+		/* The id of a row of the projects table shown; its own prefix keeps it apart from the ids of the dialogs */
+		function schedulerProjectRowId(name) {
+			return "scheduler-project-row-" + schedulerAsciiLower(name);
+		}
+
+		function schedulerShowProject(name) {
+			var project = schedulerFindProject(name);
+			if (project == null) {
+				return;
+			}
+			schedulerView.tab = "projects";
+			schedulerSetProjectView(project.allocated ? "current" : "allocations");
+			schedulerView.project = project.PROJECT;
+			setTimeout(function() {
+				var element = document.getElementById(schedulerProjectRowId(project.PROJECT));
+				if (element != null && typeof element.scrollIntoView == "function") {
+					element.scrollIntoView({ block: "nearest" });
+				}
+			}, 0);
+		}
+
+		/* Used opens the History tab filtered by the project: its adjustments, allocations and balances */
+		function schedulerShowProjectHistory(name) {
+			schedulerView.tab = "history";
+			schedulerHistoryProject(name);
+		}
+
+		/* The options of a project filter: all, the known projects, no project and the other projects of the rows */
+		function schedulerProjectOptions(rows) {
+			var options = [ { value: "", label: "All projects" } ].concat(schedulerProjects().map(function(project) { return { value: project.PROJECT, label: project.TITLE != "" ? project.PROJECT + " — " + project.TITLE : project.PROJECT }; }));
+			options.push({ value: schedulerNoProject, label: "No project" });
+			var seen = { };
+			rows.forEach(function(row) {
+				var value = row.PROJECT || "";
+				var key = schedulerAsciiLower(value);
+				if (value == "" || seen[key] || schedulerFindProject(value) != null) {
+					return;
+				}
+				seen[key] = true;
+				options.push({ value: value, label: value + " (not known)" });
+			});
+			return options;
+		}
+
+		function schedulerProjectMatch(filter, project) {
+			if (filter == "") {
+				return true;
+			}
+			if (filter == schedulerNoProject) {
+				return (project || "") == "";
+			}
+			return schedulerAsciiLower(project) == schedulerAsciiLower(filter);
+		}
+
+		function schedulerSetAccounting(on) {
+			var item = schedulerItem("AGENT_SCHEDULER_ACCOUNTING", on ? "ENABLED" : "DISABLED");
+			if (item == null || item.value == true || !schedulerWritable("AGENT_SCHEDULER_ACCOUNTING")) {
+				return;
+			}
+			schedulerView.accountingNote = null;
+			schedulerChange("AGENT_SCHEDULER_ACCOUNTING", { [on ? "ENABLED" : "DISABLED"]: true });
+		}
+
+		/* ---- Project dialogs ---- */
+
+		function schedulerOpenAddProject() {
+			if (!schedulerWritable("AGENT_SCHEDULER_ADD_PROJECT")) {
+				return;
+			}
+			Object.assign(schedulerView.addProjectDialog, { id: "", title: "" });
+			bootstrap.Modal.getOrCreateInstance(document.getElementById("scheduler-add-project")).show();
+		}
+
+		function schedulerAddProjectCheck() {
+			var dialog = schedulerView.addProjectDialog;
+			var id = dialog.id.trim(), title = dialog.title.trim();
+			var check = { idError: "", titleError: "", ok: false };
+			if (id != "" && !schedulerProjectIdValid(id)) {
+				check.idError = "Project '" + id + "' rejected: a project ID is 1 to 56 ASCII letters, digits, dots and dashes";
+			} else if (schedulerFindProject(id) != null) {
+				check.idError = "Project '" + id + "' rejected: it exists";
+			}
+			if (!schedulerTitleValid(title)) {
+				check.titleError = "Project '" + id + "' rejected: TITLE has at most 127 bytes, without '|' or control characters";
+			}
+			check.ok = id != "" && check.idError == "" && check.titleError == "" && schedulerWritable("AGENT_SCHEDULER_ADD_PROJECT");
+			return check;
+		}
+
+		function schedulerAddProjectSend() {
+			if (!schedulerAddProjectCheck().ok) {
+				return;
+			}
+			var dialog = schedulerView.addProjectDialog;
+			schedulerView.accountingNote = null;
+			schedulerView.project = dialog.id.trim();
+			schedulerChange("AGENT_SCHEDULER_ADD_PROJECT", { PROJECT: dialog.id.trim(), TITLE: dialog.title.trim() });
+		}
+
+		/* The semesters an adjustment of the project may name: those where it has hours, the current one first chosen */
+		function schedulerAdjustSemesters(id) {
+			return schedulerSemesters().filter(function(semester) { return schedulerProjectHours(id, semester.name) != ""; });
+		}
+
+		function schedulerOpenAdjust() {
+			var project = schedulerShownProject();
+			if (project == null || !schedulerWritable("AGENT_SCHEDULER_ADJUST")) {
+				return;
+			}
+			var semesters = schedulerAdjustSemesters(project.PROJECT);
+			var current = semesters.find(function(semester) { return semester.current; });
+			Object.assign(schedulerView.adjustDialog, { project: project.PROJECT, semester: current != null ? current.name : semesters.length > 0 ? semesters[semesters.length - 1].name : "", hours: "", note: "" });
+			bootstrap.Modal.getOrCreateInstance(document.getElementById("scheduler-adjust")).show();
+		}
+
+		/* The preview of the used and remaining time is known for the current semester, from AGENT_SCHEDULER_PROJECTS */
+		function schedulerAdjustCheck() {
+			var dialog = schedulerView.adjustDialog;
+			var hours = schedulerDecimal(dialog.hours, -100000, 100000);
+			var note = dialog.note.trim();
+			var semester = schedulerFindSemester(dialog.semester);
+			var check = { hoursValid: hours != null && hours != 0, noteValid: note != "" && schedulerBytes(note) <= 511, preview: "", previewAlert: false, ok: false };
+			var row = schedulerFindProject(dialog.project);
+			if (check.hoursValid && row != null && semester != null && semester.current && row.used != null) {
+				var delta = Math.round(hours * 60);
+				check.preview = "used " + row.USED + " → " + schedulerHoursText(row.used + delta, false) + " of " + row.HOURS + ", remaining " + row.REMAINING + " → " + schedulerHoursText(row.remaining - delta, false);
+				check.previewAlert = row.used + delta < 0;
+			}
+			check.ok = semester != null && check.hoursValid && check.noteValid && !check.previewAlert && schedulerWritable("AGENT_SCHEDULER_ADJUST");
+			return check;
+		}
+
+		/* SEMESTER is sent empty for the current semester */
+		function schedulerAdjustSend() {
+			if (!schedulerAdjustCheck().ok) {
+				return;
+			}
+			var dialog = schedulerView.adjustDialog;
+			var semester = schedulerFindSemester(dialog.semester);
+			schedulerView.accountingNote = null;
+			schedulerChange("AGENT_SCHEDULER_ADJUST", { PROJECT: dialog.project, SEMESTER: semester.current ? "" : semester.name, HOURS: dialog.hours.trim(), NOTE: dialog.note.trim() });
+		}
+
+		function schedulerConfirmDeleteProject() {
+			var project = schedulerShownProject();
+			if (project == null) {
+				return;
+			}
+			var tasks = project.tasks;
+			var text = "Its hours in every semester are removed; their balances are written to the history first." + (tasks > 0 ? " While the accounting is on, " + (tasks == 1 ? "its 1 task will not run: it is" : "its " + tasks + " tasks will not run: they are") + " DEFERRED as 'unknown project'." : "");
+			schedulerConfirm("Delete the project '" + project.PROJECT + "'?", text, "Delete", function() {
+				schedulerView.accountingNote = null;
+				schedulerChange("AGENT_SCHEDULER_DELETE_PROJECT", { PROJECT: project.PROJECT });
+			});
+		}
+
+		/* While the accounting is on, a task of an unknown project is DEFERRED; a hook never is */
+		function schedulerEditorProjectWarning() {
+			var editor = schedulerView.editor;
+			if (!editor.open || !schedulerAccountingOn()) {
+				return "";
+			}
+			var project = String(schedulerKeyValue(editor.text, "project") || "").trim();
+			if (project == "" || schedulerFindProject(project) != null || schedulerHookPriority(editor.text)) {
+				return "";
+			}
+			var task = schedulerEditorTask();
+			if (task != null && (task.FLAGS || "").split(",").map(function(flag) { return flag.trim(); }).includes("hook")) {
+				return "";
+			}
+			return "project '" + project + "' is not known: the task will not run while the accounting is on";
+		}
+
+		/* The Projects tab is listed only for an agent with the project time accounting */
+		function schedulerTabList() {
+			return schedulerTabs.filter(function(tab) { return tab.id != "projects" || schedulerProperty("AGENT_SCHEDULER_ACCOUNTING") != null; });
+		}
+
+		/* The Projects tab falls back when AGENT_SCHEDULER_ACCOUNTING goes away, a project filter when its column does;
+		   onDeleteProperty is called while the deleted property is still listed, so it names it. A view that is
+		   defined again keeps its filter. */
+		function schedulerCheckTab(deleted) {
+			if (schedulerView.tab == "projects" && (deleted == "AGENT_SCHEDULER_ACCOUNTING" || schedulerProperty("AGENT_SCHEDULER_ACCOUNTING") == null)) {
+				schedulerView.tab = "tasks";
+			}
+			if (schedulerView.taskProject != "" && !schedulerHasColumn("AGENT_SCHEDULER_TASKS", "PROJECT")) {
+				schedulerView.taskProject = "";
+			}
+			if (schedulerView.historyProject != "" && !schedulerHasColumn("AGENT_SCHEDULER_HISTORY", "PROJECT")) {
+				schedulerView.historyProject = "";
+			}
+		}
+
+		/* A deleted project property takes the drafts and marks of its cells with it */
+		function schedulerDropCells(name) {
+			[ schedulerView.settingDraft, schedulerView.cellInvalid ].forEach(function(map) {
+				Object.keys(map).forEach(function(key) {
+					if (key.startsWith(name + ".")) {
+						delete map[key];
+					}
+				});
+			});
+		}
+
+		/* Another agent drops the answer, the project selection, the drafts of the Settings fields and the cells */
+		function schedulerSelectAgent(agent) {
+			schedulerView.agent = agent;
+			schedulerView.accountingNote = null;
+			schedulerView.project = null;
+			schedulerView.taskProject = "";
+			schedulerView.historyProject = "";
+			schedulerView.settingDraft = { };
+			schedulerView.cellInvalid = { };
+			schedulerCheckTab();
+		}
+
+		/* The answer of the agent comes as the message of the property update, or as a message of its own */
+		function schedulerAccountingMessage(name, text, state) {
+			if (schedulerIsAccountingProperty(name) && text != null && String(text) != "") {
+				schedulerView.accountingNote = { name: name, text: String(text), ok: state != "Alert" };
+			}
 		}
 
 		/* ---- Task header ---- */
@@ -1752,7 +3133,7 @@
 			folder: schedulerTextField("folder", "Folder", "The folder for the frames of this task, 1-40 bytes, or none for no folder", "set by the settings", 40),
 			observer: schedulerTextField("observer", "Observer", "The observer, written as the FITS header OBSERVER", "no header", 56),
 			pi: schedulerTextField("pi", "PI", "The principal investigator, written as the FITS header PI_NAME", "no header", 56),
-			project: schedulerTextField("project", "Project", "The project or proposal identifier, written as the FITS header PROPID; it also names the project folder", "no header", 56)
+			project: Object.assign(schedulerTextField("project", "Project", "The project or proposal identifier, written as the FITS header PROPID; it also names the project folder; while the project time accounting is on, the task runs only for a known project with time left", "no header", 56), { suggest: "projects" })
 		};
 
 		Object.keys(schedulerFields).forEach(function(key) {
@@ -1785,7 +3166,28 @@
 			return field.parse(value == null ? "" : value);
 		}
 
+		/* The text typed into a field and not committed yet, kept so that a re-render of the page does not reset the input to the stored value */
+		function schedulerFieldDraftKey(field, index) {
+			return field.key + ":" + index;
+		}
+
+		function schedulerFieldInput(field, index, value) {
+			schedulerView.editor.draft[schedulerFieldDraftKey(field, index)] = value;
+		}
+
+		function schedulerDropDrafts(key) {
+			Object.keys(schedulerView.editor.draft).forEach(function(draft) {
+				if (draft.startsWith(key + ":")) {
+					delete schedulerView.editor.draft[draft];
+				}
+			});
+		}
+
 		function schedulerFieldValue(field, index) {
+			var draft = schedulerView.editor.draft[schedulerFieldDraftKey(field, index)];
+			if (draft != null) {
+				return draft;
+			}
 			return schedulerFieldParts(field)[index] || "";
 		}
 
@@ -1826,6 +3228,7 @@
 		}
 
 		function schedulerFieldChange(field, index, value) {
+			delete schedulerView.editor.draft[schedulerFieldDraftKey(field, index)];
 			var parts = schedulerFieldParts(field).slice();
 			while (parts.length < field.parts.length) {
 				parts.push("");
@@ -1881,6 +3284,7 @@
 				return;
 			}
 			delete schedulerView.editor.invalid.target;
+			schedulerDropDrafts("target");
 			schedulerView.editor.text = schedulerSetKey(schedulerView.editor.text, "target", formatTargetCoordinate(Number(object.ra), true) + " " + formatTargetCoordinate(Number(object.dec), false));
 			var name = schedulerKeyValue(schedulerView.editor.text, "task");
 			var title = object.name ? schedulerCatalogName(object.name, object.query).replace(/\|/g, "/") : "";
@@ -1889,6 +3293,7 @@
 					title = title.substring(0, title.length - 1);
 				}
 				schedulerView.editor.text = schedulerSetKey(schedulerView.editor.text, "task", title);
+				schedulerDropDrafts("task");
 			}
 		};
 
@@ -1901,6 +3306,7 @@
 			editor.base = text;
 			editor.page = "scheduling";
 			editor.invalid = { };
+			editor.draft = { };
 			editor.pending = null;
 			editor.answer = null;
 			editor.result = null;
@@ -2050,6 +3456,7 @@
 				editor.text = item.value;
 				editor.base = item.value;
 				editor.invalid = { };
+				editor.draft = { };
 			} else {
 				editor.conflict = true;
 			}
@@ -2061,6 +3468,7 @@
 				schedulerView.editor.text = text;
 				schedulerView.editor.base = text;
 				schedulerView.editor.invalid = { };
+				schedulerView.editor.draft = { };
 			}
 			schedulerView.editor.conflict = false;
 		}
@@ -2068,6 +3476,7 @@
 		function schedulerDiscard() {
 			schedulerView.editor.text = schedulerView.editor.base != "" || schedulerView.editor.id != null ? schedulerView.editor.base : schedulerTaskTemplate;
 			schedulerView.editor.invalid = { };
+			schedulerView.editor.draft = { };
 			schedulerView.editor.conflict = false;
 			schedulerView.editor.result = null;
 		}
@@ -2075,10 +3484,12 @@
 		function schedulerEditText(text) {
 			schedulerView.editor.text = text;
 			schedulerView.editor.invalid = { };
+			schedulerView.editor.draft = { };
 		}
 
 		function schedulerCloseEditor() {
 			schedulerView.editor.open = false;
+			schedulerView.editor.draft = { };
 			schedulerView.editor.pending = null;
 			schedulerView.editor.result = null;
 		}
@@ -2291,17 +3702,62 @@
 			return sections.filter(function(section) { return section.rows.length > 0; });
 		}
 
+		/* A Settings field shows what is typed or chosen in it, not the value of the agent, from the input until the
+		   agent answers the change: the first update of its property that is not Busy after the change was sent, Ok or
+		   Alert. A re-render, such as one by an update of the agent, neither resets what is typed nor shows the old
+		   value while the change is on its way. The answer drops the draft, so that the field then shows the value of
+		   the agent: after an Alert the value it kept, marked invalid, and never a refused value. Typed text that is
+		   not committed stays while the field has the focus, also when the agent changes the value meanwhile; leaving
+		   the field without a change event, such as after typing the old value back, drops it. */
+		function schedulerSettingValue(row) {
+			var draft = schedulerView.settingDraft[row.key];
+			return draft != null ? draft.value : row.value;
+		}
+
+		function schedulerSettingInput(row, value) {
+			schedulerView.settingDraft[row.key] = { property: row.property, value: value, sent: false };
+		}
+
+		/* change comes before blur, so a draft that was committed is already sent and kept until the answer */
+		function schedulerSettingBlur(row) {
+			var draft = schedulerView.settingDraft[row.key];
+			if (draft != null && !draft.sent) {
+				delete schedulerView.settingDraft[row.key];
+			}
+		}
+
+		function schedulerSettingSend(row, value, values) {
+			if (schedulerChange(row.property, values)) {
+				schedulerView.settingDraft[row.key] = { property: row.property, value: value, sent: true };
+			} else {
+				delete schedulerView.settingDraft[row.key];
+			}
+		}
+
+		function schedulerSettingUpdate(property) {
+			if (property.state == "Busy") {
+				return;
+			}
+			Object.keys(schedulerView.settingDraft).forEach(function(key) {
+				var draft = schedulerView.settingDraft[key];
+				if (draft.sent && draft.property == property.name) {
+					delete schedulerView.settingDraft[key];
+				}
+			});
+		}
+
 		function schedulerSetNumber(row, event) {
 			var value = Number(event.target.value);
 			if (event.target.value.trim() == "" || !isFinite(value)) {
+				delete schedulerView.settingDraft[row.key];
 				event.target.value = row.value;
 				return;
 			}
-			schedulerChange(row.property, { [row.item]: value });
+			schedulerSettingSend(row, event.target.value, { [row.item]: value });
 		}
 
 		function schedulerSetText(row, value) {
-			schedulerChange(row.property, { [row.item]: value.trim() });
+			schedulerSettingSend(row, value, { [row.item]: value.trim() });
 		}
 
 		function schedulerSetCheck(row, checked) {
@@ -2313,7 +3769,7 @@
 			property.items.forEach(function(item) {
 				values[item.name] = item.name == row.item ? checked : item.value == true;
 			});
-			schedulerChange(row.property, values);
+			schedulerSettingSend(row, checked, values);
 		}
 
 		/* Only the edited hook changes, the others are sent with the values of the agent. */
@@ -2327,9 +3783,9 @@
 				property.items.forEach(function(item) {
 					values[item.name] = item.name == row.item ? value : String(item.value || "");
 				});
-				schedulerChange(row.property, values);
+				schedulerSettingSend(row, value, values);
 			} else if (value != "") {
-				schedulerChange(row.property, { [value]: true });
+				schedulerSettingSend(row, value, { [value]: true });
 			}
 		}
 
@@ -2371,12 +3827,47 @@
 			if (row.KIND == "stopped") {
 				return "Stopped";
 			}
+			if (row.KIND == "semester") {
+				return "Semester";
+			}
+			if (row.KIND == "allocation") {
+				return "Hours";
+			}
+			if (row.KIND == "adjust") {
+				return "Adjustment";
+			}
+			if (row.KIND == "end") {
+				return "Semester end";
+			}
+			if (row.KIND == "balance") {
+				return "Balance";
+			}
 			return row.NAME;
+		}
+
+		/* The glyph before the title of the events of the project time accounting */
+		function schedulerRowIcon(row) {
+			var icons = { semester: "glyphicons-calendar", allocation: "glyphicons-clock", adjust: "glyphicons-adjust-alt", end: "glyphicons-flag", balance: "glyphicons-calculator" };
+			return icons[row.KIND] || "";
+		}
+
+		/* The columns of the history table: PROJECT and CHARGE only while the agent publishes them */
+		function schedulerHistoryColumns() {
+			var columns = [ "NIGHT", "START", "END", "ID", "NAME", "KIND", "PRIORITY", "STATE", "REPEAT", "QUALITY", "TARGET_TYPE", "TARGET" ];
+			[ "PROJECT", "CHARGE" ].forEach(function(column) {
+				if (schedulerHasColumn("AGENT_SCHEDULER_HISTORY", column)) {
+					columns.push(column);
+				}
+			});
+			return columns.concat([ "REASON" ]);
 		}
 
 		/* Oldest first, as the agent publishes it; "#15" or "#15." matches every run of task 15, "#15.1" one run, "#" every run, other text the name. */
 		function schedulerHistoryRows() {
 			var rows = schedulerRows("AGENT_SCHEDULER_HISTORY");
+			/* a semester event concerns every project, so it stays with any project ("end" of older logs too); an allocation, an adjustment and a balance are of their project */
+			var project = schedulerHasColumn("AGENT_SCHEDULER_HISTORY", "PROJECT") ? schedulerView.historyProject : "";
+			rows = rows.filter(function(row) { return row.KIND == "semester" || row.KIND == "end" || schedulerProjectMatch(project, row.PROJECT); });
 			var filter = schedulerView.historyFilter.trim();
 			if (filter == "") {
 				return rows;
@@ -2428,6 +3919,11 @@
 		function schedulerHistoryFilter(value) {
 			schedulerHistoryAtEnd = true;
 			schedulerView.historyFilter = value;
+		}
+
+		function schedulerHistoryProject(value) {
+			schedulerHistoryAtEnd = true;
+			schedulerView.historyProject = value;
 		}
 
 		/* The width of the timeline in pixels, so its text keeps its size at any window width */
@@ -2945,6 +4441,10 @@
 				if (property.name == "AGENT_ABORT_PROCESS" && (property.state != "Busy" || (abort != null && abort.value == true))) {
 					schedulerView.abortingTask = false;
 				}
+				schedulerCellUpdate(property);
+				schedulerSettingUpdate(property);
+				schedulerAccountingMessage(property.name, property.message, property.state);
+				schedulerCheckTab();
 			}
 			guiSetup();
 		}
@@ -2955,6 +4455,10 @@
 			}
 			if (message.device == schedulerAgent() && schedulerView.editor.open) {
 				schedulerPendingMessage(message);
+			}
+			if (message.device == schedulerAgent()) {
+				var property = schedulerProperty(message.name);
+				schedulerAccountingMessage(message.name, message.message, property != null ? property.state : "Ok");
 			}
 		}
 
@@ -2969,6 +4473,10 @@
 					editor.pending = null;
 					editor.result = { ok: false, text: "The task was deleted on the server; Submit adds it again." };
 				}
+			}
+			if (property != null && property.device == schedulerAgent()) {
+				schedulerDropCells(property.name);
+				schedulerCheckTab(property.name);
 			}
 			guiSetup();
 		}

@@ -1,0 +1,441 @@
+{
+  "schema_version": 1,
+  "ticket_id": "8a56eddb-fe6c-4579-8285-79e5676bd025",
+  "revision": 19,
+  "title": "indigo_agent_scheduler: integration test task_defaults_hold_the_runs_until_validated fails intermittently",
+  "description": "indigo_test/integration/test_agent_scheduler.c (task_defaults_hold_the_runs_until_validated) fails intermittently, about 2 runs in 8 run alone, also on the base branch: it times out near line 12681 waiting for Ok on AGENT_SCHEDULER_TASK_1 after an edit of the defaults task during a run; the debug log only shows send_owner_script retrying every 5 s while the request waits. Find the root cause and fix it; if the cause is in the agent, fix the agent and bump DRIVER_VERSION. Prove the fix by repeated runs (e.g. 40 runs alone with no failure) and explain the cause.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-29T05:59:58.857520Z",
+  "status": "closed",
+  "branch": "ticket/8a56eddb-fe6c-4579-8285-79e5676bd025",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "4abe02cf-4090-4cf5-9de7-c520ab304342",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d2537a2c-8ab3-4571-93b6-5d4649adc8eb",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-29T06:00:25.203482Z",
+          "last_activity_at": "2026-12-29T06:57:40.990969Z",
+          "ended_at": "2026-12-29T06:57:40.990969Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3435787.487,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T06:00:25.203482Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/8a56eddb-fe6c-4579-8285-79e5676bd025"
+        },
+        {
+          "at": "2026-12-29T06:57:40.990969Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 3435787.487,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "c06e88ae-6f59-43a5-94aa-3c055fc75748",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2b36cba7-081e-4e1e-a701-5377254628d0",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-29T06:57:40.991021Z",
+          "last_activity_at": "2026-12-29T07:02:27.580017Z",
+          "ended_at": "2026-12-29T07:02:27.580017Z",
+          "outcome": {
+            "summary": "Root cause confirmed in code: replace_text (commands.c:270-277) publishes the new text Busy until its estimate; process_estimation (exec.c:1538-1546) validates the changed defaults first because defaults_unanswered is false after the earlier VALID answer; with SILENT validation the estimate waits for ESTIMATE_TIMEOUT 10 s (internal.h:63) plus up to one tick, against the 10 s window of wait_property_state. The delay is designed and documented (SCHEDULER.md:1354, exec.c:1538 comment), so the test was wrong, not the agent. The fix keeps the point of the case (next run held with the reason, then run with defaults, count 2). Busy acknowledgement is deterministic. wait_task_text is redundant but harmless. The case no longer asserts that the edited task eventually reaches Ok; task_defaults_hold_an_urgent_task_without_preempting covers the estimate after a lost answer. Ran the case alone 4/4 pass; did not rerun the suite.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 286588.996,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T06:57:40.991021Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-29T07:02:27.580017Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Root cause confirmed in code: replace_text (commands.c:270-277) publishes the new text Busy until its estimate; process_estimation (exec.c:1538-1546) validates the changed defaults first because defaults_unanswered is false after the earlier VALID answer; with SILENT validation the estimate waits for ESTIMATE_TIMEOUT 10 s (internal.h:63) plus up to one tick, against the 10 s window of wait_property_state. The delay is designed and documented (SCHEDULER.md:1354, exec.c:1538 comment), so the test was wrong, not the agent. The fix keeps the point of the case (next run held with the reason, then run with defaults, count 2). Busy acknowledgement is deterministic. wait_task_text is redundant but harmless. The case no longer asserts that the edited task eventually reaches Ok; task_defaults_hold_an_urgent_task_without_preempting covers the estimate after a lost answer. Ran the case alone 4/4 pass; did not rerun the suite."
+        }
+      ],
+      "result": {
+        "summary": "Root cause confirmed in code: replace_text (commands.c:270-277) publishes the new text Busy until its estimate; process_estimation (exec.c:1538-1546) validates the changed defaults first because defaults_unanswered is false after the earlier VALID answer; with SILENT validation the estimate waits for ESTIMATE_TIMEOUT 10 s (internal.h:63) plus up to one tick, against the 10 s window of wait_property_state. The delay is designed and documented (SCHEDULER.md:1354, exec.c:1538 comment), so the test was wrong, not the agent. The fix keeps the point of the case (next run held with the reason, then run with defaults, count 2). Busy acknowledgement is deterministic. wait_task_text is redundant but harmless. The case no longer asserts that the edited task eventually reaches Ok; task_defaults_hold_an_urgent_task_without_preempting covers the estimate after a lost answer. Ran the case alone 4/4 pass; did not rerun the suite.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 286588.996,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "5bae96d5-e64f-40a1-a71a-cdbf2ce38000",
+      "event": "ticket/created",
+      "at": "2026-12-29T05:59:58.858176Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "4847eee1-d382-4e3d-988d-2d7e79591085",
+      "event": "ticket/confirmed",
+      "at": "2026-12-29T06:00:14.953292Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "c5b727d2-49bf-4ced-9341-b82997f0d07a",
+      "event": "task/progress",
+      "at": "2026-12-29T06:00:25.203576Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4abe02cf-4090-4cf5-9de7-c520ab304342",
+      "text": "Implementation started on branch ticket/8a56eddb-fe6c-4579-8285-79e5676bd025"
+    },
+    {
+      "event_id": "8e450636-9a22-4ff8-ae5e-a376a2f0a059",
+      "event": "ticket/started",
+      "at": "2026-12-29T06:00:25.204126Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/8a56eddb-fe6c-4579-8285-79e5676bd025",
+      "base": "scheduler_accounting"
+    },
+    {
+      "event_id": "bddd77ca-e765-4d80-90ce-04ad444d8334",
+      "event": "task/progress",
+      "at": "2026-12-29T06:00:57.285473Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4abe02cf-4090-4cf5-9de7-c520ab304342",
+      "text": "Implementer launched",
+      "attempt_id": "d2537a2c-8ab3-4571-93b6-5d4649adc8eb",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0cd81bc8-7183-4414-872f-51137c492737",
+      "event": "task/progress",
+      "at": "2026-12-29T06:01:08.886496Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4abe02cf-4090-4cf5-9de7-c520ab304342",
+      "text": "Building libraries and the scheduler integration test"
+    },
+    {
+      "event_id": "5bb4b3bf-3db9-4fc9-838c-2c43b8585278",
+      "event": "task/progress",
+      "at": "2026-12-29T06:11:20.351579Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4abe02cf-4090-4cf5-9de7-c520ab304342",
+      "text": "Running task_defaults_hold_the_runs_until_validated 40 times alone"
+    },
+    {
+      "event_id": "54f60ed6-1978-4529-b3c4-2bb6eea80fa5",
+      "event": "task/progress",
+      "at": "2026-12-29T06:45:26.386077Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4abe02cf-4090-4cf5-9de7-c520ab304342",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "bd7aa8d6-42c7-41b6-8e99-449b6ad99a5f",
+      "event": "task/progress",
+      "at": "2026-12-29T06:45:26.455722Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4abe02cf-4090-4cf5-9de7-c520ab304342",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "826b8bb0-e7ef-4100-a7a9-5b71fcc4b1c5",
+      "event": "check/passed",
+      "at": "2026-12-29T06:45:26.460284Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e1420016a373027c8f31a6f22b00aa313bfb5b2b",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "bd401cb2-5879-4223-bb7d-2f6da7c94d25",
+      "event": "task/progress",
+      "at": "2026-12-29T06:45:31.821752Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4abe02cf-4090-4cf5-9de7-c520ab304342",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "dec6fbc8-55b8-409a-aebf-1a92e1cbf3e6",
+      "event": "ticket/note",
+      "at": "2026-12-29T06:45:38.886788Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction (before fix, worktree at 20dc7376d): case run alone with INDIGO_TEST_DEBUG=1 failed 3 of 6 runs, always 'Timeout waiting for AGENT_SCHEDULER_TASK_1 state 1' at the edit of the defaults task. Temporary debug lines showed the edit handled at once (slot 0, not running, replace_text) and the property left Busy. Cause: an edited task is Busy until its estimate arrives (replace_text); process_estimation sends the validation of the changed defaults text before any estimate, the stand-in is SILENT, so the estimate of TASK_1 is sent only after ESTIMATE_TIMEOUT (10 s), checked on the 0.5 s tick. change_text waits 1000 x 10 ms (about 10.05-10.1 s): the case passed only when a tick fell between the deadline and the end of the test's wait. Agent behaviour is as designed (validation before estimates unless its last answer was lost); the test expectation was wrong. Fix: the edit expects the Busy acknowledgement and then waits for the new text to be published (wait_task_text). After the fix: 40 of 40 runs alone passed; flow check whitespace passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "7a2d644a-e74f-4cd4-b309-6a950b9311fc",
+      "event": "task/progress",
+      "at": "2026-12-29T06:57:14.220058Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4abe02cf-4090-4cf5-9de7-c520ab304342",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "8ad4f5b1-8059-4e36-a64c-4fd546ad9b1c",
+      "event": "check/passed",
+      "at": "2026-12-29T06:57:14.225874Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e1420016a373027c8f31a6f22b00aa313bfb5b2b",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "eff0f8f4-5841-4792-b85d-34e330bb8bd7",
+      "event": "task/progress",
+      "at": "2026-12-29T06:57:40.991088Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c06e88ae-6f59-43a5-94aa-3c055fc75748",
+      "text": "Review started"
+    },
+    {
+      "event_id": "82e27563-3d86-4832-a7e1-472b250b29e1",
+      "event": "review/started",
+      "at": "2026-12-29T06:57:40.991629Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "b5e8cfae-6d47-4826-9880-f2a8681a91f6",
+      "event": "task/progress",
+      "at": "2026-12-29T06:57:55.888479Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c06e88ae-6f59-43a5-94aa-3c055fc75748",
+      "text": "Reviewer launched",
+      "attempt_id": "2b36cba7-081e-4e1e-a701-5377254628d0",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "8fa45f49-1c05-46bf-8a06-c069cd490a3f",
+      "event": "task/progress",
+      "at": "2026-12-29T06:58:42.256930Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c06e88ae-6f59-43a5-94aa-3c055fc75748",
+      "text": "Running the case alone 4 times"
+    },
+    {
+      "event_id": "0d2c7ca6-b927-4411-9edf-e099af323aea",
+      "event": "task/progress",
+      "at": "2026-12-29T07:02:27.580151Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c06e88ae-6f59-43a5-94aa-3c055fc75748",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "af256a5e-68b2-48b6-a9da-c9a87d9f4e74",
+      "event": "review/passed",
+      "at": "2026-12-29T07:02:27.580978Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c06e88ae-6f59-43a5-94aa-3c055fc75748",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e1420016a373027c8f31a6f22b00aa313bfb5b2b",
+      "returned": 0
+    },
+    {
+      "event_id": "8f07db18-3d6c-4cf2-b142-00af5404be66",
+      "event": "ticket/closed",
+      "at": "2026-12-29T07:16:12.430846Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-29T07:16:12.430782Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "c621824373effb383236f5d4582002b9ca5c12ee"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_accounting",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e1420016a373027c8f31a6f22b00aa313bfb5b2b",
+        "tree": "31fc53f04c14b310a00a04b6f0f8d6aa0457b7c9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T06:45:26.455038Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/8a56eddb-fe6c-4579-8285-79e5676bd025/31fc53f04c14-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-agent-scheduler",
+        "commit": "e1420016a373027c8f31a6f22b00aa313bfb5b2b",
+        "tree": "31fc53f04c14b310a00a04b6f0f8d6aa0457b7c9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T06:57:14.219252Z",
+        "duration_s": 702.4,
+        "log": "/tmp/factory-flow/8a56eddb-fe6c-4579-8285-79e5676bd025/31fc53f04c14-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Root cause confirmed in code: replace_text (commands.c:270-277) publishes the new text Busy until its estimate; process_estimation (exec.c:1538-1546) validates the changed defaults first because defaults_unanswered is false after the earlier VALID answer; with SILENT validation the estimate waits for ESTIMATE_TIMEOUT 10 s (internal.h:63) plus up to one tick, against the 10 s window of wait_property_state. The delay is designed and documented (SCHEDULER.md:1354, exec.c:1538 comment), so the test was wrong, not the agent. The fix keeps the point of the case (next run held with the reason, then run with defaults, count 2). Busy acknowledgement is deterministic. wait_task_text is redundant but harmless. The case no longer asserts that the edited task eventually reaches Ok; task_defaults_hold_an_urgent_task_without_preempting covers the estimate after a lost answer. Ran the case alone 4/4 pass; did not rerun the suite.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "e1420016a373027c8f31a6f22b00aa313bfb5b2b",
+        "tree": "31fc53f04c14b310a00a04b6f0f8d6aa0457b7c9",
+        "at": "2026-12-29T07:02:27.579958Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-29T06:45:38.886246Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction (before fix, worktree at 20dc7376d): case run alone with INDIGO_TEST_DEBUG=1 failed 3 of 6 runs, always 'Timeout waiting for AGENT_SCHEDULER_TASK_1 state 1' at the edit of the defaults task. Temporary debug lines showed the edit handled at once (slot 0, not running, replace_text) and the property left Busy. Cause: an edited task is Busy until its estimate arrives (replace_text); process_estimation sends the validation of the changed defaults text before any estimate, the stand-in is SILENT, so the estimate of TASK_1 is sent only after ESTIMATE_TIMEOUT (10 s), checked on the 0.5 s tick. change_text waits 1000 x 10 ms (about 10.05-10.1 s): the case passed only when a tick fell between the deadline and the end of the test's wait. Agent behaviour is as designed (validation before estimates unless its last answer was lost); the test expectation was wrong. Fix: the edit expects the Busy acknowledgement and then waits for the new text to be published (wait_task_text). After the fix: 40 of 40 runs alone passed; flow check whitespace passed.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "c621824373effb383236f5d4582002b9ca5c12ee",
+      "tree": "31fc53f04c14b310a00a04b6f0f8d6aa0457b7c9",
+      "base": "scheduler_accounting",
+      "at": "2026-12-29T07:16:12.324044Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-29T05:59:58.857520Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-29T06:00:14.953196Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 3722376.483,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 25,
+    "sha256": "9c5ca6c6ff483eff9e55db39fdcd5f4fff7d400e0235f966e22d94341aa0ac01"
+  }
+}
