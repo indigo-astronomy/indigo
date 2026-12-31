@@ -1,0 +1,577 @@
+{
+  "schema_version": 1,
+  "ticket_id": "27ec1717-d68f-4454-be10-cd16a57af3c1",
+  "revision": 30,
+  "title": "indigo_agent_scheduler: integration test unsafe_hold_during_a_refused_start_records_no_run fails intermittently",
+  "description": "indigo_test/integration/test_agent_scheduler.c (unsafe_hold_during_a_refused_start_records_no_run) fails now and then in the full 'make -C indigo_test test-agent-scheduler' run on scheduler_accounting: seen once during ticket a92858f4 and once during ticket 8fc97091, at about line 10576, task_matches(\"Victim\", \"STATE=PLANNED;RETRIES=1\"); the implementer of 8fc97091 noted that it checks the task row right after a message arrives, without waiting for the update. It passed 20/20 and 6/6 run alone. Reproduce (under load / parallel copies), find the root cause with evidence and fix it; if the cause is in the agent, fix the agent and bump DRIVER_VERSION. Prove the fix by repeated runs under the reproducing conditions and explain the cause.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-29T14:25:37.720006Z",
+  "status": "closed",
+  "branch": "ticket/27ec1717-d68f-4454-be10-cd16a57af3c1",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "0c876087-738b-4679-9b7c-ea9dc8cb6788",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ce726cf9-36a2-4da6-98b3-daf449788127",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-29T14:28:11.920082Z",
+          "last_activity_at": "2026-12-29T15:13:06.006847Z",
+          "ended_at": "2026-12-29T15:13:06.006847Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2694086.765,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T14:28:11.920082Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/27ec1717-d68f-4454-be10-cd16a57af3c1"
+        },
+        {
+          "at": "2026-12-29T15:13:06.006847Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 2694086.765,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "8e3693ba-b8a5-4150-bf71-88cecd63ce6b",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "fe976c96-4954-46b8-8450-9bd06724a69c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-sonnet-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-29T15:13:06.006907Z",
+          "last_activity_at": "2026-12-29T15:14:11.639037Z",
+          "ended_at": "2026-12-29T15:14:11.639037Z",
+          "outcome": {
+            "summary": "Static review of the diff against refuse_start/scheduler_pass/publish_pending, the wait_task helper and both cases: the row cannot be stale-matched (RUNNING is published at the end of the start pass, before any later pass sends the refusal); no other racing one-time read in either case. The abort sibling was likely not racy already (STATE Alert is published after the task list), so its change is harmless hardening. Tests and repeated load runs not rerun by the reviewer; recorded whitespace and command-1 checks on 4d0f864b3d relied on.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 65632.13,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T15:13:06.006907Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-29T15:14:11.639037Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Static review of the diff against refuse_start/scheduler_pass/publish_pending, the wait_task helper and both cases: the row cannot be stale-matched (RUNNING is published at the end of the start pass, before any later pass sends the refusal); no other racing one-time read in either case. The abort sibling was likely not racy already (STATE Alert is published after the task list), so its change is harmless hardening. Tests and repeated load runs not rerun by the reviewer; recorded whitespace and command-1 checks on 4d0f864b3d relied on."
+        }
+      ],
+      "result": {
+        "summary": "Static review of the diff against refuse_start/scheduler_pass/publish_pending, the wait_task helper and both cases: the row cannot be stale-matched (RUNNING is published at the end of the start pass, before any later pass sends the refusal); no other racing one-time read in either case. The abort sibling was likely not racy already (STATE Alert is published after the task list), so its change is harmless hardening. Tests and repeated load runs not rerun by the reviewer; recorded whitespace and command-1 checks on 4d0f864b3d relied on.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 65632.13,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "606ca65e-054a-4676-8272-07ffa89a0846",
+      "event": "ticket/created",
+      "at": "2026-12-29T14:25:37.720812Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "e3dca687-ee1a-4a2f-b3ae-4cda3659a7d0",
+      "event": "ticket/confirmed",
+      "at": "2026-12-29T14:28:01.380540Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "699e00cc-52e1-45cc-90a2-a97a38331074",
+      "event": "task/progress",
+      "at": "2026-12-29T14:28:11.920247Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c876087-738b-4679-9b7c-ea9dc8cb6788",
+      "text": "Implementation started on branch ticket/27ec1717-d68f-4454-be10-cd16a57af3c1"
+    },
+    {
+      "event_id": "3f23b45a-b756-4cc3-ac31-d21c9f1940a1",
+      "event": "ticket/started",
+      "at": "2026-12-29T14:28:11.921736Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/27ec1717-d68f-4454-be10-cd16a57af3c1",
+      "base": "scheduler_accounting"
+    },
+    {
+      "event_id": "93fe5790-2091-4628-b649-a561787ae1d0",
+      "event": "task/progress",
+      "at": "2026-12-29T14:28:27.989125Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c876087-738b-4679-9b7c-ea9dc8cb6788",
+      "text": "Implementer launched",
+      "attempt_id": "ce726cf9-36a2-4da6-98b3-daf449788127",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "60457a7d-62ac-4b1c-8196-5d298ccacf40",
+      "event": "task/progress",
+      "at": "2026-12-29T14:28:34.915333Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c876087-738b-4679-9b7c-ea9dc8cb6788",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "67bf8c24-4e49-4d10-8745-434550e8d26d",
+      "event": "task/progress",
+      "at": "2026-12-29T14:37:22.188399Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c876087-738b-4679-9b7c-ea9dc8cb6788",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "809fce7f-ab45-44df-8506-84fdcb50b926",
+      "event": "check/passed",
+      "at": "2026-12-29T14:37:22.193697Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "5c8e9aa7edf752bd8933ffec6e7b1212843b27d1",
+      "checks": "unit passed"
+    },
+    {
+      "event_id": "9fd06c55-2915-4621-980f-862b97da947d",
+      "event": "task/progress",
+      "at": "2026-12-29T14:39:14.899052Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c876087-738b-4679-9b7c-ea9dc8cb6788",
+      "text": "Reproducing with a temporary delay after the refused-start message"
+    },
+    {
+      "event_id": "7493af44-dd36-437b-b44a-245d4d2496e8",
+      "event": "task/progress",
+      "at": "2026-12-29T14:42:14.980775Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c876087-738b-4679-9b7c-ea9dc8cb6788",
+      "text": "Loaded parallel runs of the old test binary"
+    },
+    {
+      "event_id": "63925824-b6f7-41dd-b202-6c7105934611",
+      "event": "task/progress",
+      "at": "2026-12-29T14:43:01.613949Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c876087-738b-4679-9b7c-ea9dc8cb6788",
+      "text": "Loaded parallel runs of the fixed test binary (200)"
+    },
+    {
+      "event_id": "ba71a14e-9522-450b-85bc-3844d6e017f7",
+      "event": "task/progress",
+      "at": "2026-12-29T14:44:25.285039Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c876087-738b-4679-9b7c-ea9dc8cb6788",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "82c30241-c155-4e7b-a9c6-6af6ebd89a3d",
+      "event": "task/progress",
+      "at": "2026-12-29T14:44:25.404805Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c876087-738b-4679-9b7c-ea9dc8cb6788",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "3633d060-650c-4905-8b8f-2f9d597ce951",
+      "event": "check/passed",
+      "at": "2026-12-29T14:44:25.410742Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "7ac71fba6822164ec8a723ffeaf86950fef5db14",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "b2daecd7-311b-463c-aa21-5bc49b9f0092",
+      "event": "task/progress",
+      "at": "2026-12-29T14:44:30.477405Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c876087-738b-4679-9b7c-ea9dc8cb6788",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "3f05f2e7-b8c6-4598-95be-9eb73627023f",
+      "event": "ticket/note",
+      "at": "2026-12-29T14:44:36.941310Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction and fix. Cause: test race, not an agent defect. refuse_start() (indigo_agent_scheduler_exec.c) sends 'Task ... not started, another sequence is running' inside the pass; the task list (AGENT_SCHEDULER_TASKS) is published only at the end of the pass by publish_pending(), as SCHEDULER.md 'Publishing' specifies. The test read the row once right after the message. Evidence: with a temporary 300 ms delay after that message the case failed 3/3 at line 10576; a debug print showed the row 'RUNNING' at the read and 'PLANNED' 1 s later. Without agent changes, 100 runs with 12 parallel copies and 6 CPU hogs: 1 failure at line 10576. Fix: wait_task(\"Victim\", \"STATE=PLANNED;RETRIES=1\", 5) instead of task_matches(). After: forced delay 5/5 pass; 200 loaded parallel runs 0 failures. Other reads in the case checked: count_messages of 'aborted'/'failed' are of messages sent earlier in the same pass, history_matches() already waits, the rest are wait_* helpers.",
+      "tokens": null
+    },
+    {
+      "event_id": "3cb4749c-5984-4d8c-a3a1-c58c5fcb7bdd",
+      "event": "task/progress",
+      "at": "2026-12-29T14:56:33.669766Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c876087-738b-4679-9b7c-ea9dc8cb6788",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "394680ce-2074-4230-904f-0d929c7d2443",
+      "event": "check/passed",
+      "at": "2026-12-29T14:56:33.675260Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "7ac71fba6822164ec8a723ffeaf86950fef5db14",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "6d176c43-7c5c-4aae-8931-b84dae87b0e0",
+      "event": "task/progress",
+      "at": "2026-12-29T14:58:23.915541Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c876087-738b-4679-9b7c-ea9dc8cb6788",
+      "text": "Loaded parallel runs of abort_of_a_refused_start_records_no_run (50)"
+    },
+    {
+      "event_id": "d1047fd7-57a2-4583-b9de-b8d8ab10b89f",
+      "event": "task/progress",
+      "at": "2026-12-29T14:59:06.395177Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c876087-738b-4679-9b7c-ea9dc8cb6788",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f84ea41c-2035-4db3-91f6-23745190b5f7",
+      "event": "task/progress",
+      "at": "2026-12-29T14:59:06.515162Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c876087-738b-4679-9b7c-ea9dc8cb6788",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9500e1ee-5483-4814-acd6-92d41c88f898",
+      "event": "check/passed",
+      "at": "2026-12-29T14:59:06.521488Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "4d0f864b3daaf3334ede7a1010150a43822d7f87",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "88926781-57fd-4f1c-a3ec-999b91d9f700",
+      "event": "task/progress",
+      "at": "2026-12-29T14:59:06.737835Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c876087-738b-4679-9b7c-ea9dc8cb6788",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "341ce429-2362-4170-87fa-86ed33e99207",
+      "event": "task/progress",
+      "at": "2026-12-29T15:11:03.724633Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c876087-738b-4679-9b7c-ea9dc8cb6788",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "318fbc70-5816-4b3c-b2b3-3b7a141965d3",
+      "event": "check/passed",
+      "at": "2026-12-29T15:11:03.730002Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "4d0f864b3daaf3334ede7a1010150a43822d7f87",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "da80fb9e-3dee-4d3d-8d4c-54cb9ae68d8f",
+      "event": "ticket/note",
+      "at": "2026-12-29T15:12:53.679717Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Sibling case abort_of_a_refused_start_records_no_run hardened the same way (wait_task instead of task_matches after the refusal message): alone 5/5, loaded 50 runs (12 parallel, 6 CPU hogs) 0 failures. Full suite 384/384 passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "33b6e657-28a9-453f-a344-7f1f1970543e",
+      "event": "task/progress",
+      "at": "2026-12-29T15:13:06.006984Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8e3693ba-b8a5-4150-bf71-88cecd63ce6b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "a6ae91e0-a20e-4f80-8526-c9c9d0c880df",
+      "event": "review/started",
+      "at": "2026-12-29T15:13:06.007800Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "a5a5721d-232b-49d3-82aa-491556e88c39",
+      "event": "task/progress",
+      "at": "2026-12-29T15:13:19.642703Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8e3693ba-b8a5-4150-bf71-88cecd63ce6b",
+      "text": "Reviewer launched",
+      "attempt_id": "fe976c96-4954-46b8-8450-9bd06724a69c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "fe927af1-c80d-4cd2-8355-3ca32d211b6e",
+      "event": "task/progress",
+      "at": "2026-12-29T15:14:11.639116Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8e3693ba-b8a5-4150-bf71-88cecd63ce6b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "66440305-da61-44dc-a3cd-ca24ef8fc1e6",
+      "event": "review/passed",
+      "at": "2026-12-29T15:14:11.639768Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8e3693ba-b8a5-4150-bf71-88cecd63ce6b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "4d0f864b3daaf3334ede7a1010150a43822d7f87",
+      "returned": 0
+    },
+    {
+      "event_id": "5104c600-664e-4176-a896-d6cb21d3e3e5",
+      "event": "ticket/closed",
+      "at": "2026-12-29T16:45:28.244312Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-29T16:45:28.244286Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "18e1873bfb72254089c35fcbfa3b84c68505011d"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_accounting",
+    "checks": [
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "5c8e9aa7edf752bd8933ffec6e7b1212843b27d1",
+        "tree": "edd4d70926d78402bada995a95b160195984b04b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T14:37:22.187696Z",
+        "duration_s": 527.3,
+        "log": "/tmp/factory-flow/27ec1717-d68f-4454-be10-cd16a57af3c1/edd4d70926d7-unit.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "7ac71fba6822164ec8a723ffeaf86950fef5db14",
+        "tree": "56aa3c8897b4e70ef0bea90cc35510e371756e88",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T14:44:25.403829Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/27ec1717-d68f-4454-be10-cd16a57af3c1/56aa3c8897b4-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-agent-scheduler",
+        "commit": "7ac71fba6822164ec8a723ffeaf86950fef5db14",
+        "tree": "56aa3c8897b4e70ef0bea90cc35510e371756e88",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T14:56:33.668985Z",
+        "duration_s": 723.2,
+        "log": "/tmp/factory-flow/27ec1717-d68f-4454-be10-cd16a57af3c1/56aa3c8897b4-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "4d0f864b3daaf3334ede7a1010150a43822d7f87",
+        "tree": "84103db056b2a08a9fc04262f1a3b1f6da39c63d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T14:59:06.514050Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/27ec1717-d68f-4454-be10-cd16a57af3c1/84103db056b2-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-agent-scheduler",
+        "commit": "4d0f864b3daaf3334ede7a1010150a43822d7f87",
+        "tree": "84103db056b2a08a9fc04262f1a3b1f6da39c63d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T15:11:03.723751Z",
+        "duration_s": 717.0,
+        "log": "/tmp/factory-flow/27ec1717-d68f-4454-be10-cd16a57af3c1/84103db056b2-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Static review of the diff against refuse_start/scheduler_pass/publish_pending, the wait_task helper and both cases: the row cannot be stale-matched (RUNNING is published at the end of the start pass, before any later pass sends the refusal); no other racing one-time read in either case. The abort sibling was likely not racy already (STATE Alert is published after the task list), so its change is harmless hardening. Tests and repeated load runs not rerun by the reviewer; recorded whitespace and command-1 checks on 4d0f864b3d relied on.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "4d0f864b3daaf3334ede7a1010150a43822d7f87",
+        "tree": "84103db056b2a08a9fc04262f1a3b1f6da39c63d",
+        "at": "2026-12-29T15:14:11.639012Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-29T14:44:36.940753Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction and fix. Cause: test race, not an agent defect. refuse_start() (indigo_agent_scheduler_exec.c) sends 'Task ... not started, another sequence is running' inside the pass; the task list (AGENT_SCHEDULER_TASKS) is published only at the end of the pass by publish_pending(), as SCHEDULER.md 'Publishing' specifies. The test read the row once right after the message. Evidence: with a temporary 300 ms delay after that message the case failed 3/3 at line 10576; a debug print showed the row 'RUNNING' at the read and 'PLANNED' 1 s later. Without agent changes, 100 runs with 12 parallel copies and 6 CPU hogs: 1 failure at line 10576. Fix: wait_task(\"Victim\", \"STATE=PLANNED;RETRIES=1\", 5) instead of task_matches(). After: forced delay 5/5 pass; 200 loaded parallel runs 0 failures. Other reads in the case checked: count_messages of 'aborted'/'failed' are of messages sent earlier in the same pass, history_matches() already waits, the rest are wait_* helpers.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-29T15:12:53.678862Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Sibling case abort_of_a_refused_start_records_no_run hardened the same way (wait_task instead of task_matches after the refusal message): alone 5/5, loaded 50 runs (12 parallel, 6 CPU hogs) 0 failures. Full suite 384/384 passed.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "18e1873bfb72254089c35fcbfa3b84c68505011d",
+      "tree": "84103db056b2a08a9fc04262f1a3b1f6da39c63d",
+      "base": "scheduler_accounting",
+      "at": "2026-12-29T16:45:28.133594Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-29T14:25:37.720006Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-29T14:28:01.380507Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2759718.895,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 36,
+    "sha256": "9488877d08b3ecb325bbda4531e31dd0e831eb57784e9e263946486e9ea26f7a"
+  }
+}

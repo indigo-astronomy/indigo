@@ -1,0 +1,535 @@
+{
+  "schema_version": 1,
+  "ticket_id": "4a0d26db-0f10-4440-8ff1-ef75cf45a768",
+  "revision": 20,
+  "title": "indigo_agent_scheduler: clearing the history keeps the old log in a dated file",
+  "description": "AGENT_SCHEDULER_CLEAR_HISTORY empties the history log for good. With the accounting on the log holds the charges, adjustments and semester balances, so one wrong click loses them. Clear must rename the log to <log file>.<YYYYMMDD-HHMMSS> (UTC), e.g. Scheduler_Agent.history.20261230-205000, and start a new log with only the header line of the current layout. History, finished timeline rows and urgent counters are cleared as now; ID counters are kept.\n- Use the existing indigo_uni_replace_file(); it overwrites, so take a free name (add -1, -2, ... when taken).\n- When the rename fails the clear is refused with Alert and the history is kept. When the new log cannot be created, the old log is moved back.\n- A log without any row is not archived; only its header is written again.\n- Archives are never deleted or read by the agent; rotation happens only on Clear.\n- The confirmation texts (warn_on_set hint, scheduler page) no longer say deleted permanently, but that the old log is kept in a file.\n- Raise DRIVER_VERSION; update unit, integration and page tests, SCHEDULER.md, SCHEDULER_DATA_MODEL.md if it describes the clear, INDIGO_SCHEDULER_GUIDE.md and PROPERTIES.md.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-30T21:01:47.513983Z",
+  "status": "closed",
+  "branch": "ticket/4a0d26db-0f10-4440-8ff1-ef75cf45a768",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "3689065f-dfb6-4b73-83d9-cecc9549a44f",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "dfbfd179-861c-4f81-8304-4d91e024d72a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T21:01:57.961903Z",
+          "last_activity_at": "2026-12-30T21:06:01.966107Z",
+          "ended_at": "2026-12-30T21:06:01.966107Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 244004.204,
+          "tokens": null
+        },
+        {
+          "attempt_id": "31d373e9-7744-4714-bacd-c58978af6e9b",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-30T21:07:37.034824Z",
+          "last_activity_at": "2026-12-30T21:09:20.686475Z",
+          "ended_at": "2026-12-30T21:09:20.686475Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 103651.651,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T21:01:57.961903Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/4a0d26db-0f10-4440-8ff1-ef75cf45a768"
+        },
+        {
+          "at": "2026-12-30T21:06:01.966107Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-30T21:07:37.034824Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-30T21:09:20.686475Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 347655.855,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "b52ba46e-e346-4fc1-a492-9c57b10818a6",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "3118c675-bdce-47ab-8419-0295bc16c001",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-30T21:06:01.966146Z",
+          "last_activity_at": "2026-12-30T21:07:37.034734Z",
+          "ended_at": "2026-12-30T21:07:37.034734Z",
+          "outcome": {
+            "summary": "1. DATA LOSS, indigo_agent_scheduler_records.c log_has_rows()/scheduler_log_archive(): file_size() returns -1 both for a missing file and for one that exists but cannot be opened, and \"file_size(path) <= 0\" then reports \"no rows\", so scheduler_log_archive() calls scheduler_log_clear_mode(), which truncates the log, returns true and names no archive. The comment above log_has_rows() claims the opposite (\"also when it cannot be read\"). Reproduced with a probe: a log with rows and mode 0200 (writable, not readable; appends still work on it) -> ok=1, archive='', the file holds only the header, no kept file. The same path is taken by any transient failure to open the log for reading, or a failed seek, when the following create succeeds. Correction: treat as empty only a file that does not exist or whose size was really read as 0; anything else is archived by the rename (which needs no read permission) or refused. Once unreadable logs are archived, the taken-name test must also see a file with no access rights: indigo_uni_is_readable() || indigo_uni_is_writable() calls an existing mode 0000 file free and the rename overwrites it (also reproduced). Add a unit case for the unreadable log with rows.\n2. STALE DOC, indigo_drivers/agent_scheduler/doc/SCHEDULER.md, list of integration tests (run history item, line 1710): still says \"clearing, which empties the log at once without a copy\". Must describe the kept dated file. The unit test list at line 1658 names only the clear, not the new archive case.\n3. STALE DOC, SCHEDULER.md:138 lists the history log functions of indigo_agent_scheduler_records.c with scheduler_log_clear() but not scheduler_log_archive(), which CLEAR_HISTORY now uses; SCHEDULER.md:1320 (Portability) says the file is handled \"only through\" indigo_uni_append_file(), indigo_uni_create_file(), indigo_uni_map_file(); the rename with indigo_uni_replace_file() is missing.\n4. MISSING TEST: the acceptance criterion \"when the new log cannot be created, the old log is mo",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 95068.588,
+          "tokens": null
+        },
+        {
+          "attempt_id": "7dc3d194-a0f2-4916-b060-63a72ba77712",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-30T21:09:20.686488Z",
+          "last_activity_at": "2026-12-30T21:09:20.686510Z",
+          "ended_at": "2026-12-30T21:09:20.686510Z",
+          "outcome": {
+            "summary": "Second round: whole diff against scheduler_accounting read, the four fixes of round one confirmed. No check was recorded for this tree yet, so the records unit test was built and run once in a scratch directory (AddressSanitizer, Linux, uid 1000). Not run by the reviewer: flow checks, integration suite, page tests. Windows and macOS judged by reading only.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.022,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T21:06:01.966146Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T21:07:37.034734Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1. DATA LOSS, indigo_agent_scheduler_records.c log_has_rows()/scheduler_log_archive(): file_size() returns -1 both for a missing file and for one that exists but cannot be opened, and \"file_size(path) <= 0\" then reports \"no rows\", so scheduler_log_archive() calls scheduler_log_clear_mode(), which truncates the log, returns true and names no archive. The comment above log_has_rows() claims the opposite (\"also when it cannot be read\"). Reproduced with a probe: a log with rows and mode 0200 (writable, not readable; appends still work on it) -> ok=1, archive='', the file holds only the header, no kept file. The same path is taken by any transient failure to open the log for reading, or a failed seek, when the following create succeeds. Correction: treat as empty only a file that does not exist or whose size was really read as 0; anything else is archived by the rename (which needs no read permission) or refused. Once unreadable logs are archived, the taken-name test must also see a file with no access rights: indigo_uni_is_readable() || indigo_uni_is_writable() calls an existing mode 0000 file free and the rename overwrites it (also reproduced). Add a unit case for the unreadable log with rows.\n2. STALE DOC, indigo_drivers/agent_scheduler/doc/SCHEDULER.md, list of integration tests (run history item, line 1710): still says \"clearing, which empties the log at once without a copy\". Must describe the kept dated file. The unit test list at line 1658 names only the clear, not the new archive case.\n3. STALE DOC, SCHEDULER.md:138 lists the history log functions of indigo_agent_scheduler_records.c with scheduler_log_clear() but not scheduler_log_archive(), which CLEAR_HISTORY now uses; SCHEDULER.md:1320 (Portability) says the file is handled \"only through\" indigo_uni_append_file(), indigo_uni_create_file(), indigo_uni_map_file(); the rename with indigo_uni_replace_file() is missing.\n4. MISSING TEST: the acceptance criterion \"when the new log cannot be created, the old log is mo"
+        },
+        {
+          "at": "2026-12-30T21:09:20.686488Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T21:09:20.686510Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Second round: whole diff against scheduler_accounting read, the four fixes of round one confirmed. No check was recorded for this tree yet, so the records unit test was built and run once in a scratch directory (AddressSanitizer, Linux, uid 1000). Not run by the reviewer: flow checks, integration suite, page tests. Windows and macOS judged by reading only."
+        }
+      ],
+      "result": {
+        "summary": "Second round: whole diff against scheduler_accounting read, the four fixes of round one confirmed. No check was recorded for this tree yet, so the records unit test was built and run once in a scratch directory (AddressSanitizer, Linux, uid 1000). Not run by the reviewer: flow checks, integration suite, page tests. Windows and macOS judged by reading only.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 95068.61,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "df8d2872-b00e-4fa6-a670-be6dc3fe7a6a",
+      "event": "ticket/created",
+      "at": "2026-12-30T21:01:47.514854Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "1849ebff-32e7-4768-84d8-6d74033a4e34",
+      "event": "ticket/confirmed",
+      "at": "2026-12-30T21:01:47.639322Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "d7eb2c39-703a-449d-a216-33a8381c488d",
+      "event": "task/progress",
+      "at": "2026-12-30T21:01:57.961994Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3689065f-dfb6-4b73-83d9-cecc9549a44f",
+      "text": "Implementation started on branch ticket/4a0d26db-0f10-4440-8ff1-ef75cf45a768"
+    },
+    {
+      "event_id": "214655fe-4d45-4459-9013-2b5b56790861",
+      "event": "ticket/started",
+      "at": "2026-12-30T21:01:57.962758Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/4a0d26db-0f10-4440-8ff1-ef75cf45a768",
+      "base": "scheduler_accounting"
+    },
+    {
+      "event_id": "962c04a9-3c57-4a2a-9300-5def30f0a53a",
+      "event": "task/progress",
+      "at": "2026-12-30T21:05:31.450551Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3689065f-dfb6-4b73-83d9-cecc9549a44f",
+      "text": "Running the ticket checks, then the full scheduler integration suite",
+      "attempt_id": "dfbfd179-861c-4f81-8304-4d91e024d72a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "c7022624-6d57-40a2-9256-971f02131412",
+      "event": "task/progress",
+      "at": "2026-12-30T21:05:31.788002Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3689065f-dfb6-4b73-83d9-cecc9549a44f",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "b046f935-d10b-4075-90f4-5d146ad1f715",
+      "event": "task/progress",
+      "at": "2026-12-30T21:05:31.907679Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3689065f-dfb6-4b73-83d9-cecc9549a44f",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "bfae13b7-307c-47d9-a526-7c6569347787",
+      "event": "task/progress",
+      "at": "2026-12-30T21:05:31.916063Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3689065f-dfb6-4b73-83d9-cecc9549a44f",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "4cea7363-1ab7-462f-8991-2590b9b16072",
+      "event": "task/progress",
+      "at": "2026-12-30T21:06:01.966212Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b52ba46e-e346-4fc1-a492-9c57b10818a6",
+      "text": "Review started"
+    },
+    {
+      "event_id": "3f5ca6db-0729-4367-9a96-3f57e30ef6d4",
+      "event": "review/started",
+      "at": "2026-12-30T21:06:01.966759Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "ae5470da-0734-46e5-8462-c4635d338972",
+      "event": "task/progress",
+      "at": "2026-12-30T21:06:12.101798Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b52ba46e-e346-4fc1-a492-9c57b10818a6",
+      "text": "Reviewing the history archive change",
+      "attempt_id": "3118c675-bdce-47ab-8419-0295bc16c001",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "32dddb47-c345-4796-b589-94c9988e5d17",
+      "event": "task/progress",
+      "at": "2026-12-30T21:06:53.130458Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b52ba46e-e346-4fc1-a492-9c57b10818a6",
+      "text": "Running a scratch probe of the archive with unreadable and comment-only logs"
+    },
+    {
+      "event_id": "a5c6bb45-9410-4450-980b-32a572fc50b9",
+      "event": "task/progress",
+      "at": "2026-12-30T21:07:37.034815Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b52ba46e-e346-4fc1-a492-9c57b10818a6",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "cce691be-28bb-4b11-8568-d5c84a7e1d71",
+      "event": "task/progress",
+      "at": "2026-12-30T21:07:37.034854Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3689065f-dfb6-4b73-83d9-cecc9549a44f",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "b7d2169a-3d06-4e5c-a491-58acecb9609d",
+      "event": "review/changes_requested",
+      "at": "2026-12-30T21:07:37.035450Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b52ba46e-e346-4fc1-a492-9c57b10818a6",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "48a285f54986e2899f8cac4e84103475b30377bc",
+      "returned": 0
+    },
+    {
+      "event_id": "946ddfa2-4e58-4148-a521-dd58bb536558",
+      "event": "task/progress",
+      "at": "2026-12-30T21:08:38.929860Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3689065f-dfb6-4b73-83d9-cecc9549a44f",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "ee9d3dd6-c1aa-4d3c-98a2-75128f8e6f22",
+      "event": "task/progress",
+      "at": "2026-12-30T21:08:39.053192Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3689065f-dfb6-4b73-83d9-cecc9549a44f",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "2e0724c4-f1c3-4fa2-8f46-8de86c4f4da0",
+      "event": "task/progress",
+      "at": "2026-12-30T21:08:39.060336Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3689065f-dfb6-4b73-83d9-cecc9549a44f",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "f6e6c9f5-c74b-40e3-b07f-1a82617c0158",
+      "event": "task/progress",
+      "at": "2026-12-30T21:09:04.721671Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3689065f-dfb6-4b73-83d9-cecc9549a44f",
+      "text": "Second review round: reading the fixes and the whole diff"
+    },
+    {
+      "event_id": "4186128f-c115-45f5-9c1c-77b5682d8e61",
+      "event": "task/progress",
+      "at": "2026-12-30T21:09:20.686573Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b52ba46e-e346-4fc1-a492-9c57b10818a6",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "822efd4e-da22-48e2-89df-edc86c7f7bef",
+      "event": "review/passed",
+      "at": "2026-12-30T21:09:20.687250Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b52ba46e-e346-4fc1-a492-9c57b10818a6",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "0d61e572afb1073547520b83e80170dd349e2562",
+      "returned": 0
+    },
+    {
+      "event_id": "1a725a44-93a1-4b62-a61a-48fe22a5734a",
+      "event": "task/progress",
+      "at": "2026-12-30T21:15:57.291190Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "3b9528ba-473d-4dc8-99fc-391937e6bde5",
+      "event": "check/passed",
+      "at": "2026-12-30T21:15:57.296883Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "0d61e572afb1073547520b83e80170dd349e2562",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "aa2b8428-0be4-49d1-a3a0-b2b60d2228ad",
+      "event": "ticket/closed",
+      "at": "2026-12-30T21:26:50.367207Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-30T21:26:50.367163Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "c603fd6d7767a852ed8c87def64a19b53c311d08"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_accounting",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "0d61e572afb1073547520b83e80170dd349e2562",
+        "tree": "3101d17018e3606d2df8d167abc839444652469c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T21:08:39.052069Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/4a0d26db-0f10-4440-8ff1-ef75cf45a768/3101d17018e3-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "0d61e572afb1073547520b83e80170dd349e2562",
+        "tree": "3101d17018e3606d2df8d167abc839444652469c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T21:15:57.290304Z",
+        "duration_s": 438.2,
+        "log": "/tmp/factory-flow/4a0d26db-0f10-4440-8ff1-ef75cf45a768/3101d17018e3-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. DATA LOSS, indigo_agent_scheduler_records.c log_has_rows()/scheduler_log_archive(): file_size() returns -1 both for a missing file and for one that exists but cannot be opened, and \"file_size(path) <= 0\" then reports \"no rows\", so scheduler_log_archive() calls scheduler_log_clear_mode(), which truncates the log, returns true and names no archive. The comment above log_has_rows() claims the opposite (\"also when it cannot be read\"). Reproduced with a probe: a log with rows and mode 0200 (writable, not readable; appends still work on it) -> ok=1, archive='', the file holds only the header, no kept file. The same path is taken by any transient failure to open the log for reading, or a failed seek, when the following create succeeds. Correction: treat as empty only a file that does not exist or whose size was really read as 0; anything else is archived by the rename (which needs no read permission) or refused. Once unreadable logs are archived, the taken-name test must also see a file with no access rights: indigo_uni_is_readable() || indigo_uni_is_writable() calls an existing mode 0000 file free and the rename overwrites it (also reproduced). Add a unit case for the unreadable log with rows.\n2. STALE DOC, indigo_drivers/agent_scheduler/doc/SCHEDULER.md, list of integration tests (run history item, line 1710): still says \"clearing, which empties the log at once without a copy\". Must describe the kept dated file. The unit test list at line 1658 names only the clear, not the new archive case.\n3. STALE DOC, SCHEDULER.md:138 lists the history log functions of indigo_agent_scheduler_records.c with scheduler_log_clear() but not scheduler_log_archive(), which CLEAR_HISTORY now uses; SCHEDULER.md:1320 (Portability) says the file is handled \"only through\" indigo_uni_append_file(), indigo_uni_create_file(), indigo_uni_map_file(); the rename with indigo_uni_replace_file() is missing.\n4. MISSING TEST: the acceptance criterion \"when the new log cannot be created, the old log is moved back\" has no test; test_log_archive covers only the failed rename and the too long path. The branch is what protects the log on a full disk. It works in my probe and is easy to test on Linux/macOS: ignore SIGXFSZ, set RLIMIT_FSIZE to 0, call scheduler_log_archive(), restore the limit, then expect false, an empty archive, the old content in the log and no dated file.",
+        "coverage": "Read the whole diff, the log and config path code and all documents that describe the clear; probed scheduler_log_archive() in a scratch build on Linux. No suite or check was run by the reviewer. Windows judged by reading only.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "48a285f54986e2899f8cac4e84103475b30377bc",
+        "tree": "8e3cf8c31a4d8e4df6b983e13a05ba776a9bd2b6",
+        "at": "2026-12-30T21:07:37.034706Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Second round: whole diff against scheduler_accounting read, the four fixes of round one confirmed. No check was recorded for this tree yet, so the records unit test was built and run once in a scratch directory (AddressSanitizer, Linux, uid 1000). Not run by the reviewer: flow checks, integration suite, page tests. Windows and macOS judged by reading only.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "0d61e572afb1073547520b83e80170dd349e2562",
+        "tree": "3101d17018e3606d2df8d167abc839444652469c",
+        "at": "2026-12-30T21:09:20.686453Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "c603fd6d7767a852ed8c87def64a19b53c311d08",
+      "tree": "3101d17018e3606d2df8d167abc839444652469c",
+      "base": "scheduler_accounting",
+      "at": "2026-12-30T21:26:50.215241Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-30T21:01:47.513983Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-30T21:01:47.639295Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 442724.465,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 31,
+    "sha256": "0e85e01096fc1281eee6c6ffc245f9ad0f5019cf27b9f093f66fb1f2373bec7e"
+  }
+}

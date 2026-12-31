@@ -1,0 +1,713 @@
+{
+  "schema_version": 1,
+  "ticket_id": "bf24b1cc-4f46-4e83-ae2d-c084ecb7fbdf",
+  "revision": 32,
+  "title": "indigo_server: scheduler page inputs lose typed or chosen values when the page re-renders",
+  "description": "Follow-up of 40e26125 and reservation f9732546-2221-4572-956d-618dc5dfc556. In indigo_server/resource/scheduler.html the Settings tab number and text inputs (around lines 948-949) are bound with :value=\"row.value\" and commit on @change; Vue re-applies value on every re-render, so a value typed and not yet committed is reset by any reactive update, for example an agent property update while the scheduler runs. Fix them the same way as the task editor (a draft kept from input until change, cleared when committed or when the agent value changes as appropriate). Owner request: also audit every input, select (combo box), checkbox, textarea, datalist and dialog field of scheduler.html for the same or similar issues: uncommitted text reset by a re-render, a select or checkbox that jumps back to the old value after a change until the agent answers (or stays wrong when the agent refuses), focus or caret lost by re-rendered keys, filters and dialogs bound to state that a property update overwrites. List every control audited with its result in a ticket note, fix each real defect found, and add page tests that simulate a re-render between input and commit. Verify the fixed controls in headless Chrome against the running server without changing anything on the live scheduler, and record the before/after evidence in a ticket note. Other pages (planner and the rest) are out of scope.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-29T22:38:29.117979Z",
+  "status": "closed",
+  "branch": "ticket/bf24b1cc-4f46-4e83-ae2d-c084ecb7fbdf",
+  "related_ticket_id": "f9732546-2221-4572-956d-618dc5dfc556",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "daa59729-c2fe-491a-a85e-9c5422122525",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "93726bff-fe82-42d4-949d-0879477cc189",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-29T22:38:39.727372Z",
+          "last_activity_at": "2026-12-29T23:01:19.244893Z",
+          "ended_at": "2026-12-29T23:01:19.244893Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1359517.521,
+          "tokens": null
+        },
+        {
+          "attempt_id": "9c72db61-b014-4a37-8893-c00fbfa683ab",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-29T23:03:50.618842Z",
+          "last_activity_at": "2026-12-29T23:12:11.591791Z",
+          "ended_at": "2026-12-29T23:12:11.591791Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 500972.949,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T22:38:39.727372Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/bf24b1cc-4f46-4e83-ae2d-c084ecb7fbdf"
+        },
+        {
+          "at": "2026-12-29T23:01:19.244893Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-29T23:03:50.618842Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-29T23:12:11.591791Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1860490.47,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "1ac52dc7-a97f-439e-b97a-b8f019b73e1b",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "5454db2b-d7c4-45a3-af2a-99288af0efa0",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-29T23:01:19.244927Z",
+          "last_activity_at": "2026-12-29T23:03:50.618760Z",
+          "ended_at": "2026-12-29T23:03:50.618760Z",
+          "outcome": {
+            "summary": "indigo_server/resource/scheduler.html schedulerSettingInput/schedulerSettingUpdate (around lines 3481-3509): an unsent draft (sent false) is dropped only by a commit, a refused send, an invalid number or an agent switch. When the user types into a Settings number or text field and then types back to the value the field had at focus, the browser fires no change event at blur (the note's stated limitation), so the draft {value: old, sent: false} stays. It is not harmless as the note claims: when the agent value later changes (another client, the agent itself, a redefinition), schedulerSettingValue keeps returning the old typed value, so the field shows a stale value that is not the agent's setting, indefinitely, until the field is committed or the agent is switched. Example: MIN_ALTITUDE 20, type 25 then 20, leave the field; another client sets 30; the page keeps showing 20. Correction: drop an unsent draft when the field loses focus (add @blur that deletes schedulerView.settingDraft[row.key] if it is not sent; change fires before blur, so a committed draft is already sent and kept), and add a page-test step for it (input, blur without change, agent update -> agent value shown). Update the 'Limitation' wording in the ticket note accordingly.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 151373.833,
+          "tokens": null
+        },
+        {
+          "attempt_id": "033073e0-198a-4713-ae2b-1271c00433ee",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-29T23:12:11.591816Z",
+          "last_activity_at": "2026-12-29T23:12:39.130692Z",
+          "ended_at": "2026-12-29T23:12:39.130692Z",
+          "outcome": {
+            "summary": "Recheck of 46dbf802d (tree d344e8a) against 73d7a17a9: the @blur on the Settings number and text inputs drops only unsent drafts (change precedes blur, so sent drafts are kept); the comment and test steps (typed back, blur, agent update shows 40; sent text survives blur and re-render; template regexes require @blur) cover the previous finding. Verified the task editor reasoning by reading every path that changes editor.text: field change, catalog selectObject (drops target/task drafts), stored update (only when not dirty, drafts cleared), load/discard/textarea edit (all drafts cleared); the priority=hook path clears the defaults key without dropping a draft, but defaults is a select and selects record no editor draft. Did not rerun the recorded checks or browser verification.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 27538.876,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T23:01:19.244927Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-29T23:03:50.618760Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "indigo_server/resource/scheduler.html schedulerSettingInput/schedulerSettingUpdate (around lines 3481-3509): an unsent draft (sent false) is dropped only by a commit, a refused send, an invalid number or an agent switch. When the user types into a Settings number or text field and then types back to the value the field had at focus, the browser fires no change event at blur (the note's stated limitation), so the draft {value: old, sent: false} stays. It is not harmless as the note claims: when the agent value later changes (another client, the agent itself, a redefinition), schedulerSettingValue keeps returning the old typed value, so the field shows a stale value that is not the agent's setting, indefinitely, until the field is committed or the agent is switched. Example: MIN_ALTITUDE 20, type 25 then 20, leave the field; another client sets 30; the page keeps showing 20. Correction: drop an unsent draft when the field loses focus (add @blur that deletes schedulerView.settingDraft[row.key] if it is not sent; change fires before blur, so a committed draft is already sent and kept), and add a page-test step for it (input, blur without change, agent update -> agent value shown). Update the 'Limitation' wording in the ticket note accordingly."
+        },
+        {
+          "at": "2026-12-29T23:12:11.591816Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-29T23:12:39.130692Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of 46dbf802d (tree d344e8a) against 73d7a17a9: the @blur on the Settings number and text inputs drops only unsent drafts (change precedes blur, so sent drafts are kept); the comment and test steps (typed back, blur, agent update shows 40; sent text survives blur and re-render; template regexes require @blur) cover the previous finding. Verified the task editor reasoning by reading every path that changes editor.text: field change, catalog selectObject (drops target/task drafts), stored update (only when not dirty, drafts cleared), load/discard/textarea edit (all drafts cleared); the priority=hook path clears the defaults key without dropping a draft, but defaults is a select and selects record no editor draft. Did not rerun the recorded checks or browser verification."
+        }
+      ],
+      "result": {
+        "summary": "Recheck of 46dbf802d (tree d344e8a) against 73d7a17a9: the @blur on the Settings number and text inputs drops only unsent drafts (change precedes blur, so sent drafts are kept); the comment and test steps (typed back, blur, agent update shows 40; sent text survives blur and re-render; template regexes require @blur) cover the previous finding. Verified the task editor reasoning by reading every path that changes editor.text: field change, catalog selectObject (drops target/task drafts), stored update (only when not dirty, drafts cleared), load/discard/textarea edit (all drafts cleared); the priority=hook path clears the defaults key without dropping a draft, but defaults is a select and selects record no editor draft. Did not rerun the recorded checks or browser verification.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 178912.709,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "3e2d2f7d-c9ee-4a60-b584-8fcc4db2ba3e",
+      "event": "ticket/created",
+      "at": "2026-12-29T22:38:29.118712Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "13ec5ae9-cb20-4f23-a56c-954ecf660fbc",
+      "event": "ticket/confirmed",
+      "at": "2026-12-29T22:38:29.245716Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "d077f334-98bd-46f1-9e58-68dd33d05d4e",
+      "event": "task/progress",
+      "at": "2026-12-29T22:38:39.727513Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "daa59729-c2fe-491a-a85e-9c5422122525",
+      "text": "Implementation started on branch ticket/bf24b1cc-4f46-4e83-ae2d-c084ecb7fbdf"
+    },
+    {
+      "event_id": "931a8dee-d7b1-4af3-a241-c1582ee2b131",
+      "event": "ticket/started",
+      "at": "2026-12-29T22:38:39.728325Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/bf24b1cc-4f46-4e83-ae2d-c084ecb7fbdf",
+      "base": "scheduler_accounting"
+    },
+    {
+      "event_id": "9cc862f7-141c-4750-907a-a38c326b0ab7",
+      "event": "task/progress",
+      "at": "2026-12-29T22:39:05.536331Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "daa59729-c2fe-491a-a85e-9c5422122525",
+      "text": "Implementer launched; reading previous fix and auditing scheduler.html controls",
+      "attempt_id": "93726bff-fe82-42d4-949d-0879477cc189",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "83ec1a1d-9894-46aa-b907-9b0866dd2d09",
+      "event": "task/progress",
+      "at": "2026-12-29T22:42:16.367838Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "daa59729-c2fe-491a-a85e-9c5422122525",
+      "text": "Reproducing Settings and select/checkbox defects in headless Chrome"
+    },
+    {
+      "event_id": "4adcdd7c-f8bb-4255-8b27-5154a0606d5f",
+      "event": "task/progress",
+      "at": "2026-12-29T22:50:17.590739Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "daa59729-c2fe-491a-a85e-9c5422122525",
+      "text": "Running page test: test_scheduler_page.js"
+    },
+    {
+      "event_id": "77ac92cc-7020-4f22-869d-e06229dda515",
+      "event": "task/progress",
+      "at": "2026-12-29T22:50:35.668622Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "daa59729-c2fe-491a-a85e-9c5422122525",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "5c1296ce-a2b9-4ff2-af6c-59191ebf2e4d",
+      "event": "task/progress",
+      "at": "2026-12-29T22:50:35.788153Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "daa59729-c2fe-491a-a85e-9c5422122525",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "91a2441c-8c8a-48bd-b29c-03ffe0a81a03",
+      "event": "task/progress",
+      "at": "2026-12-29T22:50:35.792880Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "daa59729-c2fe-491a-a85e-9c5422122525",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "99588f50-b34f-4432-88ca-2acfd4ecbb29",
+      "event": "task/progress",
+      "at": "2026-12-29T22:59:25.381654Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "daa59729-c2fe-491a-a85e-9c5422122525",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "ed0ec71a-a956-4ba3-8cd5-170e118d42a4",
+      "event": "check/passed",
+      "at": "2026-12-29T22:59:25.386631Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "73d7a17a9dfa993afb6f054570f1a97b25b95036",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "46eb255b-ca7e-4221-b90b-4c0c09ce1e3c",
+      "event": "task/progress",
+      "at": "2026-12-29T23:00:38.011019Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "daa59729-c2fe-491a-a85e-9c5422122525",
+      "text": "Check command-1 started: ELECTRON_RUN_AS_NODE=1 /usr/share/code/code --test indigo_test/unit/test_scheduler_page.js"
+    },
+    {
+      "event_id": "1c31efba-8d6e-4470-9a64-495f98ad2871",
+      "event": "task/progress",
+      "at": "2026-12-29T23:00:38.732979Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "daa59729-c2fe-491a-a85e-9c5422122525",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "4ce9e276-bc91-4b1c-9994-57be1d83614a",
+      "event": "check/passed",
+      "at": "2026-12-29T23:00:38.740108Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "73d7a17a9dfa993afb6f054570f1a97b25b95036",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "c46f34b0-6827-49e7-baea-dda6de9a7d31",
+      "event": "ticket/note",
+      "at": "2026-12-29T23:00:45.116347Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Audit of every control of indigo_server/resource/scheduler.html (line numbers of the fixed file). Vue 3.5.41 re-applies the bound value of an input, select or textarea on every re-render of the root component (patchElement patches the \"value\" prop even when unchanged); \"checked\" is patched only when the bound value changes. Any reactive change re-renders the whole page (the live server delivers several property updates per second). Criteria: (a) uncommitted text reset by a re-render, (b) select/checkbox jumps back before the answer or stays wrong after a refusal, (c) focus/caret lost by recreated elements, (d) filter/dialog state overwritten by property updates.\n\n- 526 Agent select: ok. Bound to local state set in @change (schedulerSelectAgent); no agent round trip.\n- 656 Task list Project filter select: ok. Local state set in @change. (A selected project that disappears from the options leaves the select blank while the filter stays; not a re-render defect, not changed.)\n- 662 Task list Order select: ok. Local state, saved in localStorage.\n- 668 Import file input: ok. No bound value.\n- 767 History Filter input: ok. @input writes the state at once, so the bound value equals the DOM value.\n- 771 History Project filter select: ok. Local state.\n- 823, 824, 826 Semester name/start/end inputs: ok. Existing draft (schedulerView.semester.dirty) set on @input, kept until an Ok answer to Save; agent updates do not overwrite it (by the design of the earlier ticket).\n- 877 Projects Filter input: ok. @input writes local state.\n- 881 Projects Order select: ok. Local state.\n- 943 Settings checkboxes (AGENT_SCHEDULER_DATA): FIXED (b). After a toggle the agent's refusal (Alert, value unchanged) left the checkbox in the refused state indefinitely, because the bound value never changed and Vue does not re-apply checked.\n- 948 Settings number inputs: FIXED (a). Typed, uncommitted text was reset to the agent value by the next re-render; a committed value also jumped back until the answ",
+      "tokens": null
+    },
+    {
+      "event_id": "cd49e162-267d-4aa4-a977-0c7248d5ce90",
+      "event": "ticket/note",
+      "at": "2026-12-29T23:00:45.253836Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Before/after evidence (headless Chrome 159 over CDP, page copies served from the worktree with python3 -m http.server on 127.0.0.1; scripts and logs in the scratchpad, removed afterwards).\n\nLive server (ws://localhost:7624), typing only. changeProperty and doSend were stubbed in the page before typing so that nothing could reach the agent; one field per page load, no change event, no Enter, focus never left the field; every run reported changes 0, sent 0.\n- Before, text AGENT_SCHEDULER_DATA_DIR.BASE: typed \"probe/%-N\", then \"X\" at caret 2 -> \"prXobe/%-N\"; after 15 s of live updates (about 150 property updates) the value was \"\" (agent value), caret 0.\n- Before, number MIN_ALTITUDE: typed \"25\" over \"20\"; the value was back to \"20\" right away and after 15 s.\n- After, text: \"prXobe/%-N\" kept, caret 3, same focused element, after 15 s of live updates and a forced local re-render.\n- After, number: \"25\" kept after 15 s and a forced re-render.\n\nOffline page copy (no connection, synthetic Scheduler Agent properties defined with processDefineProperty, doSend recorded), for the commit paths that must not be exercised on the live scheduler:\n- Before: checkbox FITS clicked (sent FITS true), agent answered Alert with FITS false -> checkbox still checked, also after another re-render. Strategy select changed to VISIBILITY -> back to COMPACT at the next re-render before the answer. Number typed 30 -> reset to 20 by a re-render before commit; committed 30 -> 20 by a re-render before the answer.\n- After: checkbox unchecked after the Alert; select stays VISIBILITY before the answer; number keeps 30 before commit and before the answer; the Alert answer shows the agent's 20.\n- Locally bound controls (history filter, semester name and start, project filter, project dialog name and quota): typed text, focus and element kept across an agent update and a forced re-render; nothing sent.\n\nPage test: the new case \"a Settings field keeps what is typed or chosen across a re-render until the agen",
+      "tokens": null
+    },
+    {
+      "event_id": "1df13571-bf10-4491-ba91-24acdeff9e9b",
+      "event": "task/progress",
+      "at": "2026-12-29T23:01:19.244991Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ac52dc7-a97f-439e-b97a-b8f019b73e1b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "d67727c8-5dd2-4f5d-9e25-8899aaf23ce4",
+      "event": "review/started",
+      "at": "2026-12-29T23:01:19.245569Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "eba0dd45-1cf0-447e-912e-3b8c93c5fdd0",
+      "event": "task/progress",
+      "at": "2026-12-29T23:01:39.205058Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ac52dc7-a97f-439e-b97a-b8f019b73e1b",
+      "text": "Reviewer started: reading diff of scheduler.html Settings drafts",
+      "attempt_id": "5454db2b-d7c4-45a3-af2a-99288af0efa0",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "80566ff8-83e3-4bab-a66f-8bcbbea3d902",
+      "event": "task/progress",
+      "at": "2026-12-29T23:03:50.618833Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ac52dc7-a97f-439e-b97a-b8f019b73e1b",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "b7c0e373-e887-4ad6-9a76-03b8ad086e87",
+      "event": "task/progress",
+      "at": "2026-12-29T23:03:50.618872Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "daa59729-c2fe-491a-a85e-9c5422122525",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "9729adba-d7f0-4943-9774-0bf1b45622e6",
+      "event": "review/changes_requested",
+      "at": "2026-12-29T23:03:50.619535Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ac52dc7-a97f-439e-b97a-b8f019b73e1b",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "73d7a17a9dfa993afb6f054570f1a97b25b95036",
+      "returned": 0
+    },
+    {
+      "event_id": "b377ef6d-2ca3-47ea-8019-6022c4a26c9e",
+      "event": "ticket/note",
+      "at": "2026-12-29T23:04:45.390574Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Correction of the audit note after review: the Limitation sentence no longer holds. The Settings number and text inputs now have @blur=schedulerSettingBlur(row), which drops a draft that was not sent. Leaving the field without a change event, for example after typing the old value back, therefore drops the draft, and a later agent update shows the agent's value. A committed draft is kept because change fires before blur (HTML unfocusing steps) and has already marked it sent. The page test covers both cases. Task editor drafts (editor.draft, 40e26125) are not affected. Every path that changes the stored value of a text field drops that field's draft: its own change, a catalog pick (target, task), the Text tab, Discard, Load the server version, opening, closing, and a stored-text update while the editor has no unsaved changes. While it has unsaved changes the text is not replaced (conflict notice), so a typed-back draft keeps matching the shown value. The hook priority clears @defaults, which is a select with no draft. The editor was not changed.",
+      "tokens": null
+    },
+    {
+      "event_id": "308abbce-f5ef-4d2d-85ac-e6d9afcd627d",
+      "event": "task/progress",
+      "at": "2026-12-29T23:04:45.672552Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "daa59729-c2fe-491a-a85e-9c5422122525",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c0ca8670-7e33-450a-b7bd-42165fd2bc26",
+      "event": "task/progress",
+      "at": "2026-12-29T23:04:45.793208Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "daa59729-c2fe-491a-a85e-9c5422122525",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ecd7beb5-5671-4f6c-8ce9-0b5bc886a43f",
+      "event": "task/progress",
+      "at": "2026-12-29T23:04:45.799608Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "daa59729-c2fe-491a-a85e-9c5422122525",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "a050a924-2a46-4050-91fc-d15a55e894ad",
+      "event": "task/progress",
+      "at": "2026-12-29T23:11:43.645160Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "daa59729-c2fe-491a-a85e-9c5422122525",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "99fb82ec-1c2a-4f27-93c8-0a52b5733afb",
+      "event": "check/passed",
+      "at": "2026-12-29T23:11:43.650836Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "46dbf802dd534048445672507c69d1623bb33a54",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "e1fc4186-2222-4da8-8d59-0a5185216e4a",
+      "event": "task/progress",
+      "at": "2026-12-29T23:11:51.118984Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "daa59729-c2fe-491a-a85e-9c5422122525",
+      "text": "Check command-1 started: ELECTRON_RUN_AS_NODE=1 /usr/share/code/code --test indigo_test/unit/test_scheduler_page.js"
+    },
+    {
+      "event_id": "1c0df2d9-451b-4247-9063-55379e2746fb",
+      "event": "task/progress",
+      "at": "2026-12-29T23:11:51.841810Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "daa59729-c2fe-491a-a85e-9c5422122525",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "69638a2e-8052-46a3-bf32-f1082bc80d46",
+      "event": "check/passed",
+      "at": "2026-12-29T23:11:51.847737Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "46dbf802dd534048445672507c69d1623bb33a54",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "a19838c1-6b09-4c39-9bd9-05d1d7b71c38",
+      "event": "task/progress",
+      "at": "2026-12-29T23:12:11.591911Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ac52dc7-a97f-439e-b97a-b8f019b73e1b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "545faa10-5370-4671-878d-78f98f8dca00",
+      "event": "review/started",
+      "at": "2026-12-29T23:12:11.592882Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "44ba8ccb-f617-4f1c-b741-685abc76aff0",
+      "event": "task/progress",
+      "at": "2026-12-29T23:12:39.130766Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ac52dc7-a97f-439e-b97a-b8f019b73e1b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "77f748fa-3bc3-4b1f-8b28-564bdb4e83ac",
+      "event": "review/passed",
+      "at": "2026-12-29T23:12:39.131487Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ac52dc7-a97f-439e-b97a-b8f019b73e1b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "46dbf802dd534048445672507c69d1623bb33a54",
+      "returned": 0
+    },
+    {
+      "event_id": "db524b47-601a-469c-a83b-991321788adf",
+      "event": "ticket/closed",
+      "at": "2026-12-29T23:14:45.404746Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-29T23:14:45.404720Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "5efe782a306e18845b25ceed8b95be93fc2931f2"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_accounting",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "73d7a17a9dfa993afb6f054570f1a97b25b95036",
+        "tree": "ab8371f3047e23ebe42afdbb8af6db365b14c0d5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T22:50:35.787460Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/bf24b1cc-4f46-4e83-ae2d-c084ecb7fbdf/ab8371f3047e-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "73d7a17a9dfa993afb6f054570f1a97b25b95036",
+        "tree": "ab8371f3047e23ebe42afdbb8af6db365b14c0d5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T22:59:25.380904Z",
+        "duration_s": 529.6,
+        "log": "/tmp/factory-flow/bf24b1cc-4f46-4e83-ae2d-c084ecb7fbdf/ab8371f3047e-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "ELECTRON_RUN_AS_NODE=1 /usr/share/code/code --test indigo_test/unit/test_scheduler_page.js",
+        "commit": "73d7a17a9dfa993afb6f054570f1a97b25b95036",
+        "tree": "ab8371f3047e23ebe42afdbb8af6db365b14c0d5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T23:00:38.731853Z",
+        "duration_s": 0.7,
+        "log": "/tmp/factory-flow/bf24b1cc-4f46-4e83-ae2d-c084ecb7fbdf/ab8371f3047e-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "46dbf802dd534048445672507c69d1623bb33a54",
+        "tree": "d344e8a51fb83ab63299e6813eafbeb554984b52",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T23:04:45.792191Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/bf24b1cc-4f46-4e83-ae2d-c084ecb7fbdf/d344e8a51fb8-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "46dbf802dd534048445672507c69d1623bb33a54",
+        "tree": "d344e8a51fb83ab63299e6813eafbeb554984b52",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T23:11:43.644084Z",
+        "duration_s": 417.8,
+        "log": "/tmp/factory-flow/bf24b1cc-4f46-4e83-ae2d-c084ecb7fbdf/d344e8a51fb8-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "ELECTRON_RUN_AS_NODE=1 /usr/share/code/code --test indigo_test/unit/test_scheduler_page.js",
+        "commit": "46dbf802dd534048445672507c69d1623bb33a54",
+        "tree": "d344e8a51fb83ab63299e6813eafbeb554984b52",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T23:11:51.840794Z",
+        "duration_s": 0.7,
+        "log": "/tmp/factory-flow/bf24b1cc-4f46-4e83-ae2d-c084ecb7fbdf/d344e8a51fb8-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_server/resource/scheduler.html schedulerSettingInput/schedulerSettingUpdate (around lines 3481-3509): an unsent draft (sent false) is dropped only by a commit, a refused send, an invalid number or an agent switch. When the user types into a Settings number or text field and then types back to the value the field had at focus, the browser fires no change event at blur (the note's stated limitation), so the draft {value: old, sent: false} stays. It is not harmless as the note claims: when the agent value later changes (another client, the agent itself, a redefinition), schedulerSettingValue keeps returning the old typed value, so the field shows a stale value that is not the agent's setting, indefinitely, until the field is committed or the agent is switched. Example: MIN_ALTITUDE 20, type 25 then 20, leave the field; another client sets 30; the page keeps showing 20. Correction: drop an unsent draft when the field loses focus (add @blur that deletes schedulerView.settingDraft[row.key] if it is not sent; change fires before blur, so a committed draft is already sent and kept), and add a page-test step for it (input, blur without change, agent update -> agent value shown). Update the 'Limitation' wording in the ticket note accordingly.",
+        "coverage": "Reviewed the full diff of scheduler.html and test_scheduler_page.js against e53f510e9; checked onDefineProperty -> onUpdateProperty (redefinition drops sent drafts), Busy handling, Alert/Ok same-value answers, checkbox :checked patching (draft makes the vnode prop differ, so the Alert answer re-patches checked), select value re-application, changeProperty refusal paths (unreachable for Settings properties: no warn hints, property presence checked), and the audit table against every input/select/textarea/datalist in scheduler.html (complete; ok reasons sound). Did not rerun the page suite (72/72 recorded on 73d7a17a9) or browser checks.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "73d7a17a9dfa993afb6f054570f1a97b25b95036",
+        "tree": "ab8371f3047e23ebe42afdbb8af6db365b14c0d5",
+        "at": "2026-12-29T23:03:50.618733Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck of 46dbf802d (tree d344e8a) against 73d7a17a9: the @blur on the Settings number and text inputs drops only unsent drafts (change precedes blur, so sent drafts are kept); the comment and test steps (typed back, blur, agent update shows 40; sent text survives blur and re-render; template regexes require @blur) cover the previous finding. Verified the task editor reasoning by reading every path that changes editor.text: field change, catalog selectObject (drops target/task drafts), stored update (only when not dirty, drafts cleared), load/discard/textarea edit (all drafts cleared); the priority=hook path clears the defaults key without dropping a draft, but defaults is a select and selects record no editor draft. Did not rerun the recorded checks or browser verification.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "46dbf802dd534048445672507c69d1623bb33a54",
+        "tree": "d344e8a51fb83ab63299e6813eafbeb554984b52",
+        "at": "2026-12-29T23:12:39.130667Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-29T23:00:45.115791Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Audit of every control of indigo_server/resource/scheduler.html (line numbers of the fixed file). Vue 3.5.41 re-applies the bound value of an input, select or textarea on every re-render of the root component (patchElement patches the \"value\" prop even when unchanged); \"checked\" is patched only when the bound value changes. Any reactive change re-renders the whole page (the live server delivers several property updates per second). Criteria: (a) uncommitted text reset by a re-render, (b) select/checkbox jumps back before the answer or stays wrong after a refusal, (c) focus/caret lost by recreated elements, (d) filter/dialog state overwritten by property updates.\n\n- 526 Agent select: ok. Bound to local state set in @change (schedulerSelectAgent); no agent round trip.\n- 656 Task list Project filter select: ok. Local state set in @change. (A selected project that disappears from the options leaves the select blank while the filter stays; not a re-render defect, not changed.)\n- 662 Task list Order select: ok. Local state, saved in localStorage.\n- 668 Import file input: ok. No bound value.\n- 767 History Filter input: ok. @input writes the state at once, so the bound value equals the DOM value.\n- 771 History Project filter select: ok. Local state.\n- 823, 824, 826 Semester name/start/end inputs: ok. Existing draft (schedulerView.semester.dirty) set on @input, kept until an Ok answer to Save; agent updates do not overwrite it (by the design of the earlier ticket).\n- 877 Projects Filter input: ok. @input writes local state.\n- 881 Projects Order select: ok. Local state.\n- 943 Settings checkboxes (AGENT_SCHEDULER_DATA): FIXED (b). After a toggle the agent's refusal (Alert, value unchanged) left the checkbox in the refused state indefinitely, because the bound value never changed and Vue does not re-apply checked.\n- 948 Settings number inputs: FIXED (a). Typed, uncommitted text was reset to the agent value by the next re-render; a committed value also jumped back until the answer.\n- 949 Settings text input (AGENT_SCHEDULER_DATA_DIR.BASE): FIXED (a), as 948.\n- 950 Settings and Hooks selects (strategy, night, safety, agent lists, event hooks, restore defaults): FIXED (b). A changed select jumped back to the old value on any re-render before the agent answered. After a refusal it shows the agent's value, which was already correct.\n- 987 Task editor Text textarea: ok. @input writes editor.text; a stored-text update reaches the editor only while it has no unsaved changes (conflict notice otherwise).\n- 994 Project datalist: ok. Options only; the input using it is 1012.\n- 1007 Editor checkbox fields: ok. The commit is local and immediate (yes/no is always valid).\n- 1008 Editor select fields: ok. Local commit; an invalid combination is shown from editor.invalid; unknown values are kept as options.\n- 1012 Editor text fields: ok, fixed by ticket 40e26125 (editor.draft).\n- indigo-query-db catalog search input (components.js, used in the editor): ok. Uncontrolled input with no bound value, own component state.\n- 1079, 1085, 1089, 1092, 1102, 1104 Project dialog inputs (name, title, quota, next quota, hours, note): ok. @input writes schedulerView.projectDialog, which is set only by schedulerOpenProjectDialog; property updates do not touch it.\n- 1096 Project dialog Continues checkbox: ok. Local state set in @change.\n- 1125, 1128, 1131 Semester dialog inputs: ok. Local state set by @input and by schedulerOpenSemesterDialog only.\n- Confirm dialog: no input controls.\n- contenteditable, radio, date/time inputs: none in the page.\n- (c) keys: Settings rows are keyed by row.key and sections by title, editor fields by field.key and part index, dialogs by a constant key; no v-if branch of an edited control depends on agent updates except column-gated dialog fields (title, next, continues), whose values live in projectDialog and survive, so no focus or caret loss was found. Verified in Chrome: the same element stays focused with its caret across live updates.\n\nDesign of the fix (schedulerView.settingDraft, keyed by row.key): number and text fields record the draft on @input; on commit (change) every Settings control records the sent value. The field shows the draft instead of the agent value. Uncommitted text survives every update, also an agent update that changes the value. A sent draft is dropped by the first update of its property that is not Busy (the answer), Ok or Alert, so the field then shows the agent's value: after an Alert the kept value marked is-invalid, never a stale refused value. An answer for one item keeps uncommitted drafts of other items of the same property. A send that changeProperty refuses or an empty/invalid number drops the draft. Switching the agent drops all drafts. Limitation: text typed and then typed back to the original without a change event keeps its (equal) draft until the next commit or agent switch.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-29T23:00:45.253281Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Before/after evidence (headless Chrome 159 over CDP, page copies served from the worktree with python3 -m http.server on 127.0.0.1; scripts and logs in the scratchpad, removed afterwards).\n\nLive server (ws://localhost:7624), typing only. changeProperty and doSend were stubbed in the page before typing so that nothing could reach the agent; one field per page load, no change event, no Enter, focus never left the field; every run reported changes 0, sent 0.\n- Before, text AGENT_SCHEDULER_DATA_DIR.BASE: typed \"probe/%-N\", then \"X\" at caret 2 -> \"prXobe/%-N\"; after 15 s of live updates (about 150 property updates) the value was \"\" (agent value), caret 0.\n- Before, number MIN_ALTITUDE: typed \"25\" over \"20\"; the value was back to \"20\" right away and after 15 s.\n- After, text: \"prXobe/%-N\" kept, caret 3, same focused element, after 15 s of live updates and a forced local re-render.\n- After, number: \"25\" kept after 15 s and a forced re-render.\n\nOffline page copy (no connection, synthetic Scheduler Agent properties defined with processDefineProperty, doSend recorded), for the commit paths that must not be exercised on the live scheduler:\n- Before: checkbox FITS clicked (sent FITS true), agent answered Alert with FITS false -> checkbox still checked, also after another re-render. Strategy select changed to VISIBILITY -> back to COMPACT at the next re-render before the answer. Number typed 30 -> reset to 20 by a re-render before commit; committed 30 -> 20 by a re-render before the answer.\n- After: checkbox unchecked after the Alert; select stays VISIBILITY before the answer; number keeps 30 before commit and before the answer; the Alert answer shows the agent's 20.\n- Locally bound controls (history filter, semester name and start, project filter, project dialog name and quota): typed text, focus and element kept across an agent update and a forced re-render; nothing sent.\n\nPage test: the new case \"a Settings field keeps what is typed or chosen across a re-render until the agent answers the change\" in indigo_test/unit/test_scheduler_page.js fails against the unfixed page (schedulerSettingInput is not a function) and passes with the fix; the suite gives 72 pass, 0 fail.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-29T23:04:45.389919Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Correction of the audit note after review: the Limitation sentence no longer holds. The Settings number and text inputs now have @blur=schedulerSettingBlur(row), which drops a draft that was not sent. Leaving the field without a change event, for example after typing the old value back, therefore drops the draft, and a later agent update shows the agent's value. A committed draft is kept because change fires before blur (HTML unfocusing steps) and has already marked it sent. The page test covers both cases. Task editor drafts (editor.draft, 40e26125) are not affected. Every path that changes the stored value of a text field drops that field's draft: its own change, a catalog pick (target, task), the Text tab, Discard, Load the server version, opening, closing, and a stored-text update while the editor has no unsaved changes. While it has unsaved changes the text is not replaced (conflict notice), so a typed-back draft keeps matching the shown value. The hook priority clears @defaults, which is a select with no draft. The editor was not changed.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "5efe782a306e18845b25ceed8b95be93fc2931f2",
+      "tree": "d344e8a51fb83ab63299e6813eafbeb554984b52",
+      "base": "scheduler_accounting",
+      "at": "2026-12-29T23:14:45.311275Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-29T22:38:29.117979Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-29T22:38:29.245689Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2039403.179,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 45,
+    "sha256": "2f46a843b713a3b25ea274c023be5583e8a82283d8b243d075524d58ec309b83"
+  }
+}

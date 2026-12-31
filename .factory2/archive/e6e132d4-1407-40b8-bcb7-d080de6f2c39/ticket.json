@@ -1,0 +1,1223 @@
+{
+  "schema_version": 1,
+  "ticket_id": "e6e132d4-1407-40b8-bcb7-d080de6f2c39",
+  "revision": 67,
+  "title": "indigo_agent_scheduler: end semester command, closing balances and queued semesters",
+  "description": "Project time accounting follow-up (owner request 2026-12-29). 1) New END item in AGENT_SCHEDULER_SEMESTER_COMMAND (with warn_on_set): sets AGENT_SCHEDULER_SEMESTER.END to now when END is empty or after now; tasks of all projects then stop starting (deferred 'semester ended'), a running task finishes and is still charged. 2) Closing balances in the history: ending writes a 'semester end' event plus one closing row per project with QUOTA, USED and REMAINING at the end, so the history log keeps a permanent record per semester; a RESET without a prior END writes the same closing rows before setting USED to 0. 3) Web UI (indigo_server/resource/scheduler.html): an 'End semester' button next to 'New semester...'; 'New semester...' opens a dialog for the new NAME, START and END and performs the semester change and the reset in one step, so an ended semester needs no separate date edit; closing rows shown in History with their own icon. Update indigo_names.h, PROPERTIES.md, SCHEDULER.md, SCHEDULER_DATA_MODEL.md, INDIGO_SCHEDULER_GUIDE.md as needed; bump DRIVER_VERSION; unit, integration and page tests (page tests run with ELECTRON_RUN_AS_NODE=1 /usr/share/code/code --test indigo_test/unit/test_scheduler_page.js). With accounting off nothing changes.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-29T09:27:52.173063Z",
+  "status": "closed",
+  "branch": "ticket/e6e132d4-1407-40b8-bcb7-d080de6f2c39",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "0edb29c2-9881-49d6-8a86-6e8a3319a710",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-29T09:28:06.409042Z",
+          "last_activity_at": "2026-12-29T12:23:38.840590Z",
+          "ended_at": "2026-12-29T12:23:38.840590Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 10532431.548,
+          "tokens": null
+        },
+        {
+          "attempt_id": "0d29a1da-80ff-49bd-ab30-8eff5eafa17e",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-29T12:29:26.185103Z",
+          "last_activity_at": "2026-12-29T12:52:46.443259Z",
+          "ended_at": "2026-12-29T12:52:46.443259Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1400258.156,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T09:28:06.409042Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/e6e132d4-1407-40b8-bcb7-d080de6f2c39"
+        },
+        {
+          "at": "2026-12-29T12:23:38.840590Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-29T12:29:26.185103Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-29T12:52:46.443259Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 11932689.704,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "910aad39-1418-49aa-ace0-327f2469dc4b",
+      "title": "Design",
+      "type": "planning",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ff132e0e-bec4-46cd-881d-95d42f6a8335",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-29T09:28:06.614168Z",
+          "last_activity_at": "2026-12-29T10:42:03.605053Z",
+          "ended_at": "2026-12-29T10:42:03.605053Z",
+          "outcome": {
+            "summary": "Owner (2026-12-29): add queued semesters. Example: current semester runs to Jan 15; in December the owner defines a new semester starting Jan 16; the current one must run on unchanged to its END, then close automatically (closing balances under its own name, a running task finishes and is charged first) and switch to the queued one (USED 0, quotas kept). A queued semester whose START is before the current END is refused (no overlap). The Projects tab shows the queued semester under the current one with cancel/change. Closing at END is therefore automatic (Q5).",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 4436990.885,
+          "tokens": null
+        },
+        {
+          "attempt_id": "4cb10e7f-d05c-4cd3-b31c-a4dffb436fa3",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-29T10:42:03.743322Z",
+          "last_activity_at": "2026-12-29T11:16:38.044159Z",
+          "ended_at": "2026-12-29T11:16:38.044159Z",
+          "outcome": {
+            "summary": "Approved design.md",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2074300.837,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T09:28:06.614168Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Design started"
+        },
+        {
+          "at": "2026-12-29T10:42:03.605053Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Owner (2026-12-29): add queued semesters. Example: current semester runs to Jan 15; in December the owner defines a new semester starting Jan 16; the current one must run on unchanged to its END, then close automatically (closing balances under its own name, a running task finishes and is charged first) and switch to the queued one (USED 0, quotas kept). A queued semester whose START is before the current END is refused (no overlap). The Projects tab shows the queued semester under the current one with cancel/change. Closing at END is therefore automatic (Q5)."
+        },
+        {
+          "at": "2026-12-29T10:42:03.743322Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Design started"
+        },
+        {
+          "at": "2026-12-29T11:16:38.044159Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Approved design.md"
+        }
+      ],
+      "result": {
+        "summary": "Approved design.md",
+        "source": "owner",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "phase": "design",
+      "action": "implement",
+      "workflow_step": "design/implement",
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 6511291.722,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "0b92243a-ddc6-485d-bf84-379ee9cfa6fe",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f8d62443-b17f-43cf-a00b-a2bd877a805c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-29T12:23:38.840630Z",
+          "last_activity_at": "2026-12-29T12:29:26.185020Z",
+          "ended_at": "2026-12-29T12:29:26.185020Z",
+          "outcome": {
+            "summary": "1) [medium, docs vs code] The END command closes the semester (and lets a queued semester follow) at once also while AGENT_SCHEDULER_ACCOUNTING is DISABLED, without waiting for a running task (exec.c semester_boundary(): requested=true bypasses the enabled check, and the wait applies only while enabled; commands.c end_semester(); asserted by integration accounting_end_semester, 'the accounting is off'). This follows the approved Q2 default, but the documentation states the opposite: indigo_docs/PROPERTIES.md:834 (SEMESTER_COMMAND row: 'When END passes, by END or by its time, while AGENT_SCHEDULER_ACCOUNTING is ENABLED, the semester is closed ... While the accounting is DISABLED nothing is closed or switched'; 'Closing and switch wait for a running task'), indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1469 ('While the accounting is off nothing is closed and nothing switches'), indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1125 ('they are written only while the accounting is on') and :1651 ('only while the accounting is on'). Fix: say that the automatic closing at END waits for the accounting, while the END command (like RESET) closes at once also while it is off, and that only an enabled accounting waits for the running task. 2) [low] semester_boundary() (exec.c ~1915-1932) closes a semester whose START is empty once its END passes: an END without START is accepted by scheduler_accounting_set_semester() (and then the NAME may be empty), so the agent writes 'semester '' ended ...' plus balance rows for a semester that never began and saves SEMESTER_CLOSED. The END command refuses this case and RESET writes no block for an unbegun semester, so the automatic path is inconsistent. Fix: skip the closing (return 0) while acc->start == 0 (or start > end), or document it. 3) [low, tests] No test that a closed semester survives a restart without a second block (SEMESTER_CLOSED=yes restored, END passed, first pass writes nothing); the design's restore row relies on it. The 'semester",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 347344.39,
+          "tokens": null
+        },
+        {
+          "attempt_id": "dede99f9-f165-4791-ba2a-ef011f842cd5",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-29T12:52:46.443277Z",
+          "last_activity_at": "2026-12-29T12:57:32.378884Z",
+          "ended_at": "2026-12-29T12:57:32.378884Z",
+          "outcome": {
+            "summary": "Round 2 on tree 12b7baf6. Round-1 findings rechecked and resolved: (1) PROPERTIES.md, SCHEDULER.md, INDIGO_SCHEDULER_GUIDE.md and SCHEDULER_DATA_MODEL.md now say END closes at once also while accounting is off, and only the automatic closing at END needs accounting on; (2) semester_boundary() skips a semester with START 0 (exec.c:1919), test accounting_semester_without_start_is_not_closed; (3) tests accounting_closed_semester_survives_restart and accounting_unplanned_reason_names_the_next_semester are present. Read the whole code diff independently: accounting.c/.h (end, switch, next quotas, the 256 limit with next-only projects, listing, set_semester queue rules incl. Q-E), commands.c (set_semester reopen Q-D and immediate switch when closed, close_semester, switch_semester, end_semester, RESET closing first, set_project NEXT_QUOTA paths, delete with queued quota Q-F), exec.c (semester_boundary ordering: finish_task charges before set_phase(RUN_IDLE), so the closing pass sees the charge; no project task can start after END; restore guard; accounting-off guard per Q-A), persist.c (3-item SEMESTER copy and 5-item RESTORE_STATE while nothing is queued and the semester is not closed; labels are not saved, so the saved configuration is unchanged; restore order semester before projects), publish.c, records (end/balance kinds parse back, task==0 check holds), scheduler.html END-then-queue flow (SEMESTER is published before the command Ok, so the empty NEXT_START takes the new END). Checked the integration log: 384/384. I did not run tests myself or exercise the page in a browser. Non-blocking notes: PROPERTIES.md AGENT_SCHEDULER_TASKS row now lists 'no semester start set' and 'semester starts at <ISO>' twice in the deferred-reason list (a duplication introduced by this diff); balance rows written while accounting is off use the base log layout and so carry the project only in REASON, as the documented layout says.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 285935.607,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T12:23:38.840630Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-29T12:29:26.185020Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1) [medium, docs vs code] The END command closes the semester (and lets a queued semester follow) at once also while AGENT_SCHEDULER_ACCOUNTING is DISABLED, without waiting for a running task (exec.c semester_boundary(): requested=true bypasses the enabled check, and the wait applies only while enabled; commands.c end_semester(); asserted by integration accounting_end_semester, 'the accounting is off'). This follows the approved Q2 default, but the documentation states the opposite: indigo_docs/PROPERTIES.md:834 (SEMESTER_COMMAND row: 'When END passes, by END or by its time, while AGENT_SCHEDULER_ACCOUNTING is ENABLED, the semester is closed ... While the accounting is DISABLED nothing is closed or switched'; 'Closing and switch wait for a running task'), indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1469 ('While the accounting is off nothing is closed and nothing switches'), indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1125 ('they are written only while the accounting is on') and :1651 ('only while the accounting is on'). Fix: say that the automatic closing at END waits for the accounting, while the END command (like RESET) closes at once also while it is off, and that only an enabled accounting waits for the running task. 2) [low] semester_boundary() (exec.c ~1915-1932) closes a semester whose START is empty once its END passes: an END without START is accepted by scheduler_accounting_set_semester() (and then the NAME may be empty), so the agent writes 'semester '' ended ...' plus balance rows for a semester that never began and saves SEMESTER_CLOSED. The END command refuses this case and RESET writes no block for an unbegun semester, so the automatic path is inconsistent. Fix: skip the closing (return 0) while acc->start == 0 (or start > end), or document it. 3) [low, tests] No test that a closed semester survives a restart without a second block (SEMESTER_CLOSED=yes restored, END passed, first pass writes nothing); the design's restore row relies on it. The 'semester"
+        },
+        {
+          "at": "2026-12-29T12:52:46.443277Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-29T12:57:32.378884Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Round 2 on tree 12b7baf6. Round-1 findings rechecked and resolved: (1) PROPERTIES.md, SCHEDULER.md, INDIGO_SCHEDULER_GUIDE.md and SCHEDULER_DATA_MODEL.md now say END closes at once also while accounting is off, and only the automatic closing at END needs accounting on; (2) semester_boundary() skips a semester with START 0 (exec.c:1919), test accounting_semester_without_start_is_not_closed; (3) tests accounting_closed_semester_survives_restart and accounting_unplanned_reason_names_the_next_semester are present. Read the whole code diff independently: accounting.c/.h (end, switch, next quotas, the 256 limit with next-only projects, listing, set_semester queue rules incl. Q-E), commands.c (set_semester reopen Q-D and immediate switch when closed, close_semester, switch_semester, end_semester, RESET closing first, set_project NEXT_QUOTA paths, delete with queued quota Q-F), exec.c (semester_boundary ordering: finish_task charges before set_phase(RUN_IDLE), so the closing pass sees the charge; no project task can start after END; restore guard; accounting-off guard per Q-A), persist.c (3-item SEMESTER copy and 5-item RESTORE_STATE while nothing is queued and the semester is not closed; labels are not saved, so the saved configuration is unchanged; restore order semester before projects), publish.c, records (end/balance kinds parse back, task==0 check holds), scheduler.html END-then-queue flow (SEMESTER is published before the command Ok, so the empty NEXT_START takes the new END). Checked the integration log: 384/384. I did not run tests myself or exercise the page in a browser. Non-blocking notes: PROPERTIES.md AGENT_SCHEDULER_TASKS row now lists 'no semester start set' and 'semester starts at <ISO>' twice in the deferred-reason list (a duplication introduced by this diff); balance rows written while accounting is off use the base log layout and so carry the project only in REASON, as the documented layout says."
+        }
+      ],
+      "result": {
+        "summary": "Round 2 on tree 12b7baf6. Round-1 findings rechecked and resolved: (1) PROPERTIES.md, SCHEDULER.md, INDIGO_SCHEDULER_GUIDE.md and SCHEDULER_DATA_MODEL.md now say END closes at once also while accounting is off, and only the automatic closing at END needs accounting on; (2) semester_boundary() skips a semester with START 0 (exec.c:1919), test accounting_semester_without_start_is_not_closed; (3) tests accounting_closed_semester_survives_restart and accounting_unplanned_reason_names_the_next_semester are present. Read the whole code diff independently: accounting.c/.h (end, switch, next quotas, the 256 limit with next-only projects, listing, set_semester queue rules incl. Q-E), commands.c (set_semester reopen Q-D and immediate switch when closed, close_semester, switch_semester, end_semester, RESET closing first, set_project NEXT_QUOTA paths, delete with queued quota Q-F), exec.c (semester_boundary ordering: finish_task charges before set_phase(RUN_IDLE), so the closing pass sees the charge; no project task can start after END; restore guard; accounting-off guard per Q-A), persist.c (3-item SEMESTER copy and 5-item RESTORE_STATE while nothing is queued and the semester is not closed; labels are not saved, so the saved configuration is unchanged; restore order semester before projects), publish.c, records (end/balance kinds parse back, task==0 check holds), scheduler.html END-then-queue flow (SEMESTER is published before the command Ok, so the empty NEXT_START takes the new END). Checked the integration log: 384/384. I did not run tests myself or exercise the page in a browser. Non-blocking notes: PROPERTIES.md AGENT_SCHEDULER_TASKS row now lists 'no semester start set' and 'semester starts at <ISO>' twice in the deferred-reason list (a duplication introduced by this diff); balance rows written while accounting is off use the base log layout and so carry the project only in REASON, as the documented layout says.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 633279.997,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "2fa005a7-3679-4413-8991-b5517d6657e6",
+      "event": "ticket/created",
+      "at": "2026-12-29T09:27:52.173695Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full"
+    },
+    {
+      "event_id": "55264c36-6608-4999-81b5-f859e15a48ae",
+      "event": "ticket/confirmed",
+      "at": "2026-12-29T09:27:55.978703Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full",
+      "corrected": null
+    },
+    {
+      "event_id": "7197d3cf-3793-4a48-bb07-36768c52d71d",
+      "event": "task/progress",
+      "at": "2026-12-29T09:28:06.409186Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Implementation started on branch ticket/e6e132d4-1407-40b8-bcb7-d080de6f2c39"
+    },
+    {
+      "event_id": "6791e2d3-9476-4e32-b4b8-bc03825f98ae",
+      "event": "ticket/started",
+      "at": "2026-12-29T09:28:06.410060Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/e6e132d4-1407-40b8-bcb7-d080de6f2c39",
+      "base": "scheduler_accounting"
+    },
+    {
+      "event_id": "6da7b67d-453a-47fc-804a-761086393ec2",
+      "event": "task/progress",
+      "at": "2026-12-29T09:28:06.614252Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "910aad39-1418-49aa-ace0-327f2469dc4b",
+      "text": "Design started"
+    },
+    {
+      "event_id": "964feade-064e-48e3-ac8d-d6a2bbbb7154",
+      "event": "stage/started",
+      "at": "2026-12-29T09:28:06.614811Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "task_id": "910aad39-1418-49aa-ace0-327f2469dc4b"
+    },
+    {
+      "event_id": "a2dde8f6-3100-4da7-93f2-ddcde8d6f2dc",
+      "event": "task/progress",
+      "at": "2026-12-29T09:28:25.645554Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "910aad39-1418-49aa-ace0-327f2469dc4b",
+      "text": "Design worker launched",
+      "attempt_id": "ff132e0e-bec4-46cd-881d-95d42f6a8335",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d912fdf4-74cf-4fb0-b338-fccc816e2667",
+      "event": "task/progress",
+      "at": "2026-12-29T09:35:08.935885Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "910aad39-1418-49aa-ace0-327f2469dc4b",
+      "text": "Writing design.md: END command, closing block, NEW_SEMESTER, page"
+    },
+    {
+      "event_id": "3d4394fa-322d-4d5b-9611-5a1920d278b0",
+      "event": "task/progress",
+      "at": "2026-12-29T09:37:12.607958Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "910aad39-1418-49aa-ace0-327f2469dc4b",
+      "text": "design.md written; 6 open questions for the owner"
+    },
+    {
+      "event_id": "649b9f9c-0762-4fcc-8097-4c3edc30b22e",
+      "event": "stage/presented",
+      "at": "2026-12-29T09:37:38.450493Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "d913f34c-9330-441d-aeda-713eb11f9039",
+      "event": "task/progress",
+      "at": "2026-12-29T10:42:03.605134Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "910aad39-1418-49aa-ace0-327f2469dc4b",
+      "text": "Design returned by the owner"
+    },
+    {
+      "event_id": "da0979f9-c92d-4c0c-b19b-f3ae93246f8d",
+      "event": "stage/returned",
+      "at": "2026-12-29T10:42:03.605715Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "task_id": "910aad39-1418-49aa-ace0-327f2469dc4b",
+      "file": "design.md"
+    },
+    {
+      "event_id": "4f44feb5-4eac-42c2-a910-92e906b98ec1",
+      "event": "task/progress",
+      "at": "2026-12-29T10:42:03.743507Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "910aad39-1418-49aa-ace0-327f2469dc4b",
+      "text": "Design started"
+    },
+    {
+      "event_id": "7d84d2f6-1f71-4260-84c9-ae403411e659",
+      "event": "stage/started",
+      "at": "2026-12-29T10:42:03.744355Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "task_id": "910aad39-1418-49aa-ace0-327f2469dc4b"
+    },
+    {
+      "event_id": "6000cbdc-b689-4432-9375-6524fce14ab8",
+      "event": "ticket/note",
+      "at": "2026-12-29T10:46:36.383720Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner (2026-12-29): the queued semester carries its own quotas. One queued next semester (NAME, START, END), refused if it overlaps the current one; optional per-project quotas for it (a project without one keeps its current quota, a project named only in the queue is created at the switch); at the current END the agent closes automatically (closing balances under the old name, a running task finishes and is charged first) and switches: new NAME/START/END, queued quotas replace the current ones, USED 0. Web UI: queued semester under the current one, its quotas as a 'next' column, cancel/change. Coordinator's recommended answers to the earlier open questions, to be confirmed by the owner with the revised design: Q1 new property for the semester change (yes), Q2 accept END/new-semester commands while accounting is off, Q3 save the closing state only while it is not open, Q4 write the end row on every closing, Q5 automatic closing at END, Q6 a closed semester whose END moves later stays closed.",
+      "tokens": null
+    },
+    {
+      "event_id": "99c21b00-6692-413a-a3b8-7e709ad7c379",
+      "event": "task/progress",
+      "at": "2026-12-29T10:46:55.763867Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "910aad39-1418-49aa-ace0-327f2469dc4b",
+      "text": "Design revision 2 started",
+      "attempt_id": "4cb10e7f-d05c-4cd3-b31c-a4dffb436fa3",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6a108e3b-18ef-4437-9e55-47a7daef03d0",
+      "event": "task/progress",
+      "at": "2026-12-29T10:51:43.256228Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "910aad39-1418-49aa-ace0-327f2469dc4b",
+      "text": "Writing design.md revision 2: queued semester in SEMESTER, NEXT_QUOTA, boundary"
+    },
+    {
+      "event_id": "63a78b4b-ff99-486c-8ddb-8d293f86be88",
+      "event": "task/progress",
+      "at": "2026-12-29T10:54:17.916108Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "910aad39-1418-49aa-ace0-327f2469dc4b",
+      "text": "design.md revision 2 written; 6 open questions (Q-A..Q-F)"
+    },
+    {
+      "event_id": "03c7dff3-c069-4c8f-af9a-70a4e82ab3c8",
+      "event": "stage/presented",
+      "at": "2026-12-29T10:54:45.409989Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "4a22d7f5-9ba6-4ff9-8e6d-e1b93c697764",
+      "event": "ticket/note",
+      "at": "2026-12-29T11:16:37.909562Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions on design revision 2 (2026-12-29), design approved with these: Q-A no automatic close/switch while accounting is off (close with the old END and switch when it is turned on); Q-B DROP AGENT_SCHEDULER_NEW_SEMESTER: the agent gets no such property; the web UI 'New semester...' does END followed by queuing the new semester in one click; Q-C the plan does not place runs of the queued semester before the switch; Q-D a closed semester whose END is moved after now REOPENS and closes again automatically at the new END (no second manual END needed); Q-E queuing while the current semester has no END is refused with a clear message; Q-F deleting a project also deletes its queued quota. The proposed defaults for old Q1-Q6 in section 11 stand except where Q-B/Q-D change them.",
+      "tokens": null
+    },
+    {
+      "event_id": "87d876a0-5e2e-4ef4-be67-6815e12f1fe2",
+      "event": "task/progress",
+      "at": "2026-12-29T11:16:38.044239Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "910aad39-1418-49aa-ace0-327f2469dc4b",
+      "text": "Design approved: design.md"
+    },
+    {
+      "event_id": "30944057-a280-435a-ba02-a3b480025128",
+      "event": "stage/approved",
+      "at": "2026-12-29T11:16:38.044857Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "task_id": "910aad39-1418-49aa-ace0-327f2469dc4b",
+      "file": "design.md"
+    },
+    {
+      "event_id": "75f84c55-b46b-4b15-a5d5-a6e5df8feba1",
+      "event": "task/progress",
+      "at": "2026-12-29T11:16:53.834232Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Implementer launched",
+      "attempt_id": "0edb29c2-9881-49d6-8a86-6e8a3319a710",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "07b23d7e-78a8-4e8f-9601-92856edac401",
+      "event": "task/progress",
+      "at": "2026-12-29T11:32:50.087293Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Running new accounting integration cases of test_agent_scheduler"
+    },
+    {
+      "event_id": "53989592-dfa1-4603-9f6d-f9fd00d1e1af",
+      "event": "task/progress",
+      "at": "2026-12-29T11:32:50.200583Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Running new accounting integration cases of test_agent_scheduler"
+    },
+    {
+      "event_id": "67654855-decf-4bbb-9f3c-a252b2f8249b",
+      "event": "task/progress",
+      "at": "2026-12-29T11:44:03.041695Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Docs updated; running flow checks"
+    },
+    {
+      "event_id": "648dabfd-5a0a-4c8a-b578-e264cc593809",
+      "event": "task/progress",
+      "at": "2026-12-29T11:44:08.767411Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "9eb27ffa-c49b-4cd3-a1a2-fb2e4d2d417c",
+      "event": "task/progress",
+      "at": "2026-12-29T11:44:08.887790Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "890557c6-12c3-4b24-a489-eb06fb137ae0",
+      "event": "task/progress",
+      "at": "2026-12-29T11:44:08.894160Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "e1eef477-ee22-4e35-a768-2a5d4fa672eb",
+      "event": "task/progress",
+      "at": "2026-12-29T11:52:02.169319Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "8ecde483-5bcd-4cfd-892c-138c6cebc89e",
+      "event": "check/passed",
+      "at": "2026-12-29T11:52:02.175317Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "961f73cc61984b7ccb5cccb49cf6450444577792",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "4842affc-dfb1-456c-ae6e-d1a15ea95a57",
+      "event": "task/progress",
+      "at": "2026-12-29T11:52:14.374745Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Running integration suite test-agent-scheduler via flow check"
+    },
+    {
+      "event_id": "51a452f2-09e1-4bbe-b00a-b92f1afbc1dc",
+      "event": "task/progress",
+      "at": "2026-12-29T11:52:14.611367Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "b9265768-2f83-46fc-a2ff-b77212a05836",
+      "event": "task/progress",
+      "at": "2026-12-29T12:03:36.803517Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check command-1 failed: exit code 2"
+    },
+    {
+      "event_id": "1a341b14-2d16-426a-9c67-3c3c551ed582",
+      "event": "check/failed",
+      "at": "2026-12-29T12:03:36.810003Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "961f73cc61984b7ccb5cccb49cf6450444577792",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "07f691ca-6e05-4188-bb39-ea4a39cc15e4",
+      "event": "task/progress",
+      "at": "2026-12-29T12:04:29.738608Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Fixed RESTORE_STATE item count in task_ids_are_never_reused; rerunning all checks"
+    },
+    {
+      "event_id": "7bab6e4d-59e7-4160-9a1f-fefb405bcbf4",
+      "event": "task/progress",
+      "at": "2026-12-29T12:04:30.015633Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3350e260-6e3a-41e2-ab60-b4ed60d9e77d",
+      "event": "task/progress",
+      "at": "2026-12-29T12:04:30.086311Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "1d444ab7-f3e7-4db3-b750-0bbe14d04c8c",
+      "event": "task/progress",
+      "at": "2026-12-29T12:04:30.092322Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "34181a22-4bf0-4c91-b847-a5a351fd66bd",
+      "event": "task/progress",
+      "at": "2026-12-29T12:11:28.510593Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "a8cd848d-30e2-4354-9e35-0dea954d0d0f",
+      "event": "check/passed",
+      "at": "2026-12-29T12:11:28.517204Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "f50972d0e46b1cfcbf2718c8ab89729c61d19513",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "a7a1bd66-d4b4-4f8c-aa05-96b6536941a0",
+      "event": "task/progress",
+      "at": "2026-12-29T12:11:28.700198Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "4dba3b48-c730-4bb3-a63f-719ce5922c12",
+      "event": "task/progress",
+      "at": "2026-12-29T12:22:53.863246Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "31a8f237-0a08-4dee-9ade-7aa784ac0dbc",
+      "event": "check/passed",
+      "at": "2026-12-29T12:22:53.869005Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "f50972d0e46b1cfcbf2718c8ab89729c61d19513",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "407f58ba-804e-4a9a-9032-3570d0e03886",
+      "event": "task/progress",
+      "at": "2026-12-29T12:22:54.043283Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check command-1 started: ELECTRON_RUN_AS_NODE=1 /usr/share/code/code --test indigo_test/unit/test_scheduler_page.js"
+    },
+    {
+      "event_id": "0c601b12-4d5f-474e-90dc-5468c5392726",
+      "event": "task/progress",
+      "at": "2026-12-29T12:22:54.715678Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "bd8cf0fb-62ec-4d7a-b85c-45353806421e",
+      "event": "check/passed",
+      "at": "2026-12-29T12:22:54.723241Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "f50972d0e46b1cfcbf2718c8ab89729c61d19513",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "41f54993-f2a6-4b2e-a9fd-cb22b19d79f0",
+      "event": "task/progress",
+      "at": "2026-12-29T12:23:38.840699Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b92243a-ddc6-485d-bf84-379ee9cfa6fe",
+      "text": "Review started"
+    },
+    {
+      "event_id": "22051b35-e5b2-4976-9eb4-3d23774e4687",
+      "event": "review/started",
+      "at": "2026-12-29T12:23:38.841413Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "c3405953-6c95-4c4e-8fe7-17fc756440d9",
+      "event": "task/progress",
+      "at": "2026-12-29T12:23:57.720480Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b92243a-ddc6-485d-bf84-379ee9cfa6fe",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "862ba3bb-e72f-4878-8855-bcf7f48044bb",
+      "event": "task/progress",
+      "at": "2026-12-29T12:24:01.843744Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b92243a-ddc6-485d-bf84-379ee9cfa6fe",
+      "text": "Reviewer launched",
+      "attempt_id": "f8d62443-b17f-43cf-a00b-a2bd877a805c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "84a3dba9-95de-4178-953e-622fc9c54470",
+      "event": "task/progress",
+      "at": "2026-12-29T12:25:45.693324Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b92243a-ddc6-485d-bf84-379ee9cfa6fe",
+      "text": "Building the agent in the worktree to check the new format-truncation warnings"
+    },
+    {
+      "event_id": "84d194a0-727c-49af-9fb7-3b9352eb6c75",
+      "event": "task/progress",
+      "at": "2026-12-29T12:29:26.185093Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b92243a-ddc6-485d-bf84-379ee9cfa6fe",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "3913a7b9-25b3-4b62-bec5-f4ced412c566",
+      "event": "task/progress",
+      "at": "2026-12-29T12:29:26.185131Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "197f2d36-42f5-4a8f-ab24-0a087bb1e6da",
+      "event": "review/changes_requested",
+      "at": "2026-12-29T12:29:26.185878Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b92243a-ddc6-485d-bf84-379ee9cfa6fe",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "f50972d0e46b1cfcbf2718c8ab89729c61d19513",
+      "returned": 0
+    },
+    {
+      "event_id": "9d3bebeb-4a8d-4517-aad9-3f6cdb13e924",
+      "event": "task/progress",
+      "at": "2026-12-29T12:30:04.283388Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Review round 1: fixing END docs, START-less closing, test gaps"
+    },
+    {
+      "event_id": "6bf0c501-1c64-4947-a1a0-fabfc9b872ad",
+      "event": "task/progress",
+      "at": "2026-12-29T12:31:26.204288Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Running the new accounting_ integration cases"
+    },
+    {
+      "event_id": "8be59560-eecc-49fb-adec-99f6591ed529",
+      "event": "task/progress",
+      "at": "2026-12-29T12:33:36.111820Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Review fixes done; running flow check, page tests, then the full integration suite"
+    },
+    {
+      "event_id": "0d41bdc8-1c78-424a-800b-ce98fee3ab63",
+      "event": "task/progress",
+      "at": "2026-12-29T12:33:36.405983Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "be309808-eafb-4f84-96ea-2f08ddb4c800",
+      "event": "task/progress",
+      "at": "2026-12-29T12:33:36.479647Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e193efbc-800b-49b9-a696-c4fa9d29abb3",
+      "event": "task/progress",
+      "at": "2026-12-29T12:33:36.491325Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "2e20860d-c0ac-4277-8b13-b9a8f47be542",
+      "event": "task/progress",
+      "at": "2026-12-29T12:40:43.153803Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "06e4ef83-592d-430e-a291-78541d52cbda",
+      "event": "check/passed",
+      "at": "2026-12-29T12:40:43.160725Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "0cead41fa60061e9499e4636565c5db9f574b023",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "3b9f32b8-8d42-4742-a1e3-38b41409bf7c",
+      "event": "task/progress",
+      "at": "2026-12-29T12:40:43.347470Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check command-1 started: ELECTRON_RUN_AS_NODE=1 /usr/share/code/code --test indigo_test/unit/test_scheduler_page.js"
+    },
+    {
+      "event_id": "4765a86c-81fe-45da-81b9-fb0ead7b0d99",
+      "event": "task/progress",
+      "at": "2026-12-29T12:40:44.021316Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "57c7951e-4f1d-496b-9623-ada089ae871f",
+      "event": "check/passed",
+      "at": "2026-12-29T12:40:44.030614Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "0cead41fa60061e9499e4636565c5db9f574b023",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "40a50e6e-ab17-41fb-99c4-b44bc8e3dd2a",
+      "event": "task/progress",
+      "at": "2026-12-29T12:40:44.231152Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "b50855a6-7030-44ac-a248-8b3ee408cd34",
+      "event": "task/progress",
+      "at": "2026-12-29T12:52:23.476168Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6bcb00a7-5552-43eb-b31a-61afd7434e4b",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "4036d15d-a93c-40ea-8861-01775cfa5ee6",
+      "event": "check/passed",
+      "at": "2026-12-29T12:52:23.483005Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "0cead41fa60061e9499e4636565c5db9f574b023",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "d7a637e8-9d4e-4e1d-9f1b-711997108d55",
+      "event": "task/progress",
+      "at": "2026-12-29T12:52:46.443345Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b92243a-ddc6-485d-bf84-379ee9cfa6fe",
+      "text": "Review started"
+    },
+    {
+      "event_id": "f54d2519-301c-4998-ad60-21bde26ca32f",
+      "event": "review/started",
+      "at": "2026-12-29T12:52:46.444118Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "6355a250-dcb5-4e45-8d44-6cfa2df59c53",
+      "event": "task/progress",
+      "at": "2026-12-29T12:53:01.218124Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b92243a-ddc6-485d-bf84-379ee9cfa6fe",
+      "text": "Reviewer round 2 launched",
+      "attempt_id": "dede99f9-f165-4791-ba2a-ef011f842cd5",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "24c0ae87-4b9f-4957-a183-26256963f85a",
+      "event": "task/progress",
+      "at": "2026-12-29T12:57:32.378957Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b92243a-ddc6-485d-bf84-379ee9cfa6fe",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "8743ab13-0cbf-4cc7-8a50-8335df8868a9",
+      "event": "review/passed",
+      "at": "2026-12-29T12:57:32.379793Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b92243a-ddc6-485d-bf84-379ee9cfa6fe",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "0cead41fa60061e9499e4636565c5db9f574b023",
+      "returned": 0
+    },
+    {
+      "event_id": "23f2d360-946c-4dcc-9fa6-1bf2f42f31ef",
+      "event": "ticket/title_changed",
+      "at": "2026-12-29T13:04:36.929414Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_agent_scheduler: end semester command and closing balances",
+      "title": "indigo_agent_scheduler: end semester command, closing balances and queued semesters"
+    },
+    {
+      "event_id": "cb4d8a9b-7378-4d65-90a2-e30ec2088cb4",
+      "event": "ticket/closed",
+      "at": "2026-12-29T13:04:37.229835Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-29T13:04:37.229805Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "eaa8f079bfeab1d7f80b70036177d033a2d9c267"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "full",
+    "base": "scheduler_accounting",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "961f73cc61984b7ccb5cccb49cf6450444577792",
+        "tree": "b17b8d35e49e50a856cb18dd013f1007569f6412",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T11:44:08.886730Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/e6e132d4-1407-40b8-bcb7-d080de6f2c39/b17b8d35e49e-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "961f73cc61984b7ccb5cccb49cf6450444577792",
+        "tree": "b17b8d35e49e50a856cb18dd013f1007569f6412",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T11:52:02.168140Z",
+        "duration_s": 473.3,
+        "log": "/tmp/factory-flow/e6e132d4-1407-40b8-bcb7-d080de6f2c39/b17b8d35e49e-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-agent-scheduler",
+        "commit": "961f73cc61984b7ccb5cccb49cf6450444577792",
+        "tree": "b17b8d35e49e50a856cb18dd013f1007569f6412",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-29T12:03:36.801904Z",
+        "duration_s": 682.2,
+        "log": "/tmp/factory-flow/e6e132d4-1407-40b8-bcb7-d080de6f2c39/b17b8d35e49e-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f50972d0e46b1cfcbf2718c8ab89729c61d19513",
+        "tree": "b80bc90895fcd24d5bc6edc0202889c6237bd421",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T12:04:30.085319Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/e6e132d4-1407-40b8-bcb7-d080de6f2c39/b80bc90895fc-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "f50972d0e46b1cfcbf2718c8ab89729c61d19513",
+        "tree": "b80bc90895fcd24d5bc6edc0202889c6237bd421",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T12:11:28.509499Z",
+        "duration_s": 418.4,
+        "log": "/tmp/factory-flow/e6e132d4-1407-40b8-bcb7-d080de6f2c39/b80bc90895fc-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "ELECTRON_RUN_AS_NODE=1 /usr/share/code/code --test indigo_test/unit/test_scheduler_page.js",
+        "commit": "f50972d0e46b1cfcbf2718c8ab89729c61d19513",
+        "tree": "b80bc90895fcd24d5bc6edc0202889c6237bd421",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T12:22:54.714233Z",
+        "duration_s": 0.7,
+        "log": "/tmp/factory-flow/e6e132d4-1407-40b8-bcb7-d080de6f2c39/b80bc90895fc-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "0cead41fa60061e9499e4636565c5db9f574b023",
+        "tree": "12b7baf62020e133288740494c329a01da9a867f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T12:33:36.476559Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/e6e132d4-1407-40b8-bcb7-d080de6f2c39/12b7baf62020-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "0cead41fa60061e9499e4636565c5db9f574b023",
+        "tree": "12b7baf62020e133288740494c329a01da9a867f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T12:40:43.152469Z",
+        "duration_s": 426.7,
+        "log": "/tmp/factory-flow/e6e132d4-1407-40b8-bcb7-d080de6f2c39/12b7baf62020-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-agent-scheduler",
+        "commit": "0cead41fa60061e9499e4636565c5db9f574b023",
+        "tree": "12b7baf62020e133288740494c329a01da9a867f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T12:52:23.474523Z",
+        "duration_s": 699.2,
+        "log": "/tmp/factory-flow/e6e132d4-1407-40b8-bcb7-d080de6f2c39/12b7baf62020-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1) [medium, docs vs code] The END command closes the semester (and lets a queued semester follow) at once also while AGENT_SCHEDULER_ACCOUNTING is DISABLED, without waiting for a running task (exec.c semester_boundary(): requested=true bypasses the enabled check, and the wait applies only while enabled; commands.c end_semester(); asserted by integration accounting_end_semester, 'the accounting is off'). This follows the approved Q2 default, but the documentation states the opposite: indigo_docs/PROPERTIES.md:834 (SEMESTER_COMMAND row: 'When END passes, by END or by its time, while AGENT_SCHEDULER_ACCOUNTING is ENABLED, the semester is closed ... While the accounting is DISABLED nothing is closed or switched'; 'Closing and switch wait for a running task'), indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1469 ('While the accounting is off nothing is closed and nothing switches'), indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1125 ('they are written only while the accounting is on') and :1651 ('only while the accounting is on'). Fix: say that the automatic closing at END waits for the accounting, while the END command (like RESET) closes at once also while it is off, and that only an enabled accounting waits for the running task. 2) [low] semester_boundary() (exec.c ~1915-1932) closes a semester whose START is empty once its END passes: an END without START is accepted by scheduler_accounting_set_semester() (and then the NAME may be empty), so the agent writes 'semester '' ended ...' plus balance rows for a semester that never began and saves SEMESTER_CLOSED. The END command refuses this case and RESET writes no block for an unbegun semester, so the automatic path is inconsistent. Fix: skip the closing (return 0) while acc->start == 0 (or start > end), or document it. 3) [low, tests] No test that a closed semester survives a restart without a second block (SEMESTER_CLOSED=yes restored, END passed, first pass writes nothing); the design's restore row relies on it. The 'semester ... follows at' unplanned-reason clause (publish.c:618-622) is untested, as the implementer reported. Checked and found correct: semester_boundary ordering (step_accounting precedes step_phase, so a run finishing in a pass is charged and its history row written before the next pass closes; the start rule blocks new starts after END), at most one switch per call (round 1 only closes the switched-to semester when its END also passed), no action during restore, restart with END passed while down (SEMESTER saved before projects, RESTORE_STATE last), Q-A/Q-C/Q-D/Q-E/Q-F, switch semantics incl. next-only creation, USED 0, generation/header changes and the 256 limit invariant (the slot<0 branch is defensive, unreachable from a consistent saved state), closing row texts/kinds and log parse-back, byte-identical config with nothing queued (3-item SEMESTER copy, 5-item RESTORE_STATE, 5-item PROJECT lines; indigo_save_property writes names and values only), page END-then-queue flow (queue only after END Ok, refusal/hint cancel clears the pending request, older agent disables the buttons). Build: the only new format-truncation warnings are accounting.c:583 (next_name, validated below 41 bytes) and exec.c:1941 (two messages of at most ~320 bytes into 512); neither can lose text.",
+        "coverage": "Read the full diff of the agent sources, persist/publish/records, indigo_names.h, PROPERTIES.md/SCHEDULER.md/DATA_MODEL/guide accounting sections, the page's semester and project dialog code and the new integration, unit and page tests; rebuilt the agent in the worktree for warnings. Did not run the integration or page suites (recorded checks and the coordinator's rerun are relied on).",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "f50972d0e46b1cfcbf2718c8ab89729c61d19513",
+        "tree": "b80bc90895fcd24d5bc6edc0202889c6237bd421",
+        "at": "2026-12-29T12:29:26.184990Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Round 2 on tree 12b7baf6. Round-1 findings rechecked and resolved: (1) PROPERTIES.md, SCHEDULER.md, INDIGO_SCHEDULER_GUIDE.md and SCHEDULER_DATA_MODEL.md now say END closes at once also while accounting is off, and only the automatic closing at END needs accounting on; (2) semester_boundary() skips a semester with START 0 (exec.c:1919), test accounting_semester_without_start_is_not_closed; (3) tests accounting_closed_semester_survives_restart and accounting_unplanned_reason_names_the_next_semester are present. Read the whole code diff independently: accounting.c/.h (end, switch, next quotas, the 256 limit with next-only projects, listing, set_semester queue rules incl. Q-E), commands.c (set_semester reopen Q-D and immediate switch when closed, close_semester, switch_semester, end_semester, RESET closing first, set_project NEXT_QUOTA paths, delete with queued quota Q-F), exec.c (semester_boundary ordering: finish_task charges before set_phase(RUN_IDLE), so the closing pass sees the charge; no project task can start after END; restore guard; accounting-off guard per Q-A), persist.c (3-item SEMESTER copy and 5-item RESTORE_STATE while nothing is queued and the semester is not closed; labels are not saved, so the saved configuration is unchanged; restore order semester before projects), publish.c, records (end/balance kinds parse back, task==0 check holds), scheduler.html END-then-queue flow (SEMESTER is published before the command Ok, so the empty NEXT_START takes the new END). Checked the integration log: 384/384. I did not run tests myself or exercise the page in a browser. Non-blocking notes: PROPERTIES.md AGENT_SCHEDULER_TASKS row now lists 'no semester start set' and 'semester starts at <ISO>' twice in the deferred-reason list (a duplication introduced by this diff); balance rows written while accounting is off use the base log layout and so carry the project only in REASON, as the documented layout says.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "0cead41fa60061e9499e4636565c5db9f574b023",
+        "tree": "12b7baf62020e133288740494c329a01da9a867f",
+        "at": "2026-12-29T12:57:32.378859Z"
+      }
+    ],
+    "approvals": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": false,
+        "text": "Owner (2026-12-29): add queued semesters. Example: current semester runs to Jan 15; in December the owner defines a new semester starting Jan 16; the current one must run on unchanged to its END, then close automatically (closing balances under its own name, a running task finishes and is charged first) and switch to the queued one (USED 0, quotas kept). A queued semester whose START is before the current END is refused (no overlap). The Projects tab shows the queued semester under the current one with cancel/change. Closing at END is therefore automatic (Q5).",
+        "sha256": "b09fcc27f9f0be7b1bf89699a2c5a48c14356c5be4988edf3ebe7da99a90ab87",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-29T10:42:03.603328Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": true,
+        "text": "",
+        "sha256": "77f51785547de3ede1fbba0c375f6a7ae6986639484b2b4674b0c997590992c7",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-29T11:16:38.042225Z"
+      }
+    ],
+    "notes": [
+      {
+        "at": "2026-12-29T10:46:36.382982Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner (2026-12-29): the queued semester carries its own quotas. One queued next semester (NAME, START, END), refused if it overlaps the current one; optional per-project quotas for it (a project without one keeps its current quota, a project named only in the queue is created at the switch); at the current END the agent closes automatically (closing balances under the old name, a running task finishes and is charged first) and switches: new NAME/START/END, queued quotas replace the current ones, USED 0. Web UI: queued semester under the current one, its quotas as a 'next' column, cancel/change. Coordinator's recommended answers to the earlier open questions, to be confirmed by the owner with the revised design: Q1 new property for the semester change (yes), Q2 accept END/new-semester commands while accounting is off, Q3 save the closing state only while it is not open, Q4 write the end row on every closing, Q5 automatic closing at END, Q6 a closed semester whose END moves later stays closed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-29T11:16:37.908857Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions on design revision 2 (2026-12-29), design approved with these: Q-A no automatic close/switch while accounting is off (close with the old END and switch when it is turned on); Q-B DROP AGENT_SCHEDULER_NEW_SEMESTER: the agent gets no such property; the web UI 'New semester...' does END followed by queuing the new semester in one click; Q-C the plan does not place runs of the queued semester before the switch; Q-D a closed semester whose END is moved after now REOPENS and closes again automatically at the new END (no second manual END needed); Q-E queuing while the current semester has no END is refused with a clear message; Q-F deleting a project also deletes its queued quota. The proposed defaults for old Q1-Q6 in section 11 stand except where Q-B/Q-D change them.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-29T09:37:38.449980Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-29T10:54:45.409355Z"
+      }
+    ],
+    "landing": {
+      "commit": "eaa8f079bfeab1d7f80b70036177d033a2d9c267",
+      "tree": "12b7baf62020e133288740494c329a01da9a867f",
+      "base": "scheduler_accounting",
+      "at": "2026-12-29T13:04:37.131290Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "full",
+    "at": "2026-12-29T09:27:52.173063Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-29T09:27:55.978669Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 19077261.423,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 88,
+    "sha256": "76860af54920b333c039d8f2ac22ea4896dc099ca8f5980765c3ed32a7f921e6"
+  }
+}

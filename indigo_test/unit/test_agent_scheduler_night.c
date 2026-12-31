@@ -33,6 +33,7 @@
 #include "../test_runner.h"
 
 #define T_NOVEMBER_NIGHT	1794524400	// 2026-11-12 23:00 UTC
+#define T_MARCH_EQUINOX		1774017960	// 2026-03-20 14:46 UTC
 #define T_JUNE_NOON				1781956800	// 2026-06-20 12:00 UTC
 #define T_DECEMBER_NOON		1797854400	// 2026-12-21 12:00 UTC
 
@@ -96,6 +97,38 @@ static void test_ends_lie_on_the_limit(void) {
 	const scheduler_night *night = indigo_scheduler_night_at(&nights, T_NOVEMBER_NIGHT);
 	ASSERT_TRUE(night != NULL);
 	ASSERT_TRUE(night->end - night->start > 11 * 3600 && night->end - night->start < 13 * 3600);
+}
+
+// the right ascension of the Sun passes from 24h to 0h at the March equinox. Every longitude is tested, so at some of them the ends of a night fall into the hour of the passage, where the position is interpolated across 0h
+static void test_night_ends_at_the_march_equinox(void) {
+	double before, after, dec;
+	reference_sun_of_date(T_MARCH_EQUINOX - 1800, &before, &dec);
+	reference_sun_of_date(T_MARCH_EQUINOX + 1800, &after, &dec);
+	ASSERT_TRUE(before > 23.9 && after < 0.1);
+	double latitudes[] = { -45, 0, 45 };
+	for (int l = 0; l < 3; l++) {
+		for (int longitude = -180; longitude < 180; longitude += 3) {
+			indigo_scheduler_nights_build(&nights, T_MARCH_EQUINOX, latitudes[l], longitude, ELEVATION, -12, 0, 0);
+			int known = 0;
+			for (int i = 0; i < nights.count; i++) {
+				scheduler_night *night = nights.nights + i;
+				if (night->start_known) {
+					known++;
+					ASSERT_NEAR(-12, indigo_scheduler_sun_altitude(night->start, latitudes[l], longitude, ELEVATION), 0.05);
+				}
+				if (night->end_known) {
+					known++;
+					ASSERT_NEAR(-12, indigo_scheduler_sun_altitude(night->end, latitudes[l], longitude, ELEVATION), 0.05);
+				}
+				if (night->start_known && night->end_known) {
+					// about 10.4 hours at the equator, 9.6 to 9.8 at 45 degrees north and south
+					ASSERT_TRUE(night->end - night->start > 8 * 3600 && night->end - night->start < 11 * 3600);
+				}
+			}
+			// three dusks and three dawns in the span of three days, one more or less at its ends, and no other crossing
+			ASSERT_TRUE(known >= 5 && known <= 7);
+		}
+	}
 }
 
 // the hourly rebuild of the nights changes only the time they were built for; the scheduler keeps a VISIBILITY plan then, and plans again when an input changed
@@ -403,6 +436,7 @@ int main(void) {
 	indigo_test_case cases[] = {
 		{ "sun_altitude_uses_coordinates_of_date", test_sun_altitude_uses_coordinates_of_date },
 		{ "ends_lie_on_the_limit", test_ends_lie_on_the_limit },
+		{ "night_ends_at_the_march_equinox", test_night_ends_at_the_march_equinox },
 		{ "limits_nest", test_limits_nest },
 		{ "changed_inputs", test_changed_inputs },
 		{ "offsets_move_the_ends", test_offsets_move_the_ends },

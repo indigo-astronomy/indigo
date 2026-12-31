@@ -23,6 +23,7 @@
  \file indigo_agent_scheduler_plan.c
  */
 
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -68,6 +69,8 @@ typedef struct {
 	int runs_left[MAX_PLAN_TASKS];
 	time_t available_from[MAX_PLAN_TASKS];
 	unsigned long urgent_order[MAX_PLAN_TASKS];
+	// the balance of each account, see scheduler_plan_task: the runs of an accounted task start while it is above 0
+	long long balance[SCHEDULER_PLAN_MAX_ACCOUNTS + 1];
 } plan_state;
 
 double indigo_scheduler_score(const scheduler_sky_grid *sky, const scheduler_target_grid *target, const scheduler_task_points *points, const scheduler_header *header, time_t t, double setting_weight, double altitude_weight, double lookahead) {
@@ -223,6 +226,10 @@ time_t indigo_scheduler_next_start(const scheduler_sky_grid *sky, const schedule
 			start = next;
 		}
 	}
+	// a run must end at or before the semester END
+	if (task->latest_end > 0 && start > 0 && start + task->duration > task->latest_end) {
+		return 0;
+	}
 	return start;
 }
 
@@ -234,11 +241,28 @@ static bool is_urgent_task(const plan_context *ctx, int i) {
 	return ctx->tasks[i].header->priority_class == SCHEDULER_PRIORITY_URGENT;
 }
 
+// the account of the task has no time left: its runs do not start
+static bool budget_spent(const plan_context *ctx, const plan_state *state, int i) {
+	int account = ctx->tasks[i].account;
+	return account > 0 && state->balance[account] <= 0;
+}
+
+// a run of an accounted task starting at t is charged to its account
+static void charge_run(const plan_context *ctx, plan_state *state, int i) {
+	int account = ctx->tasks[i].account;
+	if (account > 0) {
+		state->balance[account] -= ctx->tasks[i].duration;
+	}
+}
+
 // a run of the task may start: the sky constraints hold for its duration, the measured seeing allows the start and, unless it is urgent, no reserved urgent start interrupts it
 static bool start_ok(const plan_context *ctx, int i, time_t start) {
 	const char *reason;
 	const scheduler_plan_task *task = ctx->tasks + i;
 	if (!indigo_scheduler_points_ok(ctx->sky, task->points, task->header, start, start + task->duration, &reason) || !seeing_ok(ctx->sky, task, start)) {
+		return false;
+	}
+	if (task->latest_end > 0 && start + task->duration > task->latest_end) {
 		return false;
 	}
 	if (!is_urgent_task(ctx, i)) {
@@ -265,7 +289,7 @@ static time_t urgent_start(const plan_context *ctx, int i, time_t from) {
 static time_t next_urgent(const plan_context *ctx, const plan_state *state, time_t t) {
 	time_t result = ctx->never;
 	for (int i = 0; i < ctx->count; i++) {
-		if (state->runs_left[i] > 0 && is_urgent_task(ctx, i)) {
+		if (state->runs_left[i] > 0 && is_urgent_task(ctx, i) && !budget_spent(ctx, state, i)) {
 			time_t start = urgent_start(ctx, i, state->available_from[i] > t ? state->available_from[i] : t);
 			if (start < result) {
 				result = start;
@@ -310,7 +334,9 @@ static int init_state(const plan_context *ctx, plan_state *state, scheduler_plan
 		state->runs_left[i] = tasks[i].selectable && !tasks[i].conditions_blocked ? tasks[i].runs_left : 0;
 		state->available_from[i] = tasks[i].available_from;
 		state->urgent_order[i] = state->available_from[i] > now ? ctx->requeue_base + (unsigned long)(state->available_from[i] - now) : tasks[i].urgent_order;
+		state->balance[tasks[i].account > 0 && tasks[i].account <= SCHEDULER_PLAN_MAX_ACCOUNTS ? tasks[i].account : 0] = tasks[i].account_left;
 	}
+	state->balance[0] = 0;
 	int stored = 0;
 	state->t = now;
 	state->next_hook = 0;
@@ -361,10 +387,14 @@ static int init_state(const plan_context *ctx, plan_state *state, scheduler_plan
 					state->runs_left[i] = 0;
 				}
 				state->available_from[i] = end + header->retry_after * 60;
-			} else if (state->runs_left[i] > 0) {
-				state->runs_left[i]--;
-				state->available_from[i] = tasks[i].running_end + header->repeat_every * 60;
-				state->urgent_order[i] = ctx->requeue_base + (unsigned long)(state->available_from[i] - now);
+			} else {
+				// the running run is charged at its end, its time is reserved, also when the task itself is no longer selectable, deferred or blocked, as the run goes on
+				charge_run(ctx, state, i);
+				if (state->runs_left[i] > 0) {
+					state->runs_left[i]--;
+					state->available_from[i] = tasks[i].running_end + header->repeat_every * 60;
+					state->urgent_order[i] = ctx->requeue_base + (unsigned long)(state->available_from[i] - now);
+				}
 			}
 		}
 	}
@@ -397,7 +427,10 @@ static int simulate(const plan_context *ctx, plan_state *state, scheduler_plan_r
 		int best = -1;
 		double best_score = 0;
 		for (int i = 0; i < count; i++) {
-			if (state->runs_left[i] <= 0 || state->available_from[i] > t) {
+			if (state->runs_left[i] <= 0 || state->available_from[i] > t || budget_spent(ctx, state, i)) {
+				continue;
+			}
+			if (tasks[i].latest_end > 0 && t + tasks[i].duration > tasks[i].latest_end) {
 				continue;
 			}
 			bool urgent = is_urgent_task(ctx, i);
@@ -445,6 +478,7 @@ static int simulate(const plan_context *ctx, plan_state *state, scheduler_plan_r
 			runs[stored].running = false;
 			stored++;
 			state->t += tasks[best].duration;
+			charge_run(ctx, state, best);
 			state->runs_left[best]--;
 			state->available_from[best] = state->t + header->repeat_every * 60;
 			state->urgent_order[best] = ctx->requeue_base + (unsigned long)(state->available_from[best] - ctx->now);
@@ -454,13 +488,16 @@ static int simulate(const plan_context *ctx, plan_state *state, scheduler_plan_r
 		time_t next = 0;
 		for (int i = 0; i < count; i++) {
 			// the urgent tasks start at reserved at the earliest
-			if (state->runs_left[i] <= 0 || is_urgent_task(ctx, i)) {
+			if (state->runs_left[i] <= 0 || is_urgent_task(ctx, i) || budget_spent(ctx, state, i)) {
 				continue;
 			}
 			time_t from = state->available_from[i] > t ? state->available_from[i] : t;
 			// a start at or after the end ends the simulation like no start, so the search stops there
 			time_t start = indigo_scheduler_points_next(sky, tasks[i].points, tasks[i].header, from, tasks[i].duration, ctx->end + tasks[i].duration, NULL);
 			// a run that does not end before the urgent start cannot start later before it either
+			if (start > 0 && tasks[i].latest_end > 0 && start + tasks[i].duration > tasks[i].latest_end) {
+				start = 0;
+			}
 			if (start > 0 && !indigo_scheduler_run_interrupted(start, tasks[i].duration, reserved) && (next == 0 || start < next)) {
 				next = start;
 			}
@@ -1087,7 +1124,43 @@ static double vis_arrange(vis_context *vc, const vis_run *runs, int count, int *
 	return best;
 }
 
+// the budgets of the accounts allow the runs in every order: per account, the planned runs less the shortest of them stay below the balance after the running run, so the last run always starts while the balance is above 0
+static bool vis_budget_ok(const vis_context *vc, const vis_run *runs, int count) {
+	const plan_context *ctx = vc->ctx;
+	bool accounted = false;
+	for (int k = 0; k < count && !accounted; k++) {
+		accounted = ctx->tasks[runs[k].task].account > 0;
+	}
+	if (!accounted) {
+		return true;
+	}
+	long long total[SCHEDULER_PLAN_MAX_ACCOUNTS + 1], shortest[SCHEDULER_PLAN_MAX_ACCOUNTS + 1];
+	for (int k = 0; k < count; k++) {
+		int account = ctx->tasks[runs[k].task].account;
+		total[account] = 0;
+		shortest[account] = LLONG_MAX;
+	}
+	for (int k = 0; k < count; k++) {
+		const scheduler_plan_task *task = ctx->tasks + runs[k].task;
+		total[task->account] += task->duration;
+		if (task->duration < shortest[task->account]) {
+			shortest[task->account] = task->duration;
+		}
+	}
+	for (int k = 0; k < count; k++) {
+		int account = ctx->tasks[runs[k].task].account;
+		if (account > 0 && total[account] - shortest[account] >= vc->state->balance[account]) {
+			return false;
+		}
+	}
+	return true;
+}
+
 static void vis_evaluate(vis_context *vc, vis_order *order) {
+	if (!vis_budget_ok(vc, order->runs, order->count)) {
+		order->value = VIS_NONE;
+		return;
+	}
 	order->value = vis_arrange(vc, order->runs, order->count, order->minutes);
 }
 
@@ -1400,7 +1473,7 @@ static vis_previous vis_previous_plan(vis_context *vc, const vis_order *compact,
 	for (int k = 0; same && k < kept_count; k++) {
 		same = order->runs[k].task == tasks[k] && starts[k] > 0;
 	}
-	if (same && vis_exact_starts(vc, order, starts)) {
+	if (same && vis_budget_ok(vc, order->runs, order->count) && vis_exact_starts(vc, order, starts)) {
 		order->value = vis_exact_value(vc, order, starts);
 		return VIS_PREVIOUS_EXACT;
 	}
@@ -1466,6 +1539,7 @@ static void vis_reserve_urgent(plan_context *ctx, const plan_state *state, const
 		if (i >= 0 && !runs[k].running && is_urgent_task(ctx, i) && ctx->reserved_count < SCHEDULER_VISIBILITY_MAX_RUNS) {
 			ctx->reserved[ctx->reserved_count++] = runs[k].start;
 			after->runs_left[i]--;
+			charge_run(ctx, after, i);
 			after->available_from[i] = runs[k].end + ctx->tasks[i].header->repeat_every * 60;
 		}
 	}
@@ -1639,7 +1713,7 @@ double indigo_scheduler_plan_order(const scheduler_sky_grid *sky, const schedule
 			arranged->runs[k].pin = -1;
 			arranged->count++;
 		}
-		if (arranged->count == order_count) {
+		if (arranged->count == order_count && vis_budget_ok(vc, arranged->runs, arranged->count)) {
 			vc->limit = SCHEDULER_VISIBILITY_BUDGET * 1000;
 			vis_evaluate(vc, arranged);
 			if (arranged->value > VIS_NONE) {
@@ -1652,4 +1726,33 @@ double indigo_scheduler_plan_order(const scheduler_sky_grid *sky, const schedule
 	}
 	free(state);
 	return result;
+}
+
+bool indigo_scheduler_plan_account_full(const scheduler_plan_task *tasks, int count, const scheduler_plan_run *runs, int stored, int i, bool visibility) {
+	int account = tasks[i].account;
+	if (account <= 0) {
+		return false;
+	}
+	long long balance = tasks[i].account_left, planned = 0, shortest = tasks[i].duration;
+	for (int k = 0; k < stored; k++) {
+		int task = runs[k].task;
+		if (task < 0 || task >= count || tasks[task].account != account) {
+			continue;
+		}
+		if (runs[k].running) {
+			// an interrupted running run is a preemption, which is free
+			if (runs[k].end >= tasks[task].running_end) {
+				balance -= tasks[task].duration;
+			}
+		} else {
+			planned += tasks[task].duration;
+			if (tasks[task].duration < shortest) {
+				shortest = tasks[task].duration;
+			}
+		}
+	}
+	if (visibility) {
+		return planned + tasks[i].duration - shortest >= balance;
+	}
+	return balance - planned <= 0;
 }

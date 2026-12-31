@@ -1,6 +1,6 @@
 # INDIGO Scheduler Agent - User Guide
 
-Revision: 22.12.2026 (draft)
+Revision: 30.12.2026 (draft)
 
 Author: **Rumen G. Bogdanovski**
 
@@ -34,6 +34,7 @@ e-mail: *rumenastro@gmail.com*
   - [Where the data goes](#where-the-data-goes)
   - [Urgent tasks](#urgent-tasks)
   - [Repeats, retries and the history](#repeats-retries-and-the-history)
+  - [Projects, semesters and hours](#projects-semesters-and-hours)
   - [Starting, stopping and restarting](#starting-stopping-and-restarting)
   - [More examples](#more-examples)
 - [Reference](#reference)
@@ -51,6 +52,7 @@ e-mail: *rumenastro@gmail.com*
   - [Sky condition rules](#sky-condition-rules)
   - [Urgent task rules](#urgent-task-rules)
   - [Data rules](#data-rules)
+  - [Accounting rules](#accounting-rules)
   - [Rules for the body](#rules-for-the-body)
   - [Managing tasks](#managing-tasks)
   - [Settings](#settings)
@@ -71,7 +73,7 @@ e-mail: *rumenastro@gmail.com*
 
 ### Introduction
 
-The INDIGO Scheduler Agent runs your imaging tasks unattended. Each task says what to observe, when it may run and how important it is. The scheduler decides which task runs next and when, over as many nights as the tasks need.
+The INDIGO Scheduler Agent runs your imaging tasks unattended. Each task says what to observe, when it may run and how important it is. The scheduler decides which task runs next and when, over as many nights as the tasks need. An observatory that awards observing time to projects can also let it keep the account of their hours.
 
 [Features](#features) lists what the scheduler can do.
 
@@ -104,6 +106,10 @@ See also: [Sequencer.js](../indigo_drivers/agent_scripting/library/Sequencer.md)
 
 - Repeats with a pause between the runs, retries after a failure with a delay, and a history of the finished runs, kept in full in a log file. See [Repeats, retries and the history](#repeats-retries-and-the-history).
 - An urgent task, such as a new supernova, interrupts the running task. `@preempted` decides whether the interrupted task runs again or fails. When the scheduler knows the start of an urgent task in advance, it plans the other runs around it. See [Urgent tasks](#urgent-tasks).
+
+**Projects and observing time**
+
+- Observing time can be awarded to projects as hours per semester. A task names its project with `@project`; it starts only while the project has hours left in the current semester, and every successful run is charged to the project. Hours can be corrected with a note, and the balances are written to the history at the end of a semester. The accounting is off by default. See [Projects, semesters and hours](#projects-semesters-and-hours).
 
 **Equipment and the night**
 
@@ -193,18 +199,22 @@ The examples in this guide use `indigo_prop_tool`, which can do everything:
 
 `indigo_server` serves the page `scheduler.html`, for example `http://localhost:7624/scheduler.html`. The navigation bar of the web pages shows its icon while a Scheduler Agent is loaded, and the Planner icon while a Planner Agent is loaded. The page loads the Scripting Agent and the Scheduler Agent when they are missing. It loads nothing while the Planner Agent is loaded, because the two agents cannot be loaded together; it says so instead.
 
-- **Control panel.** The agent, the buttons Start, Pause, Stop, Abort task and Abort, the [scheduler state](#scheduler-state), three rows about the runs, the counters, the progress of the exposure, the batch and the task with the total and the remaining exposure of the running task, and the chart Tonight. A value that is not known is a dash. Abort and Abort task ask for a confirmation.
+- **Control panel.** The agent, the buttons Start, Pause, Stop, Abort task and Abort, the [scheduler state](#scheduler-state), three rows about the runs, the counters, the progress of the exposure, the batch and the task with the total and the remaining exposure of the running task, and the chart Tonight. A value that is not known is a dash. Abort and Abort task ask for a confirmation. While the `SHUTDOWN` hook waits for another sequence, the state says so, Start cancels the stop, and Abort stops the scheduler without the hook, see [Hook rules](#hook-rules).
   - **Now** is the running run by its name and run ID, with its planned start and end and the time left, or by how much it is over, for example `18:15 – 20:04 UTC, 55m left`. When nothing runs, it gives the reason of the wait, or says `nothing runs`.
   - **Next** is the first planned run of the [night plan](#the-night-plan), a hook run too, with its start and end and how soon it starts, for example `20:04 – 22:12 UTC, in 55m`. The date is added when the run is not tonight.
   - **Tonight** counts the runs left in the night plan, the runs of the tasks and of the hooks apart, with their total time, for example `7 runs, 1 hook planned, 8h 05m`. Below it are the sunset and the sunrise at the site.
   - The counters are the tasks of the list without the hook tasks, the tasks done and failed, and the one-off urgent tasks done and failed. `TOTAL` of `AGENT_SCHEDULER_STATE` includes the hook tasks, so it can be larger than the number of tasks shown here. A failed counter above zero is red.
+  - While the [project time accounting](#projects-semesters-and-hours) is on, a **Semester** block shows the name of the current semester in a badge, green while one is current and red with `none` while none is, the time it has left as the agent publishes it, for example `74d 05h left`, or `open`, or `no current semester`, below it when it ends and the next semester, and a tile with the number of projects without time left in the current semester; a click on the tile opens the Current semester view of the Projects tab.
   - The chart **Tonight** shows the altitude of the targets, the Moon as a blue dotted line, the twilight, the altitude limits, the runs and the present time as a red line. It shows only the targets of tasks with a finished, running or planned run tonight, also for the selected task; a hook run does not count. A task with `@target` has a curve for the whole night; a task with `@orbit` is drawn only for the time of its runs, each from the position of that run.
-- **Tasks.** The [task list](#the-task-list), grouped by state or ordered by the task ID. New, Edit, Duplicate, Reset and Delete work on the selected task, a double click edits it. The All tasks menu imports task files, exports every task to a `.task` file, resets all tasks and deletes all tasks.
+- **Tasks.** The [task list](#the-task-list), grouped by state or ordered by the task ID. New, Edit, Duplicate, Reset and Delete work on the selected task, a double click edits it. The All tasks menu imports task files, exports every task to a `.task` file, resets all tasks and deletes all tasks. While the accounting is on, the list has a Project column and a Project filter with every known project, `No project` and the other project names of the tasks, marked `(not known)`; a known project opens its row in the Projects tab, in the Current semester view when it has hours in the current semester and in Allocations otherwise.
 - **Night plan.** The [timeline](#views) of the night and the [night plan](#the-night-plan).
-- **History.** The [history](#the-history), oldest first. The filter takes a name, `#15` for every run of task 15 or `#15.1` for one run. Clear deletes the history after a confirmation.
+- **History.** The [history](#the-history), oldest first. The filter takes a name, `#15` for every run of task 15 or `#15.1` for one run. Clear empties the history after a confirmation; the old log is kept in a file. While the accounting is on, the history has the Project and Charge columns and a Project filter, which combines with the text filter and always keeps the `Semester` events; a change of hours is shown as `Hours`, an adjustment as `Adjustment` and the balance of a project at the end of a semester as `Balance`.
+- **Projects.** The [project time accounting](#projects-semesters-and-hours), listed while the agent has it, also while the accounting is off. At the top: the switch On / Off, while the accounting is off a note that all tasks run without limits, and the answer of the agent to each request. Below them two sub-tabs, Current semester and Allocations; the page remembers the one chosen and starts in Current semester. Both share the filter, which keeps the projects whose ID or title contains the text, and the selected project: Adjust... and Delete act on it while it is a row of the view shown. Add project... adds a project with its ID and title; Adjust... charges or refunds time of the selected project with a note in a semester where it has hours and, for the current semester, previews the result; Delete removes the selected project after a confirmation. A cell of hours, in either view, takes decimal hours or `18h30`; Enter or leaving the cell sends that one value, the cell stays pale yellow until the agent answers, and a refused or invalid value is marked red with the reason. An empty cell is no allocation; the cell of the current semester cannot be emptied while the project used time there, set `0` instead.
+  - **Current semester** has the semester bar: the current semester in a badge, its start and end, a bar of the part already elapsed with its percentage, the time left, the next semester, and End now, which sets the `END` of the current semester to the current second after a confirmation that names the new `END` and the next semester. The table has one row per project with hours in the current semester: its ID, its title, its Hours there as a cell, Used, Planned, Remaining, Tasks, a Use bar and the state. Used opens the history of the project; its tooltip gives the time of the runs and of the adjustments. The Use bar is as wide as the hours: green for the used time, pale yellow-green for the planned time; when the project used more than its hours, the bar is red with a red `!` at its end, and its tooltip gives the figures. An exhausted row is red, and a footer row gives the totals with the values of the agent. The rows can be ordered by name, by remaining time, exhausted projects first, or by use, the used part of the hours. Below the table a line counts the projects without hours in the current semester and links to Allocations. Without a current semester the view says so instead of the table.
+  - **Allocations** has one row per project and one column of hours per semester in `START` order, with the title, which you edit in place; the Project column stays in view when the table scrolls sideways. The column of the current semester is highlighted, an ended one is greyed but can still be changed, and a click on a column header, or Enter or Space on it, opens that semester, where its START and END can be changed and the semester deleted. The last row gives the total hours of each semester. New semester... asks for the name, start and end and the semester to copy the hours from, checks them as the agent does and names an open semester it ends. START and END are UTC times such as `2027-01-01T00:00:00Z`; a date alone such as `2027-01-01` is the start of that day for START and its end, `23:59:59Z`, for END. The used and remaining time of past semesters are in the `Balance` rows of the history.
 - **Hooks** and **Settings.** The [hooks](#hooks-and-the-night) and the [settings](#settings). A change is sent at once.
 
-The task editor replaces the task list. The Scheduling and Extra tabs are a form of the [header keys](#header-keys); the Text tab edits the whole text. A field writes only its own key line and an empty field removes the key, so the rest of the text stays as it is; a field with an invalid value is marked and not written. The Target group searches the star and object catalogs and shows the altitude of the target tonight; the altitude of an `@orbit` target is drawn only for the time of its runs, and a text replaces the chart when it has none tonight. Its Motion RA / Dec field writes [`@motion`](#comets-and-asteroids): the two rates and the unit, all three needed. It is enabled only while RA / Dec is set; when you clear RA / Dec, the motion stays in the text, is marked and a warning asks you to set RA / Dec again or clear the motion, because the agent rejects `@motion` without `@target`. The form writes only the header line; add the `set_object_motion()` calls to the body yourself. Submit sends the task, and the answer of the agent appears above the form, such as `Task #3 'M31' added` or the reason of a rejection. The page changes the text of a task only when you submit an edit. All times are in UTC.
+The task editor replaces the task list. The Scheduling and Extra tabs are a form of the [header keys](#header-keys); the Text tab edits the whole text. A field writes only its own key line and an empty field removes the key, so the rest of the text stays as it is; a field with an invalid value is marked and not written. The Target group searches the star and object catalogs and shows the altitude of the target tonight; the altitude of an `@orbit` target is drawn only for the time of its runs, and a text replaces the chart when it has none tonight. Its Motion RA / Dec field writes [`@motion`](#comets-and-asteroids): the two rates and the unit, all three needed. It is enabled only while RA / Dec is set; when you clear RA / Dec, the motion stays in the text, is marked and a warning asks you to set RA / Dec again or clear the motion, because the agent rejects `@motion` without `@target`. The form writes only the header line; add the `set_object_motion()` calls to the body yourself. The Project field suggests the known projects; while the accounting is on, a project that is not known gets a warning, because such a task is `DEFERRED`; a hook task gets none. Submit sends the task, and the answer of the agent appears above the form, such as `Task #3 'M31' added` or the reason of a rejection. The page changes the text of a task only when you submit an edit. All times are in UTC.
 
 ### A first task in five minutes
 
@@ -473,7 +483,7 @@ The scheduler decides what to start each time nothing runs:
 
 Each decision has five steps.
 
-1. **Find the tasks that can run now.** A task can run now when all its constraints hold from now until the end of its run. Example: a one-hour run on a target with `@altitude > 30`. If the target sinks below 30° after twenty minutes, the task cannot run now. The task list gives the reason `target below the altitude limit before the end of the run`. The task shows `PLANNED` when a later run fits in the night plan, or `UNPLANNED` with the reason of the plan when none does.
+1. **Find the tasks that can run now.** While the [project time accounting](#projects-semesters-and-hours) is on, a task that it does not let start is left out first, whatever its constraints and priority; the task list shows it `DEFERRED` with the reason. Any other task can run now when all its constraints hold from now until the end of its run. Example: a one-hour run on a target with `@altitude > 30`. If the target sinks below 30° after twenty minutes, the task cannot run now. The task list gives the reason `target below the altitude limit before the end of the run`. The task shows `PLANNED` when a later run fits in the night plan, or `UNPLANNED` with the reason of the plan when none does.
 2. **Start an urgent task, if one can run.** When several urgent tasks can run, the one submitted first starts.
 3. **Hold back the tasks that would be interrupted.** When an urgent task will be able to start later, a task whose run would last beyond that start waits, with the reason `would be interrupted by SN 2026abc at 21:40 UTC`. A shorter task that ends in time can start. When none fits, the scheduler waits for the urgent task.
 4. **Rank the other tasks.** The class decides first, then the score.
@@ -597,6 +607,8 @@ The night plan `AGENT_SCHEDULER_PLAN` shows what the scheduler expects to do for
 ```
 
 Each run shows its expected start and end in UTC, the run ID it will get, the task, the priority, the successful runs of the repeat before it and the expected quality. Its `NIGHT` item gives the night, its dusk and dawn and the end of the plan. The night hooks appear at their expected times, such as `Morning` above. A gap between two runs is idle time. With `COMPACT`, nothing can run in the gap, or every task that could would last beyond the start of the next urgent task. With `VISIBILITY`, the plan waits there for a better time. The plan lists only the planned runs. A task that will not run before the end of the plan is not listed: the task list shows it `UNPLANNED` with the flag `unplanned` and the reason in the last column, for example `#7 | M42 | UNPLANNED | unplanned | normal 50 | 0/1 | 0 | 1h00 set | - | - | radec | target below the altitude limit`. Disabled tasks, tasks with a script error and unreachable tasks show `DISABLED`, `ERROR` or `UNREACHABLE` there, with their flags.
+
+While the [project time accounting](#projects-semesters-and-hours) is on, a `DEFERRED` task is not planned. The plan gives a project only as many runs as its remaining hours in the current semester allow, where the last one may take longer than what is left, and it plans no run of a project that would end after the end of the semester.
 
 **The plan is a forecast.** It assumes that every run succeeds and takes its expected duration. The planned runs do not overlap the start of an urgent task in the list. When an urgent task will interrupt the run in progress, for example one you added during the run, the plan ends that run at the start of the urgent task and lists the interrupted task again later, if it is retried and still fits. After `GRACEFUL_STOP` nothing interrupts the run in progress, so the plan shows it to its end. While the scheduler is paused, the plan shows what would follow a resume now, also an urgent task that would then interrupt the run. The plan cannot know an urgent task that you have not submitted yet. During the day the plan shows the coming night. While the scheduler is stopped, it shows the plan that `START` would follow.
 
@@ -1006,7 +1018,7 @@ Give the lights of M31 the same key, and the lights and the flats share the fold
 // @project SURVEY-7
 ```
 
-The frames then carry `OBSERVER = 'Jane Doe'`, `PI_NAME = 'Prof. Smith'` and `PROPID = 'SURVEY-7'`, as long as `FITS` is on. Each key is optional. With `PROJECT` on, the frames of this task also go to the folder `SURVEY-7`, or `SURVEY-7/Lights M31` with `FOLDER` on too.
+The frames then carry `OBSERVER = 'Jane Doe'`, `PI_NAME = 'Prof. Smith'` and `PROPID = 'SURVEY-7'`, as long as `FITS` is on. Each key is optional. With `PROJECT` on, the frames of this task also go to the folder `SURVEY-7`, or `SURVEY-7/Lights M31` with `FOLDER` on too. While the [project time accounting](#projects-semesters-and-hours) is on, `@project` also names the project whose hours the task uses: it must then be a known project, otherwise the task does not start.
 
 **What is put back.** After every run, whatever its outcome, the scheduler puts the folder (`DIR`), the subfolder and the object name back as they were when the scheduler was started. It also removes the keywords it set. A task may change these values itself with `sequence.set_object_name()`, `sequence.set_directory()`, `sequence.set_subdirectory()` and `sequence.set_fits_header()`. If the scheduler set any of its values for the run, it also undoes the task's own folder, subfolder and object name, so neither a directory set with `sequence.set_directory()` nor a subfolder set with `sequence.set_subdirectory()` outlives the run. With `OBJECT`, `FITS`, `FOLDER` and `PROJECT` off and no `@folder <name>`, the scheduler sets nothing, so the task's changes stay. Other FITS keywords that the task adds itself stay.
 
@@ -1093,13 +1105,53 @@ Each row shows the night, the start and end in UTC, the run ID, the task, the ki
 
 Details: [The history](#the-history).
 
+### Projects, semesters and hours
+
+An observatory that awards observing time per project and semester, for example by a time allocation committee, can let the scheduler keep the books. There are three things: the semesters, the projects, and the hours of each project in each semester. The accounting is off by default; while it is off, `@project` only labels the data, nothing is held back, charged or balanced, and the semesters, projects and hours can still be edited, so you can prepare everything before you turn it on.
+
+**1. Add the semesters.** `AGENT_SCHEDULER_ADD_SEMESTER` with `NAME` `2026B`, `START` `2026-08-01T00:00:00Z` and `END` `2027-01-31T23:59:59Z`. A semester contains every second from `START` to `END`, both included, in UTC; an empty `END` is an open semester. The name is 1 to 32 ASCII letters, digits, dots and dashes, such as `2026B`, `2026.2` or `2027-spring`, and never changes. Semesters may not overlap, gaps are allowed, and only the last one may be open. Each semester gets its own property, `AGENT_SCHEDULER_SEMESTER_2026B`, where `START` and `END` can be changed later; in the property name every `.` of the name is written as `_`, so `2026.2` gives `AGENT_SCHEDULER_SEMESTER_2026_2`. `AGENT_SCHEDULER_CURRENT_SEMESTER` shows the semester that contains now, the time it has left and the next one.
+
+**2. Add the projects.** `AGENT_SCHEDULER_ADD_PROJECT` with `PROJECT` `2026B-017` and `TITLE` `M31 survey`. The project ID is the one the committee gave: 1 to 56 ASCII letters, digits, dots and dashes, and it never changes. The title is only for people. Each project gets its own property, `AGENT_SCHEDULER_PROJECT_2026B-017`, with `TITLE` and one item per semester.
+
+**3. Give the hours.** Set the item of the semester in the project property, in decimal hours: `AGENT_SCHEDULER_PROJECT_2026B-017` with `2026B` `20`. Empty means the project has no hours in that semester. The hours of current, future and ended semesters can all be changed, one item at a time; every change is a row of the history.
+
+**4. Turn the accounting on**, `AGENT_SCHEDULER_ACCOUNTING` `ENABLED`, and give every task its project in the header:
+
+```
+// @task M31 LRGB
+// @project 2026B-017
+```
+
+From now on a task starts only when its project is known, a semester is current, the project has hours in it with time left, and the run ends before the semester does. Each successful run is charged with its run time without pauses to the semester it started in. A task that may not start is `DEFERRED` in the task list with the reason, for example `project '2026B-017' hours exhausted in semester '2026B' (-1h00)`; it is not failed, and it starts again once it may. Hooks are never held back and never charged. `AGENT_SCHEDULER_PROJECTS` shows every project for the current semester; `USED` is `RUNS` plus `ADJUSTED`, and `REMAINING` is `HOURS` less `USED`:
+
+```
+PROJECT | TITLE | HOURS | RUNS | ADJUSTED | USED | PLANNED | REMAINING | TASKS | STATE
+2026B-017 | M31 survey | 20h00 | 3h00 | +0h15 | 3h15 | 2h00 | 16h45 | 4 | active
+```
+
+**A worked example.** The project `Comets` has 2 hours in `2026B`, and its task `C/2026 A1` takes 3 hours. The task starts, because the project has time left; the duration need not fit. The run succeeds and is charged 3 hours, so `REMAINING` becomes `-1h00` and the project is `exhausted`; the message `Project 'Comets' hours exhausted in semester '2026B' (-1h00)` says so. The next task of `Comets` is `DEFERRED` with the same reason. When the committee awards one more hour, set `2026B` to `3`: the task still waits, because `REMAINING` must be above 0, here it is exactly `0h00`.
+
+> **Warning:** A deferred task keeps the scheduler running only while it waits for the next semester and its project already has hours in it, see **The end of a semester** below. When no task waits like that and every task left is finished or `DEFERRED`, the scheduler runs its `SHUTDOWN` hook and stops, with the message `All remaining tasks are deferred by accounting, the scheduler stopped`. More hours, a new project or a new semester then start nothing: press `START` again. A `START` before anything has changed starts no task: it runs the `STARTUP` hook, then the `SHUTDOWN` hook, and the scheduler stops again.
+
+**Corrections.** A run lost to a dome fault is refunded with `AGENT_SCHEDULER_ADJUST`: `PROJECT` `Comets`, `HOURS` `-1.5` and a `NOTE` such as `dome fault`; `SEMESTER` empty means the current semester, a name adjusts another one, an ended semester included. The adjustment goes into `ADJUSTED`, it may not make `USED` negative, and every adjustment is a row of the history with the project and the signed time.
+
+**The next semester.** Add it in advance, so the first night of the new semester is not lost: `AGENT_SCHEDULER_ADD_SEMESTER` with `NAME` `2027A`, `START` `2027-02-01T00:00:00Z` and `END` `2027-07-31T23:59:59Z`, then give the projects their hours in `2027A`. `COPY_FROM` `2026B` in the same request copies the hours of every project in `2026B` into `2027A`, with nothing used, so only the changes remain to be made. A new project of the next semester is added like any other and gets hours only in `2027A`; its tasks are `DEFERRED` until `2027A` begins. When the last semester is open and you add one after it, the open one ends the second before the new `START`.
+
+**The end of a semester.** When `END` passes, no task of a project starts in that semester any more; the next pass looks at the semester that is current then, so at the boundary the hours of the new semester apply at once. A task that is still running is never stopped; it finishes and is charged to the semester it started in. Then the scheduler writes the balances of the semester to the history: one `balance` row per project with hours in it, for example `project '2026B-017' semester '2026B' ended at 2027-01-31T23:59:59Z: hours 20h00, runs 18h15, adjusted +0h15, used 18h30, remaining 1h30`, and sends `Semester '2026B' ended at 2027-01-31T23:59:59Z, the balances of 12 projects were written`. The balances are written once. While the accounting is off nothing is balanced; when it is turned on, the semesters that ended meanwhile are balanced. To end a semester early, set its `END` to now; the web page does this with End now. If you move the `END` of a balanced semester after now again, it is current again and its balances are written again when it ends.
+
+Shortly before `END`, a task whose run can no longer finish in time is `DEFERRED` as `semester ends`, and in a gap between two semesters as `no semester`. When its project has hours left in the next semester, the scheduler keeps running and the task can start once that semester is current. Without a next semester, or without hours of the project in it, the task does not keep the scheduler running, see the warning above. So add the next semester and give the projects their hours before the current one ends. A task without hours left in the current semester does not keep the scheduler running either, also when its project has hours in the next one.
+
+**Deleting.** `AGENT_SCHEDULER_DELETE_SEMESTER` removes a semester and the hours of every project in it; a semester that has begun and is not balanced gets its balances first. `AGENT_SCHEDULER_DELETE_PROJECT` removes a project and its hours in every semester, after writing its balances; its tasks become `DEFERRED` as `unknown project`. Clearing the hours of a project in a semester is refused while it used time there: set `0` instead.
+
+While the accounting is on, the task list has a `PROJECT` column and the history the columns `PROJECT` and `CHARGE`.
+
 ### Starting, stopping and restarting
 
 The scheduler is run by the standard agent properties: `AGENT_START_PROCESS` has the switch `START`, and `AGENT_ABORT_PROCESS` has `ABORT`, `GRACEFUL_STOP` and `ABORT_TASK`:
 
 - **`START`** runs the `STARTUP` hook, then starts scheduling. During a scheduler night with work, `NIGHT_START` runs right after `STARTUP`. While the conditions are unsafe, the start waits for safe conditions, see [Unsafe conditions](#unsafe-conditions).
-- **`GRACEFUL_STOP`** lets the running task finish. Then it runs the `SHUTDOWN` hook and stops.
-- **`ABORT`** aborts the running task at once. Then it runs the `SHUTDOWN` hook and stops. A stored task becomes `RETRY`, without using a retry. A one-off urgent task is discarded.
+- **`GRACEFUL_STOP`** lets the running task finish. Then it runs the `SHUTDOWN` hook and stops. When a sequence started by hand or by another client runs, the `SHUTDOWN` hook waits for its end, see [Hook rules](#hook-rules).
+- **`ABORT`** aborts the running task at once. Then it runs the `SHUTDOWN` hook and stops. It does not abort a sequence started by hand, the `SHUTDOWN` hook waits for it; a second `ABORT` during that wait stops the scheduler at once without the hook. A stored task becomes `RETRY`, without using a retry. A one-off urgent task is discarded.
 - **`ABORT_TASK`** aborts only the running task, and the scheduler goes on with the next one. The task becomes `ABORTED`, keeps its counters and uses no retry, and the scheduler does not start it again until you reset it with `AGENT_SCHEDULER_RESET_TASK` or `RESET_ALL`, which clear the counters, or edit its text, which keeps them. A one-off urgent task stays in the list. A paused scheduler stays paused.
 
 ```
@@ -1109,7 +1161,7 @@ indigo_prop_tool set "Scheduler Agent.AGENT_ABORT_PROCESS.ABORT=ON"
 indigo_prop_tool set "Scheduler Agent.AGENT_ABORT_PROCESS.ABORT_TASK=ON"
 ```
 
-Like the other agents, `AGENT_START_PROCESS` is Busy with `START` on while the scheduler runs, also while a graceful stop waits for the running task and the `SHUTDOWN` hook. When the scheduler has stopped, `START` is off and the property is Ok, or Alert like `AGENT_SCHEDULER_STATE` after an abort or a failure. While a graceful stop is on its way, `AGENT_ABORT_PROCESS` is Busy with `GRACEFUL_STOP` on; when the scheduler has stopped, `GRACEFUL_STOP` goes off and the property is Ok. `START` during a graceful stop cancels it: `GRACEFUL_STOP` goes off and `AGENT_ABORT_PROCESS` is Ok. `GRACEFUL_STOP` while the scheduler is stopped changes nothing, and so does `GRACEFUL_STOP` while an `ABORT` or the stop after a failed hook is on its way: the scheduler still stops with Alert and the message of that stop. The automatic stop also keeps `START` on until the scheduler has stopped. `AGENT_ABORT_PROCESS` is Busy, with `ABORT` off, from an `ABORT` until the scheduler has stopped, then Ok; an `ABORT` while the scheduler is stopped is Ok at once. After `ABORT_TASK` it is Busy until the task's sequence has stopped, then Ok. `ABORT_TASK` is refused with Alert and a message when no task runs: while the scheduler is stopped, while a hook or a sequence started by hand runs, during the unsafe hold, and while the task is already being stopped, for example by an urgent task. `ABORT` always wins: during an `ABORT_TASK` it aborts the scheduler as usual and the task becomes `RETRY`, during a graceful stop it takes the stop over and `GRACEFUL_STOP` goes off, and `ABORT_TASK` during an `ABORT` changes nothing. `ABORT_TASK` during a graceful stop aborts the task, and the graceful stop goes on with the `SHUTDOWN` hook; `AGENT_ABORT_PROCESS` stays Busy with `GRACEFUL_STOP` on until the scheduler has stopped.
+Like the other agents, `AGENT_START_PROCESS` is Busy with `START` on while the scheduler runs, also while a graceful stop waits for the running task and the `SHUTDOWN` hook, or the `SHUTDOWN` hook waits for a sequence of another client. When the scheduler has stopped, `START` is off and the property is Ok, or Alert like `AGENT_SCHEDULER_STATE` after an abort or a failure. While a graceful stop is on its way, `AGENT_ABORT_PROCESS` is Busy with `GRACEFUL_STOP` on; when the scheduler has stopped, `GRACEFUL_STOP` goes off and the property is Ok. `START` during a graceful stop cancels it: `GRACEFUL_STOP` goes off and `AGENT_ABORT_PROCESS` is Ok. `GRACEFUL_STOP` while the scheduler is stopped changes nothing, and so does `GRACEFUL_STOP` while an `ABORT` or the stop after a failed hook is on its way: the scheduler still stops with Alert and the message of that stop. The automatic stop also keeps `START` on until the scheduler has stopped. `AGENT_ABORT_PROCESS` is Busy, with `ABORT` off, from an `ABORT` until the scheduler has stopped, then Ok; an `ABORT` while the scheduler is stopped is Ok at once. After `ABORT_TASK` it is Busy until the task's sequence has stopped, then Ok. `ABORT_TASK` is refused with Alert and a message when no task runs: while the scheduler is stopped, while a hook or a sequence started by hand runs, during the unsafe hold, and while the task is already being stopped, for example by an urgent task. `ABORT` always wins: during an `ABORT_TASK` it aborts the scheduler as usual and the task becomes `RETRY`, during a graceful stop it takes the stop over and `GRACEFUL_STOP` goes off, and `ABORT_TASK` during an `ABORT` changes nothing. `ABORT_TASK` during a graceful stop aborts the task, and the graceful stop goes on with the `SHUTDOWN` hook; `AGENT_ABORT_PROCESS` stays Busy with `GRACEFUL_STOP` on until the scheduler has stopped.
 
 **Pause.** `AGENT_PAUSE_PROCESS.PAUSE_WAIT` pauses the running scheduler, and turning it off resumes it. The property is Busy while the scheduler is paused. It works only while the scheduler is started; while it is stopped, the pause is refused with Alert. The pause is not saved, and every stop clears it.
 
@@ -1125,7 +1177,7 @@ indigo_prop_tool set "Scheduler Agent.AGENT_PAUSE_PROCESS.PAUSE_WAIT=OFF"
 - `GRACEFUL_STOP` lets a paused task finish, which needs the resume; with nothing running, `SHUTDOWN` runs and the scheduler stops at once. `ABORT` aborts a paused task as usual. `ABORT_TASK` aborts a paused task and keeps the pause.
 - A pause that another client sets directly on the Scripting Agent is not seen by the scheduler.
 
-**The automatic stop.** The scheduler stops by itself, after its `SHUTDOWN` hook, when every task other than a hook task is `DONE`, `FAILED`, `EXPIRED` or `ABORTED`, is disabled, has a script error or is unreachable. With no tasks at all, or only hook tasks, it keeps running, ready for urgent tasks. A task that you add or reset before the shutdown hook starts cancels this automatic stop.
+**The automatic stop.** The scheduler stops by itself, after its `SHUTDOWN` hook, when every task other than a hook task is `DONE`, `FAILED`, `EXPIRED` or `ABORTED`, is disabled, has a script error, is unreachable or is held back by the [project time accounting](#projects-semesters-and-hours) and does not wait for the next semester with hours left in it. With no tasks at all, or only hook tasks, it keeps running, ready for urgent tasks. A task that you add or reset, or hours that let a deferred task start or wait for the next semester, cancel this automatic stop before the shutdown hook starts. Once the scheduler has stopped, new hours or a new semester do not start it again; press `START`.
 
 **Several nights.** Leave the scheduler started, and the unfinished tasks continue the next night.
 
@@ -1431,7 +1483,15 @@ A hook aborted by the unsafe hold is not a failure. Its history entry has the re
 
 - after a failed `STARTUP` hook;
 - after a stop timeout;
-- when another sequence occupies the Scripting Agent, or the Scripting Agent or `Sequencer.js` is missing. A message says that the hook could not run.
+- when the Scripting Agent or `Sequencer.js` is missing, also when it disappears while the hook waits. A message says that the hook could not run;
+- after `ABORT` while the hook waits for another sequence, see below.
+
+**When `SHUTDOWN` waits.** When a sequence started by hand or by another client occupies the Scripting Agent at a stop, or starts just before the hook, `SHUTDOWN` waits for its end. This holds for every stop: `GRACEFUL_STOP`, `ABORT`, the automatic stop and the stop after a failed hook. One message says that the hook waits. Until then the scheduler stays started and starts nothing else, `STATE` is `STOPPING` and `REASON` is `another sequence is running`. The stop does not abort that sequence. When it ends, `SHUTDOWN` runs once, and the scheduler stops with the state and the message of the stop. There is no time limit:
+
+- To run `SHUTDOWN` now, abort the other sequence on the Scripting Agent.
+- To stop without `SHUTDOWN`, press `ABORT` while the hook waits. The scheduler stops at once with Alert, and a message says that the hook could not run. The equipment stays as it is. An `ABORT` that began the wait does not count, press it again.
+- `START` cancels the stop. The automatic stop is also cancelled by a new task and by the delete of the last task other than a hook task, because an empty list keeps the scheduler running.
+- When the conditions become unsafe during the wait or while `SHUTDOWN` is being started, the unsafe hold aborts the other sequence, as always, and `SHUTDOWN` runs as soon as it has stopped. `ABORT` while the hold aborts that sequence does not give `SHUTDOWN` up: it still runs, and the scheduler stops with Alert. `UNSAFE` does not run. A sequence started during the hold is left alone, and `SHUTDOWN` waits for it.
 
 **The `IDLE` wait.** `IDLE` runs once the scheduler has waited `IDLE_HOOK_DELAY` minutes without starting a task. The wait counts from whichever came last: the end of the last task, the end of the last night hook, or `START`. After `START`, it counts from the end of the `STARTUP` hook, if there is one. A pending duration estimate restarts the wait. Under `VISIBILITY`, `IDLE` also waits while the next planned run starts within `IDLE_HOOK_DELAY` minutes. `IDLE` runs once per wait, and not in standby.
 
@@ -1520,10 +1580,12 @@ See also: [Sky conditions](#sky-conditions).
 
 An urgent task never ignores its own constraints. An urgent target below its `@altitude` waits until it rises. The running task is not touched meanwhile.
 
+**Urgent tasks and project hours.** While the [project time accounting](#projects-semesters-and-hours) is on, an urgent task needs a known project with hours left like any other task. Without them it is accepted, but it is `DEFERRED`: it does not start and interrupts nothing until it may start.
+
 **Keeping the start of an urgent task free.** A task that is not urgent starts only when its expected end is not later than the next start of any urgent task. This rule holds for both strategies, in the night plan and when a task starts.
 
 - The start is the first time from now at which all constraints of the urgent task hold for its whole duration, after its repeat or retry delay. The measured [sky conditions](#sky-conditions) are assumed to stay as they are.
-- Only urgent tasks that can run count. A disabled, finished or unreachable task, one with a script error, and one whose measured sky conditions fail now keep nothing free.
+- Only urgent tasks that can run count. A disabled, finished or unreachable task, one with a script error, one deferred by the [project time accounting](#projects-semesters-and-hours), and one whose measured sky conditions fail now keep nothing free.
 - A task held back shows `would be interrupted by <urgent task> at HH:MM UTC` in the task list. When no other task can start, `REASON` gives the best of these tasks with the same text.
 - There is no safety margin. A run may end exactly when the urgent task starts. A run that takes longer than its expected duration is still interrupted. Give a task a longer `@duration` to be on the safe side.
 - With an urgent task that repeats often, only tasks shorter than its `@repeat … every` delay can run between its runs.
@@ -1531,7 +1593,7 @@ An urgent task never ignores its own constraints. An urgent target below its `@a
 
 An interruption remains possible when the urgent task was not known at the start of the run: you submit or enable it during the run, or its sky conditions become good.
 
-**A sequence started by hand.** When a sequence started outside the scheduler occupies the Scripting Agent, `REASON` is `another sequence is running`. An urgent task that can run aborts that sequence. A sequence that another client starts just when the scheduler starts a task or hook does not become that run: the scheduler says `Task '<name>' not started, another sequence is running` (`Hook '<name>' ...`), the task uses no retry and no run number and gets no history row, and it runs once that sequence ended. The same holds when `ABORT`, the delete of the task or the unsafe hold comes at that moment: the scheduler waits for the Scripting Agent to report before it aborts anything, so `ABORT` and the delete leave the other client's sequence alone.
+**A sequence started by hand.** When a sequence started outside the scheduler occupies the Scripting Agent, `REASON` is `another sequence is running`. An urgent task that can run aborts that sequence. A sequence that another client starts just when the scheduler starts a task or hook does not become that run: the scheduler says `Task '<name>' not started, another sequence is running` (`Hook '<name>' ...`), the task uses no retry and no run number and gets no history row, and it runs once that sequence ended. At a stop, the `SHUTDOWN` hook waits for the end of such a sequence, see [Hook rules](#hook-rules). The same holds when `ABORT`, the delete of the task or the unsafe hold comes at that moment: the scheduler waits for the Scripting Agent to report before it aborts anything, so `ABORT` and the delete leave the other client's sequence alone.
 
 **One-off urgent tasks.** `@repeat` and `@retry` have no effect. The task is removed when it ends: succeeded, failed, aborted or expired. `ABORT` discards it, and a server restart loses it. It cannot have `@priority hook`.
 
@@ -1593,6 +1655,24 @@ See also: [Urgent tasks](#urgent-tasks).
 - The duration estimate never sets anything.
 
 See also: [Where the data goes](#where-the-data-goes).
+
+### Accounting rules
+
+| Rule | Value |
+|---|---|
+| Off by default | `AGENT_SCHEDULER_ACCOUNTING` `DISABLED`: everything as without the accounting; semesters, projects and hours can be edited in both modes |
+| Semesters | up to 64; a name of 1 to 32 ASCII letters, digits, dots and dashes, not `TITLE` or `PROJECT`; `START` to `END` inclusive, an empty `END` is open; no overlap, gaps allowed, only the last open; the current one contains now |
+| Projects | up to 256; an ID of 1 to 56 ASCII letters, digits, dots and dashes; a `TITLE` of up to 127 bytes without `\|`; the project of a task is its `@project`, trimmed, matched without regard to case |
+| Property names | `AGENT_SCHEDULER_SEMESTER_<name>` and `AGENT_SCHEDULER_PROJECT_<id>`, each `.` written as `_` |
+| Hours | per project and semester, decimal hours 0 to 100000, empty for none; `USED` = `RUNS` + `ADJUSTED`, `REMAINING` = `HOURS` − `USED`; not cleared while `USED` is not 0 |
+| A task starts when | it has a known project, a semester is current, the project has hours in it, `REMAINING` is above 0, and the run ends by the `END` of the semester; urgent tasks too, hooks and the restore defaults task always |
+| Overrun | allowed: the duration need not fit into `REMAINING`, which may become negative |
+| Charged | a SUCCEEDED run, its time without pauses, to the project it had at its start and the semester it started in; failed, preempted, aborted and unsafe runs and hooks are free |
+| Not started | `DEFERRED`, flags `no project`, `unknown project`, `no semester`, `no hours`, `hours exhausted`, `semester ends`; the scheduler stops when only deferred tasks are left, unless one with `no semester` or `semester ends` has a project with hours left in the next semester |
+| Adjustments | `ADJUST` −100000 to 100000 hours with a `NOTE`, the current semester or a named one, never making `USED` negative |
+| End of a semester | the balances in the history once per semester, while the accounting is on, after a run charged to it ends; semesters that ended while it was off are balanced when it is turned on |
+| Plans | a project's runs are planned only while its time in the current semester lasts, none ending after its `END`, none into the next semester |
+| Saved | the accounting while on, every semester with its times and whether it is balanced, every project with its title and, per semester, its hours, runs and adjustments |
 
 ### Rules for the body
 
@@ -1744,7 +1824,7 @@ The scheduler saves its configuration and restores it when the server starts. Th
 |---|---|
 | Idle | Not started since the server started |
 | Busy | Running, also during the unsafe hold and while `START` waits for safe conditions |
-| Ok | Stopped, after `GRACEFUL_STOP` or after all tasks finished |
+| Ok | Stopped, after `GRACEFUL_STOP`, after all tasks finished or when only finished and deferred tasks are left |
 | Alert | Stopped after `ABORT`, even when `ABORT` is pressed while stopped. Also after a failed `STARTUP`, `NIGHT_START`, `RESUME`, `UNSAFE`, `SAFE` or `SHUTDOWN` hook, or after a stop timeout |
 
 Its items count the tasks:
@@ -1774,7 +1854,7 @@ Its items count the tasks:
 | `STATE` | Meaning |
 |---|---|
 | `IDLE` | The scheduler is not started: stopped, aborted or never started |
-| `STOPPING` | The scheduler stops (`GRACEFUL_STOP`, `ABORT` or after all tasks finished) and waits for the running task or runs the `SHUTDOWN` hook, or a running sequence is being stopped, by `ABORT`, `ABORT_TASK`, an urgent task, the unsafe hold or the delete of the running task |
+| `STOPPING` | The scheduler stops (`GRACEFUL_STOP`, `ABORT` or after all tasks finished) and waits for the running task, runs the `SHUTDOWN` hook or waits with it for the end of a sequence of another client, or a running sequence is being stopped, by `ABORT`, `ABORT_TASK`, an urgent task, the unsafe hold or the delete of the running task |
 | `PAUSED` | `AGENT_PAUSE_PROCESS` pauses the scheduler |
 | `STARTING` | A task or hook is being started, or the start waits for the Scripting Agent or for `Sequencer.js` to load |
 | `RUNNING` | A task or an urgent task runs |
@@ -1815,6 +1895,8 @@ The task list `AGENT_SCHEDULER_TASKS`, the night plan `AGENT_SCHEDULER_PLAN`, th
 | timeline | `ENTRIES`: the finished runs and events of the window, the active event, the running run and the planned runs, oldest first, in start order: the running run and the planned runs follow below the newest finished run | the row format of the night plan |
 | history | `ENTRIES`: the newest `AGENT_SCHEDULER_HISTORY_LENGTH` finished runs and events, oldest first, newest last | the row format of the night plan |
 
+While the [project time accounting](#projects-semesters-and-hours) is on, two views have more columns, always before `REASON`: the task list has `PROJECT`, and the history has `PROJECT` and `CHARGE`. The night plan and the timeline keep their columns. The `HEADER` items change with the switch, so read them again when they change. The projects themselves are in `AGENT_SCHEDULER_PROJECTS`, one item per project, see [Projects, semesters and hours](#projects-semesters-and-hours).
+
 ### The task list
 
 `AGENT_SCHEDULER_TASKS` has the item `HEADER`, then one item per task, in task ID order, named by the task ID and labelled `#<id>`. Each holds the row of its task:
@@ -1833,7 +1915,7 @@ The examples of the night of 2026-11-20 in this guide are snapshots taken at dif
 
 - **ID.** The task ID, `#<id>`.
 - **State.** The state of the task, see the table below. A task waiting to run shows whether the night plan runs it, or what keeps it from running; the other states are the states of the scheduler's state machine.
-- **Flags.** The conditions that keep a task from running and are not states, separated by commas without a space (`disabled,hook`), `-` for none: `disabled`, `script error`, `unreachable`, `hook` and `unplanned`, see the table below.
+- **Flags.** The conditions that keep a task from running and are not states, separated by commas without a space (`disabled,hook`), `-` for none: `disabled`, `script error`, `unreachable`, `hook`, `unplanned` and the flags of the [project time accounting](#projects-semesters-and-hours), see the table below.
 - **Priority.** `urgent`, or the class and level such as `normal 60`. A task that serves as a hook shows its hook: `hook startup`, `hook shutdown`, `hook night start`, `hook night end`, `hook idle`, `hook resume`, `hook unsafe` or `hook safe`. A task with `@priority hook` that no hook names shows `hook`.
 - **Runs.** `<done>/<repeat>`, `-` for a hook.
 - **Retries.** The retries left, `-` for a hook.
@@ -1841,11 +1923,12 @@ The examples of the night of 2026-11-20 in this guide are snapshots taken at dif
 - **Next.** The planned start of the next run of the task, from the night plan, `-` when the plan has none.
 - **Last.** The run ID and the result of the latest finished run in the history, `-` when there is none. Only the runs that `AGENT_SCHEDULER_HISTORY` still shows count, so a task whose last run has left the history shows `-`.
 - **Target type.** What the target of the task is given by: `radec` for `@target`, with or without `@motion`, `orbit` for the orbital elements of `@orbit`. It is `-` for a task without a target and for a hook, also one with a target.
-- **Reason.** Why the task will not run: for an `unplanned` task the reason of the night plan, see [Reasons](#reasons), or `no time left tonight` for a task that finds no room after the planned runs, or `would be interrupted by <urgent task> at HH:MM UTC` for a task that fits nowhere between the urgent runs, or `the plan holds at most 256 runs` for a task that could still start after the plan was cut off by its limit of 256 runs; for an `unreachable` task the reason of its `can never run` message; for a task whose constraints do not hold now, `PLANNED` or `QUEUED`, the first constraint that fails for its run from now, see [Reasons](#reasons). A sky constraint that holds now but fails before the run would end gets ` before the end of the run`, for example `target below the horizon before the end of the run` for a target that sets during the run. It is `-` for every other task, a disabled task, a task with a script error and a hook included.
+- **Project.** Only while the [project time accounting](#projects-semesters-and-hours) is on: the `@project` of the task, with every `|` shown as `/`, `-` for a task without one and for a hook.
+- **Reason.** Why the task will not run: for an `unplanned` task the reason of the night plan, see [Reasons](#reasons), or `no time left tonight` for a task that finds no room after the planned runs, or `would be interrupted by <urgent task> at HH:MM UTC` for a task that fits nowhere between the urgent runs, or `the plan holds at most 256 runs` for a task that could still start after the plan was cut off by its limit of 256 runs, or, with the [project time accounting](#projects-semesters-and-hours) on, `the hours of project '<id>' in semester '<sem>' are taken by the planned runs` or `semester '<sem>' ends at <ISO>, before the run can finish`, the latter followed by `; semester '<next>' starts at <ISO>` when a semester follows; for a `DEFERRED` task the reason of the accounting, see [Reasons](#reasons); for an `unreachable` task the reason of its `can never run` message; for a task whose constraints do not hold now, `PLANNED` or `QUEUED`, the first constraint that fails for its run from now, see [Reasons](#reasons). A sky constraint that holds now but fails before the run would end gets ` before the end of the run`, for example `target below the horizon before the end of the run` for a target that sets during the run. The running task shows `paused` while the scheduler is paused. It is `-` for every other task, a disabled task, a task with a script error and a hook included.
 - **A snapshot.** `PLANNED`, `UNPLANNED` and `NEXT` come from the latest night plan. The reason of a task whose constraints do not hold now comes from the last check of the scheduler: at every decision, and at every check of the night plan, every `IDLE_CHECK_INTERVAL` seconds, also while a task runs or the scheduler is stopped.
 - **Property state.** Alert while a task is `FAILED` or `EXPIRED`, has a script error or is unreachable; Busy while a task or a hook runs; Ok otherwise.
 
-A task waiting to run shows the first of `DISABLED`, `ERROR`, `UNREACHABLE`, `HOOK`, `PLANNED`, `UNPLANNED` and `QUEUED` that applies. The flags remain in the `FLAGS` column.
+A task waiting to run shows the first of `DISABLED`, `ERROR`, `UNREACHABLE`, `HOOK`, `DEFERRED`, `PLANNED`, `UNPLANNED` and `QUEUED` that applies. The flags remain in the `FLAGS` column.
 
 | State | Meaning |
 |---|---|
@@ -1853,6 +1936,7 @@ A task waiting to run shows the first of `DISABLED`, `ERROR`, `UNREACHABLE`, `HO
 | `ERROR` | Waiting to run, but the body has a script error. Fix it with an edit |
 | `UNREACHABLE` | Waiting to run, but the target can never stand within the altitude limits. The reason column gives the numbers |
 | `HOOK` | A hook task. It runs only as a hook |
+| `DEFERRED` | Waiting to run, but the [project time accounting](#projects-semesters-and-hours) does not let it start. The flag and the reason column say why |
 | `PLANNED` | The night plan has a run of it, at the time in the `NEXT` column. When its constraints do not hold now, the reason column says why |
 | `UNPLANNED` | It could run, but the night plan has no run of it. The reason column says why |
 | `QUEUED` | Waiting to run, before a night plan has taken it |
@@ -1871,6 +1955,14 @@ A task waiting to run shows the first of `DISABLED`, `ERROR`, `UNREACHABLE`, `HO
 | `unreachable` | The target can never stand within the altitude limits. The reason column gives the numbers. Change the limits or the task. A hook task never has it |
 | `hook` | The task is named in `AGENT_SCHEDULER_HOOKS` or has `@priority hook`. Its state is not tracked |
 | `unplanned` | It could run, but the night plan has no run of it before its end. The reason column says why. The scheduler selects the task as before when it can run |
+| `no project` | The accounting is on and the task has no `@project` |
+| `unknown project` | The project of the task is not known |
+| `no semester` | No semester is current |
+| `no hours` | The project has no hours in the current semester |
+| `hours exhausted` | The project has no time left in the current semester |
+| `semester ends` | The run would end after the end of the current semester |
+
+A task has at most one of the last six flags, only while the accounting is on. A task in `RETRY` or `REPEAT` keeps that state and can have such a flag too: it does not start while it has it.
 
 ### Night plan items
 
@@ -1882,7 +1974,7 @@ A task waiting to run shows the first of `DISABLED`, `ERROR`, `UNREACHABLE`, `HO
 - **Target.** `TARGET_TYPE` is `radec` for a task with `@target`, `orbit` for one with `@orbit` and `-` without a target and for a hook. `TARGET` is the `@target` of the task, or for an `@orbit` task the geocentric J2000 position of the orbit at the planned start of the run, the position the plan checks the limits with. The running run shows the position it was given, see [The history](#the-history).
 - **Reasons.** The reason of a planned run is `-`, or `meridian flip` for a run that is expected to flip.
 - **Night hooks** have the kind `hook`, `-` as the repeat and `hook night start` or `hook night end` as the priority.
-- **Only planned runs.** Tasks without a run before the end of the plan are not listed. The task list shows such a task `UNPLANNED`, with the reason. Disabled tasks, tasks with a script error and unreachable tasks are not listed either; their reasons are in the task list too. The reason of an unreachable task gives the numbers: `never rises above the horizon`, `culminates at 15.3°, below the minimum altitude 20°` (or `below the task's @altitude 40°`), `never below 50.2°, above the maximum altitude 45°`, or `maximum altitude 30° is not above the task's @altitude 40°`.
+- **Only planned runs.** Tasks without a run before the end of the plan are not listed. The task list shows such a task `UNPLANNED`, with the reason. Disabled tasks, tasks with a script error, unreachable tasks and `DEFERRED` tasks are not listed either; their reasons are in the task list too. The reason of an unreachable task gives the numbers: `never rises above the horizon`, `culminates at 15.3°, below the minimum altitude 20°` (or `below the task's @altitude 40°`), `never below 50.2°, above the maximum altitude 45°`, or `maximum altitude 30° is not above the task's @altitude 40°`.
 
 **Hook rows.** A running hook of any kind is the first row, for example `2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:07:00Z | #2.5 | Evening | hook | hook night start | RUNNING | - | - | - | - | -`. Its end is its start plus its duration. The planned runs follow from its end, but not earlier than a minute from now. A running night hook replaces its planned row. Only the night hooks are forecast. `STARTUP`, `SHUTDOWN`, `IDLE` and `RESUME` show up only while they run.
 
@@ -1902,11 +1994,12 @@ NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | T
 - `ID` is the run ID `#<task ID>.<run>`, which is also the `SCHRUN` keyword of the frames, or `E<n>` for an event.
 - `NAME` is the name the task had when the run started, `-` for an event; renaming or deleting the task does not change its rows.
 - `KIND` is `task`, `urgent` or `hook` for a run, `hold` (the unsafe hold) or `stopped` (from a stop to the next `START`) for an event.
+- The [project time accounting](#projects-semesters-and-hours) adds the events `semester` (a semester added, changed or deleted), `allocation` (the hours of a project changed), `adjust` (an adjustment, with the signed time in `CHARGE`) and `balance` (the balance of a project at the end of a semester); a history log of an older agent may also hold `end`. While the accounting is on, the columns `PROJECT` and `CHARGE` stand before `REASON`, the run time charged to the project of a run in `CHARGE`.
 - `PRIORITY` is shown as in the plan: `normal 50` and the like for a task, `urgent` for an urgent task, and `hook startup`, `hook night end` and so on for a hook.
 - `STATE` is the result of a run, or `ENDED` for an event. `REPEAT` is `<done>/<repeat>`, the successful runs of the repeat count, `-` for a hook. `QUALITY` is the mean altitude of the target relative to its culmination during the run, `-` without `@target`.
 - `TARGET_TYPE` tells what gave the target of the run: `radec` for `@target`, with or without `@motion`, `orbit` for `@orbit`. It is `-` for a hook, also one with a target, an event, a task without a target and the rows of a history log written before the column existed, also when they have a `TARGET`. Editing or deleting the task does not change it.
 - `TARGET` is the J2000 position given to the run, in the `@target` notation, for example `07:32:24 +28:19:30`: the `@target` of the task, or for an `@orbit` task the topocentric position computed from the orbit when the run started, which `scheduler_task.ra` and `scheduler_task.dec` got. It is `-` for a hook, an event, a task without a target and the rows of a history log written before the column existed. The log keeps it, so it stays after a restart.
-- `REASON` is always the last column and may contain ` | `: split a row at the first twelve separators only. An empty column is `-`.
+- `REASON` is always the last column and may contain ` | `: split a row into as many columns as `HEADER` has, at the first twelve separators, or the first fourteen while the accounting is on. An empty column is `-`.
 
 The result of a run:
 
@@ -1928,7 +2021,7 @@ The history survives restarts: every row is appended to the log file `Scheduler_
 indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_HISTORY_LENGTH.LENGTH=500"
 ```
 
-`AGENT_SCHEDULER_CLEAR_HISTORY` clears the history, the finished rows of the timeline and the urgent counters of `AGENT_SCHEDULER_STATE`. The log file is emptied at once to its header line and no copy is kept, so clients ask for a confirmation first. Task, run and event IDs continue where they were, so no ID is given again:
+`AGENT_SCHEDULER_CLEAR_HISTORY` clears the history, the finished rows of the timeline and the urgent counters of `AGENT_SCHEDULER_STATE`. Clients ask for a confirmation first. The log file is renamed with the time of the clear in UTC, for example `Scheduler_Agent.history.20261230-205000`, and a new one is started; the message of the clear names the kept file. When the log cannot be renamed, the clear is refused and the history is kept. The scheduler never shows or deletes a kept file: read it with a text editor, and delete it yourself when you no longer need it. To see its entries in the history again, stop the server, rename the present `Scheduler_Agent.history`, give the kept file that name and start the server. Task, run and event IDs continue where they were, so no ID is given again:
 
 ```
 indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_CLEAR_HISTORY.CLEAR=ON"
@@ -1976,11 +2069,21 @@ The scheduler reports events as INDIGO messages of the device "Scheduler Agent".
 | `Task 'M51 LRGB' aborted by the sky conditions, it will be retried`, `... and failed` | The run stopped by `@conditions abort` ended |
 | `A sequence started by hand was aborted by unsafe conditions` | The unsafe hold aborted a sequence you started by hand |
 | `Task 'M31 LRGB' not started, another sequence is running`, `Hook 'Evening' not started, another sequence is running` | Another client started a sequence just before the task or hook could start; it runs later, without a retry used |
+| `The shutdown hook 'Park' waits, another sequence is running` | The scheduler stops, and the `SHUTDOWN` hook runs once a sequence started by hand or by another client ended. Sent once per stop. `ABORT` stops the scheduler without the hook |
+| `The shutdown hook 'Park' could not run, another sequence is running` | `ABORT` while the `SHUTDOWN` hook waited; the scheduler stopped without it |
+| `The shutdown hook 'Park' could not run, the Scripting Agent or Sequencer.js is missing` | The scheduler stopped without the `SHUTDOWN` hook |
 | `Safe conditions, the unsafe hold ends`, `..., the scheduler continues in standby`, `Safe conditions, the scheduler starts` | The unsafe hold ends |
 | `Unsafe conditions, the start waits for safe conditions` | `START` while the conditions are unsafe |
 | `The unsafe hook failed, the scheduler stopped`, `The safe hook failed, the scheduler stopped` | The `UNSAFE` or `SAFE` hook failed. `SHUTDOWN` ran |
 | `The sequencer was released on the Scripting Agent, the scheduler leaves the agents to the tasks until the next START` | `SEQUENCER_RELEASE`, or another script, released the sequencer while the scheduler runs |
 | `The agents cannot be changed while the scheduler runs, stop it first`, `Agents rejected: ...` | A change of `AGENT_SCHEDULER_AGENTS` or of a selector was refused |
+| `Semester '2027A' is current, 2027-02-01T00:00:00Z to 2027-07-31T23:59:59Z`, `No semester is current` | While the accounting is on, the current semester changed at a boundary or by an edit |
+| `Semester '2026B' ended at 2027-01-31T23:59:59Z, the balances of 12 projects were written` | The balances of an ended semester were written to the history |
+| `Project 'Comets' hours exhausted in semester '2026B' (-1h00)` | A charged run used up the time of a project |
+| `Run 12.1 of 'M31 LRGB' was not charged: project '2026B-017' is not known`, `... semester '2026B' was deleted` | The project or the semester of a run was deleted while it ran |
+| `All remaining tasks are deferred by accounting, the scheduler stopped` | Only tasks deferred by the accounting are left |
+| `Urgent task 'SN 2026abc' accepted, it is deferred: ...` | An urgent task that the accounting does not let start yet |
+| `Semester '2027A' added, ...`, `Semester '2027A' rejected: ...`, `Project '2026B-017' hours in '2026B' 20h00 (was 15h00)`, `Project '2026B-017' rejected: ...`, `Adjustment rejected: ...` | The answers to the requests of the accounting, on the property of the request |
 
 The Scripting Agent sends the messages of the sequencer, among them `The sequencer is controlled by Scheduler Agent`, `The sequencer is released by Scheduler Agent`, and the warnings `Sequence '<name>': imager agent '<requested>' ignored, '<configured>' is used (agents of Scheduler Agent)` and `Step select_imager_agent('<agent>') ignored, '<configured>' of Scheduler Agent is used` for a task or a sequence started by hand that asks for other agents.
 
@@ -2015,11 +2118,19 @@ The reason column of a task whose constraints do not hold now, or of an `UNPLANN
 | `estimating the task duration` | `REASON` only. The estimate of a task waiting to run has not finished yet. No other task starts before it, except an urgent one |
 | `validating the restore defaults task` | `REASON` only. The task to run next starts with the steps of the [restore defaults task](#the-restore-defaults-task), which the Scripting Agent has not checked yet |
 | `no task is ready`, `no tasks`, `all tasks finished` | Nothing to run |
-| `another sequence is running` | A sequence started by hand occupies the Scripting Agent |
+| `another sequence is running` | A sequence started by hand occupies the Scripting Agent; with `STATE` `STOPPING` the `SHUTDOWN` hook waits for its end |
 | `loading Sequencer.js`, `waiting for the Scripting Agent` | The scheduler is preparing the Scripting Agent |
 | `stopping the running sequence` | An aborted sequence is still stopping |
 | `unsafe conditions`, `no safety information, treated as unsafe` | The unsafe hold, see [Unsafe conditions](#unsafe-conditions) |
 | `unsafe hold ends in <n> min` | The conditions are safe again, the hold ends after `SAFE_DELAY` |
+| `no project given, the accounting runs only tasks of known projects` | Task list only, flag `no project`: the accounting is on and the task has no `@project` |
+| `project '<id>' is not known` | Flag `unknown project`: add the project, or correct `@project` |
+| `no current semester`, `no current semester, '<next>' starts at <ISO>` | Flag `no semester`: no semester contains now |
+| `project '<id>' has no hours in semester '<sem>'` | Flag `no hours`: give the project hours in the current semester |
+| `project '<id>' hours exhausted in semester '<sem>' (<REMAINING>)` | Flag `hours exhausted`: `REMAINING` is 0 or less |
+| `semester '<sem>' ends at <ISO>, before the run can finish` | Flag `semester ends`, or the night plan: the run would end after the `END` of the semester; the plan adds `; semester '<next>' starts at <ISO>` when one follows |
+| `the hours of project '<id>' in semester '<sem>' are taken by the planned runs` | Task list only: the night plan has used the time of the project for other runs |
+| `all tasks deferred by accounting` | `REASON` only. The scheduler stopped because only deferred tasks are left |
 
 ### What happens when the server restarts
 
@@ -2030,6 +2141,7 @@ The reason column of a task whose constraints do not hold now, or of an `UNPLANN
 - One-off urgent tasks are lost. Stored tasks with `@priority urgent` are kept.
 - The scheduler starts stopped. Press `START`. During a scheduler night with work, `STARTUP` runs and then `NIGHT_START`, so the equipment is prepared again.
 - Standby is not kept. After `START`, the first task runs without `RESUME`.
+- The accounting is restored with every semester, project and their hours, runs and adjustments. A semester that was balanced is not balanced again; the semesters that ended while the server was down are balanced at the first pass while the accounting is on. A run that was running is not charged.
 - The time of the last unsafe report is kept. If the server stopped during unsafe conditions, `START` waits until the conditions have been safe for `SAFE_DELAY` after the restart.
 
 See also: [Starting, stopping and restarting](#starting-stopping-and-restarting).
@@ -2050,7 +2162,7 @@ See also: [Starting, stopping and restarting](#starting-stopping-and-restarting)
 | A low target waits with `target below the altitude limit`, although its `@altitude` is lower | `MIN_ALTITUDE` (default 20°) is higher. Lower it |
 | A task has the flag `script error` | The message names the JavaScript error. Fix the body with an edit. Or reset the task with `AGENT_SCHEDULER_RESET_TASK` after fixing an agent the body needed |
 | A task shows `1h00 default` | The duration cannot be estimated from the sequence. Set `@duration`. See [Task duration](#task-duration) |
-| `another sequence is running` | A sequence started by hand occupies the Scripting Agent. Stop it, or submit an urgent task, which aborts it |
+| `another sequence is running` | A sequence started by hand occupies the Scripting Agent. Stop it, or submit an urgent task, which aborts it. After `GRACEFUL_STOP` or `ABORT` the `SHUTDOWN` hook waits for it and an urgent task does not abort it; `ABORT` during that wait stops the scheduler without the hook |
 | `REASON` stays `loading Sequencer.js` after the message `The Scripting Agent '<name>' has no embedded Sequencer.js, update INDIGO on its host or load Sequencer.js from a client` | The Scripting Agent, usually one on another server, comes from an older INDIGO without the embedded `Sequencer.js`. Update INDIGO on its host, or load `Sequencer.js` into it from a client. The scheduler tries again every 30 seconds and uses the library as soon as it is there |
 | The scheduler stopped with Alert | Check the messages. Causes are `ABORT`, a failed `STARTUP`, `NIGHT_START`, `RESUME`, `UNSAFE`, `SAFE` or `SHUTDOWN` hook, a sequence that did not stop within `STOP_TIMEOUT`, or no result from the Scripting Agent |
 | Nothing runs and `REASON` is `unsafe conditions` or `no safety information, treated as unsafe` | The Auxiliary Agent reports unsafe conditions, or there is no safety information and `AGENT_SCHEDULER_SAFETY_MISSING` is `UNSAFE`. See [Unsafe conditions](#unsafe-conditions) |
@@ -2062,6 +2174,9 @@ See also: [Starting, stopping and restarting](#starting-stopping-and-restarting)
 | An urgent task does not interrupt the running task | Its own constraints do not hold yet, its duration estimate is pending, the running task is a hook, or a `GRACEFUL_STOP` is pending. See `REASON` |
 | A run continues past the end of its window or after its target set | The duration is a forecast, not a limit. Set `@duration`, or shorten the sequence, so the run fits its window and the time its target stays up. See [Constraints](#constraints) |
 | A failed run in the history has no reason | The sequence was aborted by hand outside the scheduler, for example in an INDIGO client or through `AGENT_ABORT_PROCESS` of the Scripting Agent |
+| A task is `DEFERRED` | The project time accounting is on and holds it back. The flag and the reason column say why: add or correct `@project`, add the project, give it hours in the current semester, or add the semester. See [Projects, semesters and hours](#projects-semesters-and-hours) |
+| The scheduler stopped with the message `All remaining tasks are deferred by accounting, the scheduler stopped` | No task left can run, and at least one of them is held back by the project time accounting: the task list shows it `DEFERRED`. Give the projects hours in a semester that is current, then press `START`. See [Projects, semesters and hours](#projects-semesters-and-hours) |
+| A run was not charged to its project | Only a `SUCCEEDED` run is charged, and only when the accounting was on at its start and at its end, with a known project and a current semester at its start. A message names a project or semester that was deleted during the run. Correct the time with `AGENT_SCHEDULER_ADJUST` |
 | A finished task should run again | Reset it with `AGENT_SCHEDULER_RESET_TASK`, or `RESET_ALL` for all tasks |
 | The tasks run in an unexpected order | The priority class, the level and the setting and altitude bonuses decide the order, not the list. See [Priorities](#priorities) |
 
@@ -2088,7 +2203,17 @@ All properties belong to the device "Scheduler Agent".
 | `AGENT_SCHEDULER_HISTORY` | text, read-only | `HEADER`, `ENTRIES` | The run history, the newest entries, one row per run or event, oldest first |
 | `AGENT_SCHEDULER_HISTORY_LENGTH` | number | `LENGTH` | How many entries the history shows, 1 to 1024, default 256 |
 | `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW` | number | `HOURS` | How many hours of history the timeline shows, `-1` all, `0` none |
-| `AGENT_SCHEDULER_CLEAR_HISTORY` | switch | `CLEAR` | Clear the history and empty its log file; asks for a confirmation |
+| `AGENT_SCHEDULER_CLEAR_HISTORY` | switch | `CLEAR` | Clear the history and keep its log in a dated file; asks for a confirmation |
+| `AGENT_SCHEDULER_ACCOUNTING` | switch | `ENABLED`, `DISABLED` | The [project time accounting](#projects-semesters-and-hours), off by default |
+| `AGENT_SCHEDULER_CURRENT_SEMESTER` | text, read-only | `NAME`, `START`, `END`, `LEFT`, `NEXT` | The current semester, its time left and the next one; Idle while the accounting is off, Ok while a semester is current, Alert while none is |
+| `AGENT_SCHEDULER_ADD_SEMESTER` | text | `NAME`, `START`, `END`, `COPY_FROM` | Add a semester, optionally with the hours of the projects in another one |
+| `AGENT_SCHEDULER_SEMESTER_<name>` | text | `START`, `END` | One semester, `.` of the name written as `_`: change its times |
+| `AGENT_SCHEDULER_DELETE_SEMESTER` | text | `NAME` | Delete a semester and the hours of every project in it; asks for a confirmation |
+| `AGENT_SCHEDULER_ADD_PROJECT` | text | `PROJECT`, `TITLE` | Add a project |
+| `AGENT_SCHEDULER_PROJECT_<id>` | text | `TITLE`, one per semester | One project, `.` of the ID written as `_`: its title and its hours in each semester |
+| `AGENT_SCHEDULER_DELETE_PROJECT` | text | `PROJECT` | Delete a project and its hours in every semester |
+| `AGENT_SCHEDULER_ADJUST` | text | `PROJECT`, `SEMESTER`, `HOURS`, `NOTE` | Charge or refund time of a project in a semester, the current one when `SEMESTER` is empty |
+| `AGENT_SCHEDULER_PROJECTS` | text, read-only | `HEADER`, one per project | The projects with their hours, runs, adjustments, used, planned and remaining time in the current semester |
 | `AGENT_SCHEDULER_SETTINGS` | number | see [Settings](#settings) | Settings |
 | `AGENT_SCHEDULER_OPERATION_DURATIONS` | number | `FOCUS`, `PRECISE_GOTO`, `SLEW`, `SYNC_CENTER`, `PARK`, `HOME`, `DOME_SLEW`, `DOME_PARK`, `DOME_OPEN`, `DOME_CLOSE`, `CALIBRATE_GUIDING`, `COOLER`, `FILTER_CHANGE`, `ROTATOR_GOTO`, `FRAME_OVERHEAD`, `OPERATION_OVERHEAD` | Average durations of the slow steps and the overheads for the duration estimate, see [Settings](#settings) |
 | `AGENT_SCHEDULER_DATA` | switch | `OBJECT`, `FITS`, `FOLDER`, `PROJECT` | What the scheduler sets on the Imager Agent for a run |

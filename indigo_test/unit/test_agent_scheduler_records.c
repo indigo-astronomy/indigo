@@ -24,6 +24,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
+#include <unistd.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
 
 #include <indigo/indigo_bus.h>
 
@@ -686,7 +690,155 @@ static void test_log_without_target_type(void) {
 	scheduler_records_free(&records);
 }
 
-// CLEAR_HISTORY empties the log to its header line at once, no copy is kept; the next row follows the header
+// a log saved with CRLF line ends, whole or in parts: every header line is found as with LF, so the rows of both layouts keep their own columns, and the next row of the same layout gets no new header line
+static void test_log_with_crlf_line_ends(void) {
+	const char *lines[] = {
+		"# " SCHEDULER_RECORD_HEADER,
+		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | #5.1 | Base | task | high 50 | SUCCEEDED | 1/1 | 80% | - | - | a | b",
+		"# " SCHEDULER_RECORD_ACCOUNTING_HEADER,
+		"2026-11-12 | 2026-11-12T23:10:00Z | 2026-11-12T23:20:00Z | #6.1 | Charged | task | high 50 | SUCCEEDED | 1/1 | 80% | - | - | Comets | 0h10 | -",
+		"2026-11-12 | 2026-11-12T23:20:00Z | 2026-11-12T23:30:00Z | #7.1 | Again | task | high 50 | FAILED | 0/1 | 80% | - | - | Comets | - | c | d",
+		"# " SCHEDULER_RECORD_HEADER,
+		"2026-11-12 | 2026-11-12T23:30:00Z | 2026-11-12T23:40:00Z | E9 | - | hold | - | ENDED | - | - | - | - | unsafe conditions",
+		"# " SCHEDULER_RECORD_ACCOUNTING_HEADER,
+		"2026-11-12 | 2026-11-12T23:40:00Z | 2026-11-12T23:50:00Z | #8.1 | Last | task | high 50 | SUCCEEDED | 1/1 | 80% | - | - | Moons | 0h20 | -"
+	};
+	const int count = sizeof(lines) / sizeof(lines[0]);
+	static char content[65536];
+	scheduler_records records = { 0 };
+	// every combination of the two line ends
+	for (int mask = 0; mask < 1 << count; mask++) {
+		size_t used = 0;
+		for (int i = 0; i < count; i++) {
+			used += snprintf(content + used, sizeof(content) - used, "%s%s\n", lines[i], mask & 1 << i ? "\r" : "");
+		}
+		write_file(log_path, content, "wb");
+		ASSERT_EQ_INT(5, scheduler_log_read_newest(log_path, &records));
+		ASSERT_STREQ("Base", records.finished[0].name);
+		ASSERT_STREQ("", records.finished[0].project);
+		ASSERT_STREQ("a | b", records.finished[0].reason);
+		ASSERT_STREQ("Comets", records.finished[1].project);
+		ASSERT_TRUE(records.finished[1].charged && records.finished[1].charge == 600);
+		ASSERT_STREQ("", records.finished[1].reason);
+		ASSERT_STREQ("Comets", records.finished[2].project);
+		ASSERT_FALSE(records.finished[2].charged);
+		ASSERT_STREQ("c | d", records.finished[2].reason);
+		ASSERT_STREQ("", records.finished[3].project);
+		ASSERT_STREQ("unsafe conditions", records.finished[3].reason);
+		ASSERT_STREQ("Moons", records.finished[4].project);
+		ASSERT_TRUE(records.finished[4].charged && records.finished[4].charge == 1200);
+		int task_id, event_id;
+		scheduler_log_max_ids(log_path, &task_id, &event_id);
+		ASSERT_EQ_INT(8, task_id);
+		ASSERT_EQ_INT(9, event_id);
+	}
+	// the log with CRLF everywhere is left as it is, the row of its last layout follows without a header line
+	static char after[65536];
+	scheduler_record next = make(10, 1, RECORD_KIND_TASK, "Next", T_NIGHT + 3600, T_NIGHT + 4200, RECORD_SUCCEEDED, "");
+	strcpy(next.project, "Comets");
+	ASSERT_TRUE(scheduler_log_append_mode(log_path, &next, true));
+	read_file(log_path, after, sizeof(after));
+	ASSERT_TRUE(!strncmp(after, content, strlen(content)));
+	ASSERT_TRUE(!strncmp(after + strlen(content), "2026-11-12 | ", 13));
+	ASSERT_EQ_INT(6, scheduler_log_read_newest(log_path, &records));
+	ASSERT_STREQ("Comets", records.finished[5].project);
+	// only header lines with CRLF: nothing to keep at a clear
+	write_file(log_path, "# " SCHEDULER_RECORD_HEADER "\r\n\r\n# " SCHEDULER_RECORD_ACCOUNTING_HEADER "\r\n", "wb");
+	ASSERT_EQ_INT(0, scheduler_log_read_newest(log_path, &records));
+	char archive[512];
+	ASSERT_TRUE(scheduler_log_archive(log_path, false, T_NIGHT, archive, sizeof(archive)));
+	ASSERT_STREQ("", archive);
+	scheduler_records_free(&records);
+}
+
+// a log of an accounting switched on and off 20 times: every row is read by its own header line, also those beyond the first layouts of the reader
+static void test_log_with_many_header_lines(void) {
+	remove(log_path);
+	for (int i = 0; i < 40; i++) {
+		scheduler_record run = make(i + 1, 1, RECORD_KIND_TASK, "Run", T_NIGHT + i * 60, T_NIGHT + i * 60 + 60, RECORD_FAILED, "a | b");
+		strcpy(run.project, "Comets");
+		run.charged = true;
+		run.charge = (i + 1) * 60;
+		ASSERT_TRUE(scheduler_log_append_mode(log_path, &run, i % 2 == 1));
+	}
+	static char content[65536];
+	read_file(log_path, content, sizeof(content));
+	int headers = 0;
+	for (const char *line = content; *line; line = strchr(line, '\n') + 1) {
+		headers += *line == '#';
+	}
+	ASSERT_EQ_INT(40, headers);
+	scheduler_records records = { 0 };
+	ASSERT_EQ_INT(40, scheduler_log_read_newest(log_path, &records));
+	for (int i = 0; i < 40; i++) {
+		scheduler_record *record = records.finished + i;
+		ASSERT_EQ_INT(i + 1, record->task);
+		ASSERT_STREQ(i % 2 == 1 ? "Comets" : "", record->project);
+		ASSERT_EQ_INT(i % 2 == 1 ? (i + 1) * 60 : 0, (int)record->charge);
+		ASSERT_STREQ("a | b", record->reason);
+	}
+	scheduler_records_free(&records);
+}
+
+// random bytes in the log, zeros and lines longer than any row included: they are no rows, the rows before and after them are read, the last with the layout of the header line before the bytes
+static void test_log_with_random_bytes(void) {
+	remove(log_path);
+	scheduler_record first = make(3, 1, RECORD_KIND_TASK, "First", T_NIGHT, T_NIGHT + 60, RECORD_SUCCEEDED, "");
+	strcpy(first.project, "Comets");
+	ASSERT_TRUE(scheduler_log_append_mode(log_path, &first, true));
+	FILE *file = fopen(log_path, "ab");
+	ASSERT_TRUE(file != NULL);
+	// a fixed sequence, the same bytes in every run
+	unsigned value = 1;
+	for (int i = 0; i < 1 << 20; i++) {
+		value = value * 1103515245u + 12345u;
+		int byte = value >> 16 & 0xFF;
+		// no line feed in the second half: one line of 512 KB
+		fputc(byte == '\n' && i >= 1 << 19 ? 0 : byte, file);
+	}
+	fclose(file);
+	scheduler_record last = make(4, 1, RECORD_KIND_TASK, "Last", T_NIGHT + 600, T_NIGHT + 660, RECORD_FAILED, "x | y");
+	strcpy(last.project, "Moons");
+	ASSERT_TRUE(scheduler_log_append_mode(log_path, &last, true));
+	scheduler_records records = { 0 };
+	ASSERT_EQ_INT(2, scheduler_log_read_newest(log_path, &records));
+	ASSERT_STREQ("First", records.finished[0].name);
+	ASSERT_STREQ("Comets", records.finished[0].project);
+	ASSERT_STREQ("Last", records.finished[1].name);
+	ASSERT_STREQ("Moons", records.finished[1].project);
+	ASSERT_STREQ("x | y", records.finished[1].reason);
+	int task_id, event_id;
+	scheduler_log_max_ids(log_path, &task_id, &event_id);
+	ASSERT_EQ_INT(4, task_id);
+	ASSERT_EQ_INT(0, event_id);
+	remove(log_path);
+	scheduler_records_free(&records);
+}
+
+// a log of 100000 rows, about nine years of 30 runs a night: the newest rows of the longest history and the highest IDs of the whole file, one of them in the first row
+static void test_log_with_many_rows(void) {
+	const int rows = 100000;
+	FILE *file = fopen(log_path, "wb");
+	ASSERT_TRUE(file != NULL);
+	fprintf(file, "# %s\n", SCHEDULER_RECORD_HEADER);
+	for (int i = 0; i < rows; i++) {
+		fprintf(file, "2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | #%d.%d | Many | task | high 50 | SUCCEEDED | 1/1 | 80%% | - | - | -\n", i == 0 ? 777 : 5, i + 1);
+	}
+	fclose(file);
+	scheduler_records records = { 0 };
+	scheduler_records_limit(&records, 1024);
+	ASSERT_EQ_INT(1024, scheduler_log_read_newest(log_path, &records));
+	for (int i = 0; i < 1024; i++) {
+		ASSERT_EQ_INT(rows - 1024 + i + 1, records.finished[i].number);
+	}
+	int task_id, event_id;
+	scheduler_log_max_ids(log_path, &task_id, &event_id);
+	ASSERT_EQ_INT(777, task_id);
+	remove(log_path);
+	scheduler_records_free(&records);
+}
+
+// the log is emptied to its header line at once; the next row follows the header
 static void test_log_clear(void) {
 	remove(log_path);
 	static char content[65536];
@@ -712,6 +864,287 @@ static void test_log_clear(void) {
 	scheduler_records_free(&records);
 }
 
+// CLEAR_HISTORY keeps the old log under a dated name that is never taken twice; a log without rows is only started again and a failed rename changes nothing
+static void test_log_archive(void) {
+	static char content[65536], old[65536];
+	char archive[512], expected[600];
+	// 2026-12-30T20:50:00Z
+	time_t now = 1798663800;
+	remove(log_path);
+	// a missing log and one with only header lines are not kept
+	for (int i = 0; i < 2; i++) {
+		strcpy(archive, "?");
+		ASSERT_TRUE(scheduler_log_archive(log_path, i == 1, now, archive, sizeof(archive)));
+		ASSERT_STREQ("", archive);
+	}
+	read_file(log_path, content, sizeof(content));
+	ASSERT_STREQ("# " SCHEDULER_RECORD_ACCOUNTING_HEADER "\n", content);
+	// the same second three times: every old log has its own name and content
+	const char *suffixes[] = { "", "-1", "-2" };
+	for (int i = 0; i < 3; i++) {
+		scheduler_record run = make(20 + i, 1, RECORD_KIND_TASK, "Kept", T_NIGHT, T_NIGHT + 60, RECORD_SUCCEEDED, "");
+		ASSERT_TRUE(scheduler_log_append(log_path, &run));
+		read_file(log_path, old, sizeof(old));
+		ASSERT_TRUE(scheduler_log_archive(log_path, false, now, archive, sizeof(archive)));
+		snprintf(expected, sizeof(expected), "%s.20261230-205000%s", log_path, suffixes[i]);
+		ASSERT_STREQ(expected, archive);
+		read_file(archive, content, sizeof(content));
+		ASSERT_STREQ(old, content);
+		read_file(log_path, content, sizeof(content));
+		ASSERT_STREQ("# " SCHEDULER_RECORD_HEADER "\n", content);
+	}
+	for (int i = 0; i < 3; i++) {
+		char id[16];
+		snprintf(expected, sizeof(expected), "%s.20261230-205000%s", log_path, suffixes[i]);
+		snprintf(id, sizeof(id), " | #%d.1 | ", 20 + i);
+		read_file(expected, content, sizeof(content));
+		ASSERT_TRUE(strstr(content, id) != NULL);
+		remove(expected);
+	}
+	// a partial line left by a crash is kept too
+	write_file(log_path, "2026-11-12 | 2026-11-12T23:05:00Z | 2026", "ab");
+	ASSERT_TRUE(scheduler_log_archive(log_path, false, now, archive, sizeof(archive)));
+	ASSERT_EQ_INT(0, remove(archive));
+	// the file system refuses the longer name: the clear fails and the log stays as it was
+	char path[512];
+	const char *separator = strrchr(log_path, '/');
+	int used = snprintf(path, sizeof(path), "%.*s/", (int)(separator - log_path), log_path);
+	memset(path + used, 'h', 250);
+	path[used + 250] = 0;
+	scheduler_record run = make(30, 1, RECORD_KIND_TASK, "Stays", T_NIGHT, T_NIGHT + 60, RECORD_SUCCEEDED, "");
+	ASSERT_TRUE(scheduler_log_append(path, &run));
+	read_file(path, old, sizeof(old));
+	ASSERT_TRUE(!scheduler_log_archive(path, false, now, archive, sizeof(archive)));
+	ASSERT_STREQ("", archive);
+	read_file(path, content, sizeof(content));
+	ASSERT_STREQ(old, content);
+	// the new log cannot be written: the old one is moved back and no dated file is left
+	remove(path);
+	remove(log_path);
+	ASSERT_TRUE(scheduler_log_append(log_path, &run));
+	read_file(log_path, old, sizeof(old));
+	struct rlimit limit, none;
+	ASSERT_EQ_INT(0, getrlimit(RLIMIT_FSIZE, &limit));
+	none = limit;
+	none.rlim_cur = 0;
+	void (*handler)(int) = signal(SIGXFSZ, SIG_IGN);
+	ASSERT_EQ_INT(0, setrlimit(RLIMIT_FSIZE, &none));
+	bool archived = scheduler_log_archive(log_path, false, now, archive, sizeof(archive));
+	ASSERT_EQ_INT(0, setrlimit(RLIMIT_FSIZE, &limit));
+	signal(SIGXFSZ, handler);
+	ASSERT_TRUE(!archived);
+	ASSERT_STREQ("", archive);
+	read_file(log_path, content, sizeof(content));
+	ASSERT_STREQ(old, content);
+	snprintf(expected, sizeof(expected), "%s.20261230-205000", log_path);
+	ASSERT_TRUE(access(expected, F_OK) != 0);
+	// a log that cannot be read is kept too, and a taken name that cannot be read is not overwritten
+	write_file(expected, "taken", "wb");
+	ASSERT_EQ_INT(0, chmod(expected, 0));
+	ASSERT_EQ_INT(0, chmod(log_path, 0200));
+	ASSERT_TRUE(scheduler_log_archive(log_path, false, now, archive, sizeof(archive)));
+	ASSERT_EQ_INT(0, chmod(expected, 0600));
+	read_file(expected, content, sizeof(content));
+	ASSERT_STREQ("taken", content);
+	remove(expected);
+	snprintf(expected, sizeof(expected), "%s.20261230-205000-1", log_path);
+	ASSERT_STREQ(expected, archive);
+	ASSERT_EQ_INT(0, chmod(expected, 0600));
+	read_file(expected, content, sizeof(content));
+	ASSERT_STREQ(old, content);
+	remove(expected);
+	// no room for the name
+	ASSERT_TRUE(scheduler_log_append(path, &run));
+	read_file(path, old, sizeof(old));
+	ASSERT_TRUE(!scheduler_log_archive(path, false, now, archive, 64));
+	read_file(path, content, sizeof(content));
+	ASSERT_STREQ(old, content);
+	remove(path);
+}
+
+// -------------------------------------------------------------------------------- Project time accounting
+
+// while the accounting is on the history has PROJECT and CHARGE before REASON; off, the rows are the base layout and carry neither
+static void test_accounting_rows(void) {
+	char row[SCHEDULER_ROW_SIZE];
+	scheduler_record run = make(12, 1, RECORD_KIND_TASK, "M31", T_NIGHT, T_NIGHT + 2832, RECORD_SUCCEEDED, "");
+	strcpy(run.project, "M31 survey");
+	run.charged = true;
+	run.charge = 2832;
+	scheduler_record_row_mode(&run, true, row, sizeof(row));
+	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:47:12Z | #12.1 | M31 | task | normal 50 | SUCCEEDED | 1/3 | 91% | - | - | M31 survey | 0h47 | -", row);
+	scheduler_record_row_mode(&run, false, row, sizeof(row));
+	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:47:12Z | #12.1 | M31 | task | normal 50 | SUCCEEDED | 1/3 | 91% | - | - | -", row);
+	// a failed run is not charged
+	scheduler_record failed = make(12, 2, RECORD_KIND_TASK, "M31", T_NIGHT, T_NIGHT + 600, RECORD_FAILED, "the sequence failed");
+	strcpy(failed.project, "M31 survey");
+	scheduler_record_row_mode(&failed, true, row, sizeof(row));
+	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | #12.2 | M31 | task | normal 50 | FAILED | 1/3 | 91% | - | - | M31 survey | - | the sequence failed", row);
+	// the events of the accounting: an adjustment with its signed charge and a new semester
+	scheduler_record adjust = make(0, 4, RECORD_KIND_ADJUST, "", T_NIGHT, T_NIGHT, RECORD_ENDED, "project 'M31 survey' adjusted by -1h30: dome fault");
+	strcpy(adjust.project, "M31 survey");
+	adjust.charged = true;
+	adjust.charge = -5400;
+	scheduler_record_row_mode(&adjust, true, row, sizeof(row));
+	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | E4 | - | adjust | - | ENDED | - | - | - | - | M31 survey | -1h30 | project 'M31 survey' adjusted by -1h30: dome fault", row);
+	adjust.charge = 5400;
+	scheduler_record_row_mode(&adjust, true, row, sizeof(row));
+	ASSERT_TRUE(strstr(row, " | M31 survey | +1h30 | ") != NULL);
+	scheduler_record semester = make(0, 5, RECORD_KIND_SEMESTER, "", T_NIGHT, T_NIGHT, RECORD_ENDED, "semester '2026B' started at 2026-11-12T23:00:00Z, used time of 2 projects cleared");
+	scheduler_record_row_mode(&semester, true, row, sizeof(row));
+	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | E5 | - | semester | - | ENDED | - | - | - | - | - | - | semester '2026B' started at 2026-11-12T23:00:00Z, used time of 2 projects cleared", row);
+	// the rows read back with their project and charge, "-" for none
+	int columns[SCHEDULER_RECORD_FIELDS], count;
+	ASSERT_TRUE(scheduler_record_fields(SCHEDULER_RECORD_ACCOUNTING_HEADER, columns, &count));
+	ASSERT_EQ_INT(SCHEDULER_RECORD_FIELDS, count);
+	scheduler_record parsed;
+	scheduler_record_row_mode(&adjust, true, row, sizeof(row));
+	ASSERT_TRUE(scheduler_record_parse_fields(row, columns, count, &parsed));
+	ASSERT_EQ_INT(RECORD_KIND_ADJUST, parsed.kind);
+	ASSERT_STREQ("M31 survey", parsed.project);
+	ASSERT_TRUE(parsed.charged);
+	ASSERT_TRUE(parsed.charge == 5400);
+	scheduler_record_row_mode(&failed, true, row, sizeof(row));
+	ASSERT_TRUE(scheduler_record_parse_fields(row, columns, count, &parsed));
+	ASSERT_FALSE(parsed.charged);
+	ASSERT_STREQ("the sequence failed", parsed.reason);
+	scheduler_record_row_mode(&semester, true, row, sizeof(row));
+	ASSERT_TRUE(scheduler_record_parse_fields(row, columns, count, &parsed));
+	ASSERT_EQ_INT(RECORD_KIND_SEMESTER, parsed.kind);
+	ASSERT_STREQ("", parsed.project);
+	// the balances of a semester: a balance per project, with the project and no charge, in both layouts
+	ASSERT_STREQ("end", scheduler_record_kind_names[RECORD_KIND_END]);
+	ASSERT_STREQ("balance", scheduler_record_kind_names[RECORD_KIND_BALANCE]);
+	ASSERT_STREQ("allocation", scheduler_record_kind_names[RECORD_KIND_ALLOCATION]);
+	ASSERT_EQ_INT(10, RECORD_KIND_COUNT);
+	// a change of the hours of a project in a semester, with the project and no charge
+	scheduler_record allocation = make(0, 8, RECORD_KIND_ALLOCATION, "", T_NIGHT, T_NIGHT, RECORD_ENDED, "project 'M31 survey' semester '2026B' hours 20h00 (new)");
+	strcpy(allocation.project, "M31 survey");
+	scheduler_record_row_mode(&allocation, true, row, sizeof(row));
+	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | E8 | - | allocation | - | ENDED | - | - | - | - | M31 survey | - | project 'M31 survey' semester '2026B' hours 20h00 (new)", row);
+	ASSERT_TRUE(scheduler_record_parse_fields(row, columns, count, &parsed));
+	ASSERT_EQ_INT(RECORD_KIND_ALLOCATION, parsed.kind);
+	ASSERT_STREQ("M31 survey", parsed.project);
+	// the end event of an earlier version still reads back
+	scheduler_record end = make(0, 6, RECORD_KIND_END, "", T_NIGHT, T_NIGHT, RECORD_ENDED, "semester '2026B' ended at 2026-11-12T23:00:00Z, balances of 1 projects follow");
+	scheduler_record_row_mode(&end, true, row, sizeof(row));
+	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | E6 | - | end | - | ENDED | - | - | - | - | - | - | semester '2026B' ended at 2026-11-12T23:00:00Z, balances of 1 projects follow", row);
+	ASSERT_TRUE(scheduler_record_parse_fields(row, columns, count, &parsed));
+	ASSERT_EQ_INT(RECORD_KIND_END, parsed.kind);
+	scheduler_record balance = make(0, 7, RECORD_KIND_BALANCE, "", T_NIGHT, T_NIGHT, RECORD_ENDED, "project 'M31 survey' semester '2026B' closed: quota 20h00, used 21h00, remaining -1h00");
+	strcpy(balance.project, "M31 survey");
+	scheduler_record_row_mode(&balance, true, row, sizeof(row));
+	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | E7 | - | balance | - | ENDED | - | - | - | - | M31 survey | - | project 'M31 survey' semester '2026B' closed: quota 20h00, used 21h00, remaining -1h00", row);
+	ASSERT_TRUE(scheduler_record_parse_fields(row, columns, count, &parsed));
+	ASSERT_EQ_INT(RECORD_KIND_BALANCE, parsed.kind);
+	ASSERT_STREQ("M31 survey", parsed.project);
+	ASSERT_FALSE(parsed.charged);
+	ASSERT_STREQ("project 'M31 survey' semester '2026B' closed: quota 20h00, used 21h00, remaining -1h00", parsed.reason);
+	scheduler_record_row_mode(&balance, false, row, sizeof(row));
+	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | E7 | - | balance | - | ENDED | - | - | - | - | project 'M31 survey' semester '2026B' closed: quota 20h00, used 21h00, remaining -1h00", row);
+	// a client of the base layout skips both columns
+	int base[SCHEDULER_RECORD_COLUMNS];
+	ASSERT_TRUE(scheduler_record_layout(SCHEDULER_RECORD_ACCOUNTING_HEADER, base, &count));
+	ASSERT_EQ_INT(14, base[12]);
+	scheduler_record_row_mode(&run, true, row, sizeof(row));
+	ASSERT_TRUE(scheduler_record_parse(row, base, count, &parsed));
+	ASSERT_STREQ("M31", parsed.name);
+	ASSERT_STREQ("", parsed.reason);
+	// a charge that is not "<h>h<MM>" is refused
+	ASSERT_FALSE(scheduler_record_parse_fields("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:47:12Z | #12.1 | M31 | task | normal 50 | SUCCEEDED | 1/3 | 91% | - | - | M31 | 47 min | -", columns, SCHEDULER_RECORD_FIELDS, &parsed));
+	ASSERT_FALSE(scheduler_record_parse_fields("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:47:12Z | #12.1 | M31 | task | normal 50 | SUCCEEDED | 1/3 | 91% | - | - | M31 | 0h60 | -", columns, SCHEDULER_RECORD_FIELDS, &parsed));
+}
+
+// a '|' of the project is written as '/', so the CHARGE and REASON columns stay in place and the row is read back
+static void test_accounting_project_with_bar(void) {
+	char row[SCHEDULER_ROW_SIZE];
+	scheduler_record run = make(12, 1, RECORD_KIND_TASK, "M31", T_NIGHT, T_NIGHT + 2832, RECORD_SUCCEEDED, "");
+	strcpy(run.project, "A | B");
+	run.charged = true;
+	run.charge = 2832;
+	scheduler_record_row_mode(&run, true, row, sizeof(row));
+	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:47:12Z | #12.1 | M31 | task | normal 50 | SUCCEEDED | 1/3 | 91% | - | - | A / B | 0h47 | -", row);
+	ASSERT_STREQ("A | B", run.project);
+	int columns[SCHEDULER_RECORD_FIELDS], count;
+	ASSERT_TRUE(scheduler_record_fields(SCHEDULER_RECORD_ACCOUNTING_HEADER, columns, &count));
+	scheduler_record parsed;
+	ASSERT_TRUE(scheduler_record_parse_fields(row, columns, count, &parsed));
+	ASSERT_STREQ("A / B", parsed.project);
+	ASSERT_TRUE(parsed.charged);
+	ASSERT_TRUE(parsed.charge == 47 * 60);
+	ASSERT_STREQ("", parsed.reason);
+	char text[SCHEDULER_FITS_TEXT_SIZE];
+	scheduler_project_column("", text, sizeof(text));
+	ASSERT_STREQ("-", text);
+	scheduler_project_column("|a||b|", text, sizeof(text));
+	ASSERT_STREQ("/a//b/", text);
+}
+
+// the log gets the header line of the mode at each switch; every row keeps the columns of its header line
+static void test_accounting_log(void) {
+	remove(log_path);
+	static char content[65536];
+	scheduler_record before = make(1, 1, RECORD_KIND_TASK, "Before", T_NIGHT, T_NIGHT + 600, RECORD_SUCCEEDED, "");
+	ASSERT_TRUE(scheduler_log_append_mode(log_path, &before, false));
+	scheduler_record charged = make(2, 1, RECORD_KIND_TASK, "Charged", T_NIGHT + 600, T_NIGHT + 1200, RECORD_SUCCEEDED, "");
+	strcpy(charged.project, "Comets");
+	charged.charged = true;
+	charged.charge = 600;
+	ASSERT_TRUE(scheduler_log_append_mode(log_path, &charged, true));
+	scheduler_record second = make(3, 1, RECORD_KIND_TASK, "Second", T_NIGHT + 1200, T_NIGHT + 1800, RECORD_SUCCEEDED, "");
+	strcpy(second.project, "Comets");
+	second.charged = true;
+	second.charge = 600;
+	ASSERT_TRUE(scheduler_log_append_mode(log_path, &second, true));
+	scheduler_record after = make(4, 1, RECORD_KIND_TASK, "After", T_NIGHT + 1800, T_NIGHT + 2400, RECORD_SUCCEEDED, "");
+	strcpy(after.project, "Comets");
+	ASSERT_TRUE(scheduler_log_append_mode(log_path, &after, false));
+	read_file(log_path, content, sizeof(content));
+	const char *on = strstr(content, "\n# " SCHEDULER_RECORD_ACCOUNTING_HEADER "\n");
+	ASSERT_TRUE(!strncmp(content, "# " SCHEDULER_RECORD_HEADER "\n", strlen(SCHEDULER_RECORD_HEADER) + 3));
+	ASSERT_TRUE(on != NULL);
+	const char *off = strstr(on + 1, "\n# " SCHEDULER_RECORD_HEADER "\n");
+	ASSERT_TRUE(off != NULL);
+	// one header line per switch
+	ASSERT_TRUE(strstr(on + 1, "\n# " SCHEDULER_RECORD_ACCOUNTING_HEADER "\n") == NULL);
+	ASSERT_TRUE(strstr(off + 1, "\n# ") == NULL);
+	ASSERT_TRUE(strstr(on, " | #2.1 | Charged | task | normal 50 | SUCCEEDED | 1/3 | 91% | - | - | Comets | 0h10 | -\n") != NULL);
+	ASSERT_TRUE(strstr(off, " | #4.1 | After | task | normal 50 | SUCCEEDED | 1/3 | 91% | - | - | -\n") != NULL);
+	scheduler_records records = { 0 };
+	ASSERT_EQ_INT(4, scheduler_log_read_newest(log_path, &records));
+	ASSERT_STREQ("Before", records.finished[0].name);
+	ASSERT_STREQ("", records.finished[0].project);
+	ASSERT_FALSE(records.finished[0].charged);
+	ASSERT_STREQ("Comets", records.finished[1].project);
+	ASSERT_TRUE(records.finished[1].charged && records.finished[1].charge == 600);
+	ASSERT_STREQ("Comets", records.finished[2].project);
+	ASSERT_STREQ("", records.finished[3].project);
+	// the store gives the history in the layout of the mode
+	char *text = scheduler_records_text_mode(&records, true);
+	ASSERT_TRUE(strstr(text, " | Before | task | normal 50 | SUCCEEDED | 1/3 | 91% | - | - | - | - | -\n") != NULL);
+	ASSERT_TRUE(strstr(text, " | Charged | task | normal 50 | SUCCEEDED | 1/3 | 91% | - | - | Comets | 0h10 | -\n") != NULL);
+	free(text);
+	text = scheduler_records_text_mode(&records, false);
+	char *base = scheduler_records_text(&records);
+	ASSERT_STREQ(base, text);
+	free(text);
+	free(base);
+	int task_id, event_id;
+	scheduler_log_max_ids(log_path, &task_id, &event_id);
+	ASSERT_EQ_INT(4, task_id);
+	// a cleared log starts with the header line of the mode
+	ASSERT_TRUE(scheduler_log_clear_mode(log_path, true));
+	read_file(log_path, content, sizeof(content));
+	ASSERT_STREQ("# " SCHEDULER_RECORD_ACCOUNTING_HEADER "\n", content);
+	ASSERT_TRUE(scheduler_log_append_mode(log_path, &second, true));
+	read_file(log_path, content, sizeof(content));
+	ASSERT_TRUE(strstr(content + 1, "\n# ") == NULL);
+	ASSERT_TRUE(scheduler_log_clear_mode(log_path, false));
+	read_file(log_path, content, sizeof(content));
+	ASSERT_STREQ("# " SCHEDULER_RECORD_HEADER "\n", content);
+	scheduler_records_free(&records);
+}
+
 int main(void) {
 	if (!indigo_test_use_private_home()) {
 		return 1;
@@ -719,6 +1152,9 @@ int main(void) {
 	snprintf(log_path, sizeof(log_path), "%s/Scheduler_Agent.history", getenv("HOME"));
 	indigo_test_case cases[] = {
 		{ "iso_time_round_trip", test_iso_time_round_trip },
+		{ "accounting_rows", test_accounting_rows },
+		{ "accounting_project_with_bar", test_accounting_project_with_bar },
+		{ "accounting_log", test_accounting_log },
 		{ "iso_time_is_strict", test_iso_time_is_strict },
 		{ "night_date", test_night_date },
 		{ "row_golden", test_row_golden },
@@ -737,7 +1173,12 @@ int main(void) {
 		{ "log_of_an_earlier_version", test_log_of_an_earlier_version },
 		{ "log_without_target", test_log_without_target },
 		{ "log_without_target_type", test_log_without_target_type },
+		{ "log_with_crlf_line_ends", test_log_with_crlf_line_ends },
+		{ "log_with_many_header_lines", test_log_with_many_header_lines },
+		{ "log_with_random_bytes", test_log_with_random_bytes },
+		{ "log_with_many_rows", test_log_with_many_rows },
 		{ "log_clear", test_log_clear },
+		{ "log_archive", test_log_archive },
 	};
 	int result = indigo_run_tests("test_agent_scheduler_records", cases, sizeof(cases) / sizeof(cases[0]));
 	indigo_test_remove_private_home();

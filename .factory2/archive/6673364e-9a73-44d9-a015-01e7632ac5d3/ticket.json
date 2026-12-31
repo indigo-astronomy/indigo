@@ -1,0 +1,559 @@
+{
+  "schema_version": 1,
+  "ticket_id": "6673364e-9a73-44d9-a015-01e7632ac5d3",
+  "revision": 33,
+  "title": "indigo_agent_scheduler: integration test config_load_after_first_save fails intermittently",
+  "description": "indigo_test/integration/test_agent_scheduler.c:10113-10132 (config_load_after_first_save) fails intermittently, about 1 run in 10 run alone, also on the base branch: the reloaded MIN_ALTITUDE stays 25 instead of the edited 35 (line 10132). Find the root cause (agent save timing vs the test editing the saved configuration, or CONFIG.LOAD handling) and fix it; if the cause is in the agent, fix the agent and bump DRIVER_VERSION. Prove the fix by repeated runs (e.g. 60 runs alone with no failure) and explain the cause.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-29T05:59:58.731961Z",
+  "status": "closed",
+  "branch": "ticket/6673364e-9a73-44d9-a015-01e7632ac5d3",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "d7eba2a2-f71d-4bc1-81aa-8566a5a3f3b3",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "655c6fde-444f-480d-b2a8-9ba416f202f2",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-29T06:00:14.706452Z",
+          "last_activity_at": "2026-12-29T06:39:10.485407Z",
+          "ended_at": "2026-12-29T06:39:10.485407Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2335778.955,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T06:00:14.706452Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/6673364e-9a73-44d9-a015-01e7632ac5d3"
+        },
+        {
+          "at": "2026-12-29T06:39:10.485407Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 2335778.955,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "6c16fb9a-3244-421a-8992-99be89e6419b",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "91b8a5a0-00ca-4a78-88f8-f3318c4815ba",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-29T06:39:10.485442Z",
+          "last_activity_at": "2026-12-29T06:41:42.953058Z",
+          "ended_at": "2026-12-29T06:41:42.953058Z",
+          "outcome": {
+            "summary": "Verified the ordering claim in code: save_config() is called only from scheduler_pass() (indigo_agent_scheduler_exec.c:2000) and agent_device_detach() (indigo_agent_scheduler.c:672); every pass runs on the agent's single-thread handler queue (indigo_driver.c:2221-2279, one queue thread per device, indigo_timer.c:1013), and command_handler is queued there by agent_change_property (indigo_agent_scheduler.c:632), so a request queued after the test saw the value runs after the save pass returns, with the file closed and CONFIG count 3 (persist.c:106-113). The CONFIG-busy and config_mutex trylock paths (persist.c:31-39) write nothing, so they cannot produce the observed value. The refused request (80 >= 25) returns from change_settings() via reject() before copy_values/schedule_save (commands.c:441-444); set_altitude_limits waits for ALERT, published before the trailing pass_unless_restoring. Residual: that trailing pass, or a later tick, could still save if some other schedule_save (safety, events) had become due, but that needs a schedule made ~SAVE_DELAY=2 s earlier and after the first save pass, and the base test had the same exposure; negligible. Root cause consistent with indigo_driver.c start_config_restore (count != 1 gate, parse failure aborts) and save_config enabling LOAD only after close. Ran the case alone 10/10 pass with the worktree binary. Did not run the full suite; the recorded command-1 full-suite check failed on unrelated flakes and no unit check is recorded on the current tree, which blocks close until a passing check exists.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 152467.616,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T06:39:10.485442Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-29T06:41:42.953058Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Verified the ordering claim in code: save_config() is called only from scheduler_pass() (indigo_agent_scheduler_exec.c:2000) and agent_device_detach() (indigo_agent_scheduler.c:672); every pass runs on the agent's single-thread handler queue (indigo_driver.c:2221-2279, one queue thread per device, indigo_timer.c:1013), and command_handler is queued there by agent_change_property (indigo_agent_scheduler.c:632), so a request queued after the test saw the value runs after the save pass returns, with the file closed and CONFIG count 3 (persist.c:106-113). The CONFIG-busy and config_mutex trylock paths (persist.c:31-39) write nothing, so they cannot produce the observed value. The refused request (80 >= 25) returns from change_settings() via reject() before copy_values/schedule_save (commands.c:441-444); set_altitude_limits waits for ALERT, published before the trailing pass_unless_restoring. Residual: that trailing pass, or a later tick, could still save if some other schedule_save (safety, events) had become due, but that needs a schedule made ~SAVE_DELAY=2 s earlier and after the first save pass, and the base test had the same exposure; negligible. Root cause consistent with indigo_driver.c start_config_restore (count != 1 gate, parse failure aborts) and save_config enabling LOAD only after close. Ran the case alone 10/10 pass with the worktree binary. Did not run the full suite; the recorded command-1 full-suite check failed on unrelated flakes and no unit check is recorded on the current tree, which blocks close until a passing check exists."
+        }
+      ],
+      "result": {
+        "summary": "Verified the ordering claim in code: save_config() is called only from scheduler_pass() (indigo_agent_scheduler_exec.c:2000) and agent_device_detach() (indigo_agent_scheduler.c:672); every pass runs on the agent's single-thread handler queue (indigo_driver.c:2221-2279, one queue thread per device, indigo_timer.c:1013), and command_handler is queued there by agent_change_property (indigo_agent_scheduler.c:632), so a request queued after the test saw the value runs after the save pass returns, with the file closed and CONFIG count 3 (persist.c:106-113). The CONFIG-busy and config_mutex trylock paths (persist.c:31-39) write nothing, so they cannot produce the observed value. The refused request (80 >= 25) returns from change_settings() via reject() before copy_values/schedule_save (commands.c:441-444); set_altitude_limits waits for ALERT, published before the trailing pass_unless_restoring. Residual: that trailing pass, or a later tick, could still save if some other schedule_save (safety, events) had become due, but that needs a schedule made ~SAVE_DELAY=2 s earlier and after the first save pass, and the base test had the same exposure; negligible. Root cause consistent with indigo_driver.c start_config_restore (count != 1 gate, parse failure aborts) and save_config enabling LOAD only after close. Ran the case alone 10/10 pass with the worktree binary. Did not run the full suite; the recorded command-1 full-suite check failed on unrelated flakes and no unit check is recorded on the current tree, which blocks close until a passing check exists.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 152467.616,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "5c3c3288-6ec7-4fc4-994c-f6cd983f6070",
+      "event": "ticket/created",
+      "at": "2026-12-29T05:59:58.732578Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "d79c534f-b748-4843-b484-4866304da21f",
+      "event": "ticket/confirmed",
+      "at": "2026-12-29T06:00:04.136537Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "b80c714c-16bd-44a5-af15-d9a273c8c7d8",
+      "event": "task/progress",
+      "at": "2026-12-29T06:00:14.706592Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7eba2a2-f71d-4bc1-81aa-8566a5a3f3b3",
+      "text": "Implementation started on branch ticket/6673364e-9a73-44d9-a015-01e7632ac5d3"
+    },
+    {
+      "event_id": "739ba949-ed3f-4d03-9524-3d3585acd998",
+      "event": "ticket/started",
+      "at": "2026-12-29T06:00:14.707461Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/6673364e-9a73-44d9-a015-01e7632ac5d3",
+      "base": "scheduler_accounting"
+    },
+    {
+      "event_id": "f602d866-d7ff-45c2-afbb-8c18e3898694",
+      "event": "task/progress",
+      "at": "2026-12-29T06:00:56.259133Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7eba2a2-f71d-4bc1-81aa-8566a5a3f3b3",
+      "text": "Implementer launched",
+      "attempt_id": "655c6fde-444f-480d-b2a8-9ba416f202f2",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "345d4f50-c835-4f37-9cde-b68def173675",
+      "event": "task/progress",
+      "at": "2026-12-29T06:01:40.515810Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7eba2a2-f71d-4bc1-81aa-8566a5a3f3b3",
+      "text": "Building libraries and the scheduler integration test to reproduce"
+    },
+    {
+      "event_id": "f1e68e33-2585-4666-b277-f5760d117e79",
+      "event": "task/progress",
+      "at": "2026-12-29T06:09:27.992108Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7eba2a2-f71d-4bc1-81aa-8566a5a3f3b3",
+      "text": "Widening the save window with a temporary sleep to confirm the race and the fix"
+    },
+    {
+      "event_id": "40d5e978-9798-4207-9af4-f187d68c8c73",
+      "event": "task/progress",
+      "at": "2026-12-29T06:11:29.804221Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7eba2a2-f71d-4bc1-81aa-8566a5a3f3b3",
+      "text": "Running config_load_after_first_save alone 60 times"
+    },
+    {
+      "event_id": "9845f8c6-ff8d-4351-84a5-226bd057f333",
+      "event": "task/progress",
+      "at": "2026-12-29T06:14:25.328721Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7eba2a2-f71d-4bc1-81aa-8566a5a3f3b3",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "5a6bed86-fd7e-42c3-aa34-e4a19b64f380",
+      "event": "task/progress",
+      "at": "2026-12-29T06:14:25.448801Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7eba2a2-f71d-4bc1-81aa-8566a5a3f3b3",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b3053829-2eed-44a4-b83f-845fff8af333",
+      "event": "check/passed",
+      "at": "2026-12-29T06:14:25.453696Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "71dc14dff0fb2e9f834fb9abe0c96a2b5f651173",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "1afb0f65-eaec-4e80-818d-d4fcaaa04e2a",
+      "event": "task/progress",
+      "at": "2026-12-29T06:14:30.682569Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7eba2a2-f71d-4bc1-81aa-8566a5a3f3b3",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "bf2b7a9f-5607-4671-b033-12643b21b84e",
+      "event": "ticket/note",
+      "at": "2026-12-29T06:17:39.131397Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Root cause (test race): config_load_after_first_save treated 'MIN_ALTITUDE 25 is in the file' as 'the first save has ended'. save_config() writes the file property by property with unbuffered writes (SETTINGS is the 2nd of ~15 properties) and enables LOAD (CONFIG count 3) only after closing it. When the 10 ms poll caught the file mid-save, the test (a) rewrote it via fopen(wb) while the agent's open handle kept writing at its old offset, leaving a NUL hole (failed run: 2689 bytes read, final file 3973 bytes with 188 NULs before AGENT_SCHEDULER_SAFETY_MISSING), so the restore parse failed and nothing was applied; and/or (b) sent CONFIG.LOAD while CONFIG count was still 1, so the restore skipped the file. Reproduction: base test failed 1 of 21 runs alone with debug prints showing the partial read; with a temporary 50 ms sleep inside save_config the base test failed 5/5. Fix: after seeing the value, the test sends a refused SETTINGS request (min 80 > max 25, no state change, no save scheduled); its answer comes from command_handler on the agent's serial handler queue, after the pass that runs save_config has returned, so the file is complete and LOAD is enabled before the edit and CONFIG.LOAD. Result: with the 50 ms sleep 5/5 pass; real agent 60/60 pass alone. Agent unchanged (no version bump). Other edit_saved_configuration callers edit after stop_scheduler(), not affected.",
+      "tokens": null
+    },
+    {
+      "event_id": "fc9774d3-892a-4877-a2e0-ed6e288141de",
+      "event": "task/progress",
+      "at": "2026-12-29T06:26:24.013050Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7eba2a2-f71d-4bc1-81aa-8566a5a3f3b3",
+      "text": "Check command-1 failed: exit code 2"
+    },
+    {
+      "event_id": "8131ea99-5447-4191-80a6-8fefe2e26563",
+      "event": "check/failed",
+      "at": "2026-12-29T06:26:24.043188Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "71dc14dff0fb2e9f834fb9abe0c96a2b5f651173",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "b2be781f-28b8-48aa-a00b-f71b37e62d39",
+      "event": "task/progress",
+      "at": "2026-12-29T06:26:47.250909Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7eba2a2-f71d-4bc1-81aa-8566a5a3f3b3",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "6d7d5e64-6658-4986-a725-e50803f385f8",
+      "event": "task/progress",
+      "at": "2026-12-29T06:38:14.151233Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7eba2a2-f71d-4bc1-81aa-8566a5a3f3b3",
+      "text": "Check command-1 failed: exit code 2"
+    },
+    {
+      "event_id": "69f9e2ab-9c29-4e22-9dd0-b1f6cc57aae8",
+      "event": "check/failed",
+      "at": "2026-12-29T06:38:14.155990Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "71dc14dff0fb2e9f834fb9abe0c96a2b5f651173",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "9c1861fb-d34e-4694-822e-e69caa5b3dda",
+      "event": "ticket/note",
+      "at": "2026-12-29T06:38:51.701234Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Checks: flow check (whitespace, unit) passed. make -C indigo_test test-agent-scheduler: run 1 373/374, only task_defaults_hold_the_runs_until_validated failed (known flake, parallel ticket); rerun 373/374, only visibility_replans_after_failure failed (test_agent_scheduler.c:5465, retry minute 2..4 after the failure), an unrelated case not touched by this ticket; it passed 10/10 run alone. config_load_after_first_save passed in both suite runs.",
+      "tokens": null
+    },
+    {
+      "event_id": "eeb6f5b6-bc2c-4de4-8806-aa7d109b8963",
+      "event": "task/progress",
+      "at": "2026-12-29T06:39:10.485505Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6c16fb9a-3244-421a-8992-99be89e6419b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "09355ec9-9339-4f92-8e5f-fa8bdc586c24",
+      "event": "review/started",
+      "at": "2026-12-29T06:39:10.486069Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "6ac8a346-4cc4-4512-a2a0-0170510bbb7d",
+      "event": "task/progress",
+      "at": "2026-12-29T06:39:26.797435Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6c16fb9a-3244-421a-8992-99be89e6419b",
+      "text": "Reviewer launched",
+      "attempt_id": "91b8a5a0-00ca-4a78-88f8-f3318c4815ba",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f72c4156-528c-4797-93ca-20b7ba81d6e8",
+      "event": "task/progress",
+      "at": "2026-12-29T06:40:45.007277Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6c16fb9a-3244-421a-8992-99be89e6419b",
+      "text": "Running config_load_after_first_save alone a few times"
+    },
+    {
+      "event_id": "3a84d7b7-8116-4559-8e9b-ec7905824e06",
+      "event": "task/progress",
+      "at": "2026-12-29T06:41:42.953154Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6c16fb9a-3244-421a-8992-99be89e6419b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "5fef106f-3f1a-4e0d-81a7-71788922b577",
+      "event": "review/passed",
+      "at": "2026-12-29T06:41:42.953789Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6c16fb9a-3244-421a-8992-99be89e6419b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "71dc14dff0fb2e9f834fb9abe0c96a2b5f651173",
+      "returned": 0
+    },
+    {
+      "event_id": "158a8919-af01-4475-9f87-ab716ffa6997",
+      "event": "task/progress",
+      "at": "2026-12-29T06:42:00.455236Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "516683c0-a7e7-44bb-917b-092f88ddf9eb",
+      "event": "task/progress",
+      "at": "2026-12-29T06:42:00.525672Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "26d0eafc-3179-4501-bfc9-fb81774e1ab7",
+      "event": "check/passed",
+      "at": "2026-12-29T06:42:00.530914Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "71dc14dff0fb2e9f834fb9abe0c96a2b5f651173",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "7ffd4167-25d2-4899-aeea-4420a053d77a",
+      "event": "task/progress",
+      "at": "2026-12-29T06:42:00.717622Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "126fab52-0761-4fc4-890a-d48127c29767",
+      "event": "task/progress",
+      "at": "2026-12-29T06:52:53.886820Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 failed: exit code 2"
+    },
+    {
+      "event_id": "c730bb14-70b6-4684-94f2-c3d2e52cc874",
+      "event": "check/failed",
+      "at": "2026-12-29T06:52:53.892584Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "71dc14dff0fb2e9f834fb9abe0c96a2b5f651173",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "850d8bd8-01f2-49a5-a823-9ff691dd1dd5",
+      "event": "task/progress",
+      "at": "2026-12-29T07:02:43.469851Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "d63afd0a-8497-4559-8e84-59a091963e13",
+      "event": "task/progress",
+      "at": "2026-12-29T07:13:47.204725Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "2d79537d-58cb-4ac0-a526-67e842a4269d",
+      "event": "check/passed",
+      "at": "2026-12-29T07:13:47.211155Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "71dc14dff0fb2e9f834fb9abe0c96a2b5f651173",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "c14dc5de-9379-4cca-b482-a84b8c99d3a8",
+      "event": "ticket/closed",
+      "at": "2026-12-29T07:16:11.517341Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-29T07:16:11.517313Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "9f55a424007cc8c44672b8d0b1a9ff90c92af249"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_accounting",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "71dc14dff0fb2e9f834fb9abe0c96a2b5f651173",
+        "tree": "688a7991c583d1452ec44abfd9ce8281c6faa2b2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T06:42:00.524766Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/6673364e-9a73-44d9-a015-01e7632ac5d3/688a7991c583-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-agent-scheduler",
+        "commit": "71dc14dff0fb2e9f834fb9abe0c96a2b5f651173",
+        "tree": "688a7991c583d1452ec44abfd9ce8281c6faa2b2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T07:13:47.203758Z",
+        "duration_s": 663.7,
+        "log": "/tmp/factory-flow/6673364e-9a73-44d9-a015-01e7632ac5d3/688a7991c583-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Verified the ordering claim in code: save_config() is called only from scheduler_pass() (indigo_agent_scheduler_exec.c:2000) and agent_device_detach() (indigo_agent_scheduler.c:672); every pass runs on the agent's single-thread handler queue (indigo_driver.c:2221-2279, one queue thread per device, indigo_timer.c:1013), and command_handler is queued there by agent_change_property (indigo_agent_scheduler.c:632), so a request queued after the test saw the value runs after the save pass returns, with the file closed and CONFIG count 3 (persist.c:106-113). The CONFIG-busy and config_mutex trylock paths (persist.c:31-39) write nothing, so they cannot produce the observed value. The refused request (80 >= 25) returns from change_settings() via reject() before copy_values/schedule_save (commands.c:441-444); set_altitude_limits waits for ALERT, published before the trailing pass_unless_restoring. Residual: that trailing pass, or a later tick, could still save if some other schedule_save (safety, events) had become due, but that needs a schedule made ~SAVE_DELAY=2 s earlier and after the first save pass, and the base test had the same exposure; negligible. Root cause consistent with indigo_driver.c start_config_restore (count != 1 gate, parse failure aborts) and save_config enabling LOAD only after close. Ran the case alone 10/10 pass with the worktree binary. Did not run the full suite; the recorded command-1 full-suite check failed on unrelated flakes and no unit check is recorded on the current tree, which blocks close until a passing check exists.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "71dc14dff0fb2e9f834fb9abe0c96a2b5f651173",
+        "tree": "688a7991c583d1452ec44abfd9ce8281c6faa2b2",
+        "at": "2026-12-29T06:41:42.953000Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-29T06:17:39.130682Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Root cause (test race): config_load_after_first_save treated 'MIN_ALTITUDE 25 is in the file' as 'the first save has ended'. save_config() writes the file property by property with unbuffered writes (SETTINGS is the 2nd of ~15 properties) and enables LOAD (CONFIG count 3) only after closing it. When the 10 ms poll caught the file mid-save, the test (a) rewrote it via fopen(wb) while the agent's open handle kept writing at its old offset, leaving a NUL hole (failed run: 2689 bytes read, final file 3973 bytes with 188 NULs before AGENT_SCHEDULER_SAFETY_MISSING), so the restore parse failed and nothing was applied; and/or (b) sent CONFIG.LOAD while CONFIG count was still 1, so the restore skipped the file. Reproduction: base test failed 1 of 21 runs alone with debug prints showing the partial read; with a temporary 50 ms sleep inside save_config the base test failed 5/5. Fix: after seeing the value, the test sends a refused SETTINGS request (min 80 > max 25, no state change, no save scheduled); its answer comes from command_handler on the agent's serial handler queue, after the pass that runs save_config has returned, so the file is complete and LOAD is enabled before the edit and CONFIG.LOAD. Result: with the 50 ms sleep 5/5 pass; real agent 60/60 pass alone. Agent unchanged (no version bump). Other edit_saved_configuration callers edit after stop_scheduler(), not affected.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-29T06:38:51.700360Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Checks: flow check (whitespace, unit) passed. make -C indigo_test test-agent-scheduler: run 1 373/374, only task_defaults_hold_the_runs_until_validated failed (known flake, parallel ticket); rerun 373/374, only visibility_replans_after_failure failed (test_agent_scheduler.c:5465, retry minute 2..4 after the failure), an unrelated case not touched by this ticket; it passed 10/10 run alone. config_load_after_first_save passed in both suite runs.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "9f55a424007cc8c44672b8d0b1a9ff90c92af249",
+      "tree": "688a7991c583d1452ec44abfd9ce8281c6faa2b2",
+      "base": "scheduler_accounting",
+      "at": "2026-12-29T07:16:11.407505Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-29T05:59:58.731961Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-29T06:00:04.136505Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2488246.571,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 39,
+    "sha256": "c8e5ff1001e50cd7761f7823965cb08cb12bc73768208cbc092b4f5a11e50017"
+  }
+}

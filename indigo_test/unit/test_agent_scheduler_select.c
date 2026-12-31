@@ -2187,6 +2187,302 @@ static void test_refresh_waiting_held(void) {
 	ASSERT_EQ_INT(TASK_QUEUED, longer->state);
 }
 
+// -------------------------------------------------------------------------------- Project time accounting
+
+static scheduler_accounting accounting;
+
+// the only semester, 2026B, from START to END (0 for an open one), which keeps its slot and so the allocations in it
+static void semester_at(time_t start, time_t end) {
+	char error[256];
+	int fixed;
+	scheduler_semesters_init(&accounting.semesters);
+	scheduler_semesters_add(&accounting.semesters, "2026B", start, end, &fixed, error, sizeof(error));
+}
+
+// accounting on with an open semester from START and the projects M31 (20 h) and Comets (2 h, 3 h used)
+static void accounting_on(time_t start) {
+	char error[256];
+	scheduler_accounting_init(&accounting);
+	accounting.enabled = true;
+	semester_at(start, 0);
+	int m31 = scheduler_projects_add(&accounting.projects, "M31", "", error, sizeof(error));
+	int comets = scheduler_projects_add(&accounting.projects, "Comets", "", error, sizeof(error));
+	scheduler_ledger_set_hours(&accounting.ledger, m31, 0, true, 20 * 3600, error, sizeof(error));
+	scheduler_ledger_set_hours(&accounting.ledger, comets, 0, true, 2 * 3600, error, sizeof(error));
+	scheduler_ledger_charge(&accounting.ledger, comets, 0, 3 * 3600);
+	model.accounting = &accounting;
+}
+
+static void test_accounting_deferred_selection(void) {
+	reset(T_NOVEMBER_NOON);
+	time_t now = T_NOVEMBER_NOON + 3600;
+	model.now = now;
+	scheduler_task *none = add(0, "// @task None\n// @priority high 100\n", 1);
+	scheduler_task *unknown = add(1, "// @task Unknown\n// @priority high 90\n// @project Galaxies\n", 2);
+	scheduler_task *exhausted = add(2, "// @task Exhausted\n// @priority high 80\n// @project comets\n", 3);
+	scheduler_task *ok = add(3, "// @task Ok\n// @priority low 10\n// @project m31\n", 4);
+	// accounting off: the best score wins, @project is ignored
+	scheduler_selection selection;
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(0, selection.slot);
+	ASSERT_EQ_INT(ACCOUNT_OK, scheduler_task_deferred(&model, none, now, NULL, 0));
+	accounting_on(now - 86400);
+	char reason[INDIGO_VALUE_SIZE];
+	ASSERT_EQ_INT(ACCOUNT_NO_PROJECT, scheduler_task_deferred(&model, none, now, reason, sizeof(reason)));
+	ASSERT_STREQ("no project given, the accounting runs only tasks of known projects", reason);
+	ASSERT_EQ_INT(ACCOUNT_UNKNOWN_PROJECT, scheduler_task_deferred(&model, unknown, now, NULL, 0));
+	ASSERT_EQ_INT(ACCOUNT_EXHAUSTED, scheduler_task_deferred(&model, exhausted, now, NULL, 0));
+	ASSERT_EQ_INT(ACCOUNT_OK, scheduler_task_deferred(&model, ok, now, NULL, 0));
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(3, selection.slot);
+	ASSERT_FALSE(selection.candidates[0] || selection.candidates[1] || selection.candidates[2]);
+	// a deferred task waits for nothing: a WAITING one becomes QUEUED without a reason
+	none->state = TASK_WAITING;
+	strcpy(none->waiting_reason, "stale");
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(TASK_QUEUED, none->state);
+	ASSERT_STREQ("", none->waiting_reason);
+	unknown->state = TASK_WAITING;
+	strcpy(unknown->waiting_reason, "stale");
+	scheduler_refresh_waiting(&model, now);
+	ASSERT_EQ_INT(TASK_QUEUED, unknown->state);
+	ASSERT_STREQ("", unknown->waiting_reason);
+	// without any startable task nothing is selected
+	ok->header.enabled = false;
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(-1, selection.slot);
+	ASSERT_EQ_INT(SELECTION_NOT_READY, selection.reason);
+	// before the semester starts and without a semester no task starts
+	ok->header.enabled = true;
+	semester_at(now + 60, 0);
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(-1, selection.slot);
+	ASSERT_EQ_INT(ACCOUNT_NO_SEMESTER, scheduler_task_deferred(&model, ok, now, NULL, 0));
+	scheduler_semesters_init(&accounting.semesters);
+	ASSERT_EQ_INT(ACCOUNT_NO_SEMESTER, scheduler_task_deferred(&model, ok, now, reason, sizeof(reason)));
+	ASSERT_STREQ("no current semester", reason);
+	// a run that would end after END does not start
+	semester_at(now - 86400, now + 60);
+	ASSERT_EQ_INT(ACCOUNT_SEMESTER_ENDS, scheduler_task_deferred(&model, ok, now, NULL, 0));
+	semester_at(now - 86400, 0);
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(3, selection.slot);
+}
+
+static void test_accounting_urgent_and_hooks(void) {
+	reset(T_NOVEMBER_NOON);
+	time_t now = T_NOVEMBER_NOON + 3600;
+	model.now = now;
+	accounting_on(now - 86400);
+	add(0, "// @task Urgent\n// @priority urgent\n", 1);
+	add(1, "// @task Urgent2\n// @priority urgent\n// @project M31\n", 2);
+	scheduler_task *park = add(2, "// @task Park\n", 3);
+	scheduler_task *helper = add(3, "// @task Helper\n// @priority hook\n", 4);
+	model.hooks[RUN_IDLE_HOOK] = "Park";
+	// an urgent task without a project is deferred like any other
+	ASSERT_EQ_INT(1, scheduler_select_urgent(&model, now));
+	tasks[1].header.enabled = false;
+	ASSERT_EQ_INT(-1, scheduler_select_urgent(&model, now));
+	// hooks are never deferred
+	ASSERT_EQ_INT(ACCOUNT_OK, scheduler_task_deferred(&model, park, now, NULL, 0));
+	ASSERT_EQ_INT(ACCOUNT_OK, scheduler_task_deferred(&model, helper, now, NULL, 0));
+	char row[SCHEDULER_TASK_ROW_TEST_SIZE];
+	park->id = 3;
+	scheduler_task_row(&model, park, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#3 | Park | HOOK | hook | hook idle | - | - | 1h00 default | - | - | - | - | -", row);
+}
+
+static void test_accounting_all_finished(void) {
+	reset(T_NOVEMBER_NOON);
+	time_t now = T_NOVEMBER_NOON + 3600;
+	model.now = now;
+	add(0, "// @task Done\n", 1)->state = TASK_DONE;
+	scheduler_task *comet = add(1, "// @task Comet\n// @project Comets\n", 2);
+	ASSERT_FALSE(scheduler_all_tasks_finished(&model));
+	ASSERT_FALSE(scheduler_any_deferred(&model));
+	// every remaining task deferred: the scheduler stops as with every task finished
+	accounting_on(now - 86400);
+	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
+	ASSERT_TRUE(scheduler_any_deferred(&model));
+	// a hook keeps nothing running, a task with hours left does
+	add(2, "// @task Helper\n// @priority hook\n", 3);
+	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
+	scheduler_task *m31 = add(3, "// @task M31\n// @project M31\n", 4);
+	ASSERT_FALSE(scheduler_all_tasks_finished(&model));
+	m31->state = TASK_DONE;
+	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
+	// a running task that became exhausted is not finished
+	comet->state = TASK_RUNNING;
+	ASSERT_FALSE(scheduler_all_tasks_finished(&model));
+	ASSERT_FALSE(scheduler_any_deferred(&model));
+}
+
+// a task that waits only for the next semester with hours of its project is not finished: the scheduler keeps running across the boundary and in a gap
+static void test_accounting_next_semester_keeps_running(void) {
+	reset(T_NOVEMBER_NOON);
+	time_t now = T_NOVEMBER_NOON + 3600;
+	model.now = now;
+	char error[256];
+	int fixed;
+	scheduler_task *task = add(0, "// @task M31\n// @duration 60\n// @project M31\n", 1);
+	accounting_on(now - 86400);
+	int m31 = scheduler_projects_find(&accounting.projects, "M31");
+	// the run cannot end by END and no semester follows
+	semester_at(now - 86400, now + 1800);
+	ASSERT_EQ_INT(ACCOUNT_SEMESTER_ENDS, scheduler_task_deferred(&model, task, now, NULL, 0));
+	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
+	// a semester follows, but the project has no hours or no time left in it
+	int next = scheduler_semesters_add(&accounting.semesters, "2027A", now + 1801, 0, &fixed, error, sizeof(error));
+	ASSERT_TRUE(next >= 0);
+	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
+	scheduler_ledger_set_hours(&accounting.ledger, m31, next, true, 0, error, sizeof(error));
+	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
+	// hours only in the semester after the next one start nothing at the next boundary
+	semester_at(now - 86400, now + 1800);
+	next = scheduler_semesters_add(&accounting.semesters, "2027A", now + 1801, now + 86400, &fixed, error, sizeof(error));
+	int after = scheduler_semesters_add(&accounting.semesters, "2027B", now + 86401, 0, &fixed, error, sizeof(error));
+	ASSERT_TRUE(next >= 0 && after >= 0);
+	scheduler_ledger_set_hours(&accounting.ledger, m31, after, true, 3600, error, sizeof(error));
+	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
+	// with hours in the next one the task waits, still deferred
+	scheduler_ledger_set_hours(&accounting.ledger, m31, next, true, 3600, error, sizeof(error));
+	ASSERT_FALSE(scheduler_all_tasks_finished(&model));
+	ASSERT_TRUE(scheduler_any_deferred(&model));
+	// also a RETRY task, but not a disabled one
+	task->state = TASK_RETRY;
+	ASSERT_FALSE(scheduler_all_tasks_finished(&model));
+	task->state = TASK_QUEUED;
+	task->header.enabled = false;
+	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
+	task->header.enabled = true;
+	// exhausted hours in the current semester stop the scheduler as before
+	scheduler_ledger_charge(&accounting.ledger, m31, 0, 20 * 3600);
+	ASSERT_EQ_INT(ACCOUNT_EXHAUSTED, scheduler_task_deferred(&model, task, now, NULL, 0));
+	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
+	// a gap before the next semester, which stops the scheduler while the project has no time left in that one
+	model.now = now - 2 * 86400;
+	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
+	ASSERT_TRUE(scheduler_ledger_adjust(&accounting.ledger, m31, 0, -3600, error, sizeof(error)));
+	ASSERT_EQ_INT(ACCOUNT_NO_SEMESTER, scheduler_task_deferred(&model, task, model.now, NULL, 0));
+	ASSERT_FALSE(scheduler_all_tasks_finished(&model));
+	// a task of an unknown project waits for nothing
+	strcpy(task->header.project, "Galaxies");
+	task->account_generation = 0;
+	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
+	accounting.enabled = false;
+}
+
+static void test_accounting_rows(void) {
+	reset(T_NOVEMBER_NOON);
+	time_t now = T_NOVEMBER_NOON + 3600;
+	model.now = now;
+	char row[SCHEDULER_TASK_ROW_TEST_SIZE], flags[96];
+	scheduler_task *task = add(0, "// @task M31\n// @priority high 70\n// @duration 75\n// @project m31\n", 1);
+	task->id = 12;
+	// accounting off: the base layout, @project not shown
+	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#12 | M31 | QUEUED | - | high 70 | 0/1 | 0 | 1h15 set | - | - | - | -", row);
+	accounting_on(now - 86400);
+	scheduler_task_row(&model, task, "2026-12-01T21:55:00Z", NULL, row, sizeof(row));
+	ASSERT_STREQ("#12 | M31 | PLANNED | - | high 70 | 0/1 | 0 | 1h15 set | 2026-12-01T21:55:00Z | - | - | m31 | -", row);
+	// a deferred task: DEFERRED, the block as a flag instead of unplanned and its reason
+	// an edit of the task forgets its cached project, as scheduler_task_edit() does
+	snprintf(task->header.project, sizeof(task->header.project), "Comets");
+	task->account_generation = 0;
+	task->unplanned = true;
+	strcpy(task->unplanned_reason, "no time left tonight");
+	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#12 | M31 | DEFERRED | hours exhausted | high 70 | 0/1 | 0 | 1h15 set | - | - | - | Comets | project 'Comets' hours exhausted in semester '2026B' (-1h00)", row);
+	task->unplanned = false;
+	// a project without hours in the current semester
+	int comets = scheduler_projects_find(&accounting.projects, "Comets");
+	scheduler_allocation kept = accounting.ledger.cells[comets][0];
+	memset(&accounting.ledger.cells[comets][0], 0, sizeof(scheduler_allocation));
+	scheduler_task_flags(&model, task, flags, sizeof(flags));
+	ASSERT_STREQ("no hours", flags);
+	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#12 | M31 | DEFERRED | no hours | high 70 | 0/1 | 0 | 1h15 set | - | - | - | Comets | project 'Comets' has no hours in semester '2026B'", row);
+	accounting.ledger.cells[comets][0] = kept;
+	*task->header.project = 0;
+	task->account_generation = 0;
+	scheduler_task_flags(&model, task, flags, sizeof(flags));
+	ASSERT_STREQ("no project", flags);
+	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#12 | M31 | DEFERRED | no project | high 70 | 0/1 | 0 | 1h15 set | - | - | - | - | no project given, the accounting runs only tasks of known projects", row);
+	// a disabled, finished or running task is not shown deferred
+	task->header.enabled = false;
+	ASSERT_STREQ("DISABLED", scheduler_task_status(&model, task, false));
+	task->header.enabled = true;
+	task->state = TASK_DONE;
+	ASSERT_STREQ("DONE", scheduler_task_status(&model, task, false));
+	task->state = TASK_RUNNING;
+	ASSERT_STREQ("RUNNING", scheduler_task_status(&model, task, false));
+	ASSERT_STREQ("ID | NAME | STATE | FLAGS | PRIORITY | RUNS | RETRIES | DURATION | NEXT | LAST | TARGET_TYPE | PROJECT | REASON", SCHEDULER_TASKS_ACCOUNTING_HEADER);
+}
+
+// a '|' of @project is shown as '/' in the PROJECT column, so the row keeps the 13 columns of its header; the task text keeps it and the project stays unknown
+static int separated_columns(const char *row) {
+	int count = 1;
+	for (const char *c = strstr(row, " | "); c != NULL; c = strstr(c + 3, " | ")) {
+		count++;
+	}
+	return count;
+}
+
+static void test_accounting_project_with_bar(void) {
+	reset(T_NOVEMBER_NOON);
+	time_t now = T_NOVEMBER_NOON + 3600;
+	model.now = now;
+	char row[SCHEDULER_TASK_ROW_TEST_SIZE];
+	scheduler_task *task = add(0, "// @task M31\n// @duration 75\n// @project A | B\n", 1);
+	task->id = 12;
+	ASSERT_STREQ("A | B", task->header.project);
+	accounting_on(now - 86400);
+	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#12 | M31 | DEFERRED | unknown project | normal 50 | 0/1 | 0 | 1h15 set | - | - | - | A / B | project 'A | B' is not known", row);
+	ASSERT_EQ_INT(separated_columns(SCHEDULER_TASKS_ACCOUNTING_HEADER), separated_columns(row) - 1);
+	ASSERT_STREQ("A | B", task->header.project);
+}
+
+static void test_accounting_plan_input(void) {
+	reset(T_NOVEMBER_NOON);
+	time_t now = T_NOVEMBER_NOON + 3600;
+	model.now = now;
+	static scheduler_plan_task plan_tasks[MAX_TASKS];
+	int plan_slots[MAX_TASKS];
+	add(0, "// @task M31\n// @project M31\n", 1);
+	add(1, "// @task Comet\n// @project Comets\n", 2);
+	add(2, "// @task None\n", 3);
+	// accounting off: no budgets
+	ASSERT_EQ_INT(3, scheduler_plan_input(&model, now, 0, plan_tasks, plan_slots));
+	for (int i = 0; i < 3; i++) {
+		ASSERT_EQ_INT(0, plan_tasks[i].account);
+		ASSERT_TRUE(plan_tasks[i].latest_end == 0);
+		ASSERT_TRUE(plan_tasks[i].selectable);
+	}
+	accounting_on(now - 86400);
+	semester_at(now - 86400, now + 30 * 86400);
+	ASSERT_EQ_INT(3, scheduler_plan_input(&model, now, 0, plan_tasks, plan_slots));
+	ASSERT_EQ_INT(scheduler_projects_find(&accounting.projects, "M31") + 1, plan_tasks[0].account);
+	ASSERT_TRUE(plan_tasks[0].account_left == 20 * 3600);
+	// the first second after END
+	ASSERT_TRUE(plan_tasks[0].latest_end == now + 30 * 86400 + 1);
+	ASSERT_TRUE(plan_tasks[0].selectable);
+	// the deferred tasks get no new runs and no budget
+	ASSERT_FALSE(plan_tasks[1].selectable);
+	ASSERT_EQ_INT(0, plan_tasks[1].account);
+	ASSERT_FALSE(plan_tasks[2].selectable);
+	// the running task keeps its budget, its time is reserved against its project
+	tasks[1].state = TASK_RUNNING;
+	model.current = 1;
+	model.phase = RUN_RUNNING;
+	model.run_start = now - 600;
+	ASSERT_EQ_INT(3, scheduler_plan_input(&model, now, 0, plan_tasks, plan_slots));
+	ASSERT_TRUE(plan_tasks[1].running);
+	ASSERT_EQ_INT(scheduler_projects_find(&accounting.projects, "Comets") + 1, plan_tasks[1].account);
+	ASSERT_TRUE(plan_tasks[1].account_left == -3600);
+}
+
 int main(void) {
 	indigo_test_case cases[] = {
 		{ "hook_kinds", test_hook_kinds },
@@ -2220,6 +2516,13 @@ int main(void) {
 		{ "held_for_rising_urgent", test_held_for_rising_urgent },
 		{ "held_for_urgent_conditions", test_held_for_urgent_conditions },
 		{ "refresh_waiting_held", test_refresh_waiting_held },
+		{ "accounting_deferred_selection", test_accounting_deferred_selection },
+		{ "accounting_urgent_and_hooks", test_accounting_urgent_and_hooks },
+		{ "accounting_all_finished", test_accounting_all_finished },
+		{ "accounting_next_semester_keeps_running", test_accounting_next_semester_keeps_running },
+		{ "accounting_rows", test_accounting_rows },
+		{ "accounting_project_with_bar", test_accounting_project_with_bar },
+		{ "accounting_plan_input", test_accounting_plan_input },
 	};
 	return indigo_run_tests("test_agent_scheduler_select", cases, sizeof(cases) / sizeof(cases[0]));
 }

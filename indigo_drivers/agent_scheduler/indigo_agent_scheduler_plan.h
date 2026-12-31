@@ -49,6 +49,10 @@ extern "C" {
  */
 #define SCHEDULER_VISIBILITY_BUDGET	20000000L
 
+/** The most accounts of a plan, the projects of the accounting.
+ */
+#define SCHEDULER_PLAN_MAX_ACCOUNTS	256
+
 /** A task as the plan sees it.
  */
 typedef struct {
@@ -69,6 +73,10 @@ typedef struct {
 	// the measured sky conditions as they are now, assumed to persist: the task is blocked by them for the whole plan, or its seeing allows a start only up to this airmass of its target (0 for no limit, see scheduler_conditions_seeing_airmass())
 	bool conditions_blocked;
 	double seeing_airmass;
+	// the project time accounting, all 0 for a task that is not accounted, which leaves the plans as without the accounting: the account (project slot + 1, at most SCHEDULER_PLAN_MAX_ACCOUNTS), the REMAINING of its project in seconds, the same in every task of the account, and the latest end of a run, the first second after the END of the current semester (0 for an open semester). A run starts only while the balance of its account is above 0, see indigo_scheduler_plan_with_hooks() and indigo_scheduler_plan_visibility()
+	int account;
+	long long account_left;
+	time_t latest_end;
 } scheduler_plan_task;
 
 /** A hook run expected at a time, for example at the start of the night. A running hook (it has to precede the other hooks) started at time; it ends at time + duration, but not earlier than a minute from now.
@@ -150,7 +158,7 @@ extern bool indigo_scheduler_run_flips(const scheduler_sky_grid *sky, const sche
  */
 extern double indigo_scheduler_flip_loss(const scheduler_sky_grid *sky, const scheduler_target_grid *target, const scheduler_header *header, time_t start, int duration, const scheduler_flip *flip);
 
-/** Simulate the scheduling of tasks from now until end, assuming every run takes its duration and succeeds. A task that is not urgent starts only when its run ends before the next forecast start of an urgent task, see indigo_scheduler_run_interrupted(); when no task fits, the plan is idle until then. A running task that is not urgent and has no running_to_end ends at that start when it is due before its end, and is planned again after its retry delay, or not with @preempted fail. A task that becomes available again after a repeat or retry delay queues behind the urgent tasks already waiting, as in the scheduler. Returns the number of runs stored, at most max_runs.
+/** Simulate the scheduling of tasks from now until end, assuming every run takes its duration and succeeds. A task that is not urgent starts only when its run ends before the next forecast start of an urgent task, see indigo_scheduler_run_interrupted(); when no task fits, the plan is idle until then. A running task that is not urgent and has no running_to_end ends at that start when it is due before its end, and is planned again after its retry delay, or not with @preempted fail. A task that becomes available again after a repeat or retry delay queues behind the urgent tasks already waiting, as in the scheduler. An accounted task starts only while the balance of its account, its account_left less the running run (unless it is interrupted) and the runs planned before, is above 0, and only when its run ends at or before its latest_end; the run need not fit into the balance. Returns the number of runs stored, at most max_runs.
  */
 extern int indigo_scheduler_plan(const scheduler_sky_grid *sky, const scheduler_plan_task *tasks, int count, time_t now, time_t end, double setting_weight, double altitude_weight, scheduler_plan_run *runs, int max_runs);
 
@@ -158,13 +166,17 @@ extern int indigo_scheduler_plan(const scheduler_sky_grid *sky, const scheduler_
  */
 extern int indigo_scheduler_plan_with_hooks(const scheduler_sky_grid *sky, const scheduler_plan_task *tasks, int count, const scheduler_plan_hook *hooks, int hook_count, time_t now, time_t end, double setting_weight, double altitude_weight, scheduler_plan_run *runs, int max_runs);
 
-/** The night plan of the VISIBILITY strategy, with the same inputs and runs as indigo_scheduler_plan_with_hooks(). It never plans fewer task runs than the COMPACT plan, starts from its runs, adds the runs COMPACT leaves out where they fit, and chooses their order and start times, on whole UTC minutes, so that the summed run quality weighted by the run duration is highest. Runs of urgent tasks keep their COMPACT start and no other run is in progress then. The COMPACT plan is returned when no arrangement is better. previous (may be NULL) is the rest of the last VISIBILITY plan, with task indexes into tasks; it seeds the search and wins ties. With their starts, passed while no input of the plan changed, it is kept unless a plan with more task runs is found, also when the COMPACT plan has a higher value at the same runs, and with the same runs in the same order and starts that are still valid it keeps those starts exactly, so a plan computed again while nothing changes does not move. Without starts (0) it is replaced by a plan with a higher value, as a new plan. flip (may be NULL) adds the cost of a meridian flip to every run that is not urgent. info (may be NULL) tells what was decided.
+/** The night plan of the VISIBILITY strategy, with the same inputs and runs as indigo_scheduler_plan_with_hooks(). It never plans fewer task runs than the COMPACT plan, starts from its runs, adds the runs COMPACT leaves out where they fit, and chooses their order and start times, on whole UTC minutes, so that the summed run quality weighted by the run duration is highest. Runs of urgent tasks keep their COMPACT start and no other run is in progress then. The COMPACT plan is returned when no arrangement is better. previous (may be NULL) is the rest of the last VISIBILITY plan, with task indexes into tasks; it seeds the search and wins ties. With their starts, passed while no input of the plan changed, it is kept unless a plan with more task runs is found, also when the COMPACT plan has a higher value at the same runs, and with the same runs in the same order and starts that are still valid it keeps those starts exactly, so a plan computed again while nothing changes does not move. Without starts (0) it is replaced by a plan with a higher value, as a new plan. flip (may be NULL) adds the cost of a meridian flip to every run that is not urgent. A set of runs is feasible only when, for every account, its planned runs less the shortest of them stay below the balance after the running run, which holds in every order the runs may take; a COMPACT plan that breaks this rule leaves no arrangement and is returned as it is. info (may be NULL) tells what was decided.
  */
 extern int indigo_scheduler_plan_visibility(const scheduler_sky_grid *sky, const scheduler_plan_task *tasks, int count, const scheduler_plan_hook *hooks, int hook_count, time_t now, time_t end, double setting_weight, double altitude_weight, const scheduler_flip *flip, const scheduler_plan_run *previous, int previous_count, scheduler_plan_run *runs, int max_runs, scheduler_plan_info *info);
 
 /** Where a plan of stored runs was cut off by its run limit max_runs before end: the latest end of its task runs, 0 when the plan was not cut. A plan is cut when it holds max_runs runs not counting the final hooks that start at or after end, which are added after the simulation ended at end. A task left out of a cut plan was left out by the limit only when it can still start between the cut and end.
  */
 extern time_t indigo_scheduler_plan_cut(const scheduler_plan_run *runs, int stored, int max_runs, time_t end);
+
+/** Whether one more run of task i would break the budget of its account given the stored runs of the plan: COMPACT (visibility false) when the balance after the running run, unless it is interrupted, and the planned runs of the account is 0 or less; VISIBILITY when the planned runs of the account with one more run of task i, less the shortest of them, are not below the balance after the running run. False for a task that is not accounted.
+ */
+extern bool indigo_scheduler_plan_account_full(const scheduler_plan_task *tasks, int count, const scheduler_plan_run *runs, int stored, int i, bool visibility);
 
 /** The best start times of the VISIBILITY plan for task runs in a fixed order, given as task indexes into tasks, without urgent runs; for tests. Stores the starts and returns the summed quality weighted by the run duration, or -1 when the order has no feasible arrangement.
  */

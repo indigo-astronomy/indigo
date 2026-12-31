@@ -165,6 +165,11 @@
     <ClCompile Include="indigo_agent_scheduler_plan.c" />
     <ClCompile Include="indigo_agent_scheduler_night.c" />
     <ClCompile Include="indigo_agent_scheduler_task.c" />
+    <ClCompile Include="indigo_agent_scheduler_accounting.c" />
+    <ClCompile Include="indigo_agent_scheduler_accounting_props.c" />
+    <ClCompile Include="indigo_agent_scheduler_ledger.c" />
+    <ClCompile Include="indigo_agent_scheduler_projects.c" />
+    <ClCompile Include="indigo_agent_scheduler_semesters.c" />
     <ClCompile Include="indigo_agent_scheduler_history.c" />
     <ClCompile Include="indigo_agent_scheduler_records.c" />
     <ClCompile Include="indigo_agent_scheduler_script.c" />
@@ -191,6 +196,11 @@
     <ClInclude Include="indigo_agent_scheduler_plan.h" />
     <ClInclude Include="indigo_agent_scheduler_night.h" />
     <ClInclude Include="indigo_agent_scheduler_task.h" />
+    <ClInclude Include="indigo_agent_scheduler_accounting.h" />
+    <ClInclude Include="indigo_agent_scheduler_accounting_props.h" />
+    <ClInclude Include="indigo_agent_scheduler_ledger.h" />
+    <ClInclude Include="indigo_agent_scheduler_projects.h" />
+    <ClInclude Include="indigo_agent_scheduler_semesters.h" />
     <ClInclude Include="indigo_agent_scheduler_history.h" />
     <ClInclude Include="indigo_agent_scheduler_records.h" />
     <ClInclude Include="indigo_agent_scheduler_script.h" />
