@@ -1,0 +1,555 @@
+{
+  "schema_version": 1,
+  "ticket_id": "68781908-793f-418f-a876-56ca18143e89",
+  "revision": 31,
+  "title": "Prove Planner COMPACT placement equivalence in Lean 4",
+  "description": "Add indigo_drivers/agent_planner/proofs/CompactPlacement.lean and register it in the Xcode proofs group as text only. Prove that the non-aborted place_compact algorithm, including exhausted candidate skipping and jumps to the next start, produces the same task and start sequence as a second-by-second reference with no exhaustion cache. Account for repeated slots, spacing, growing occupied intervals and priority levels with a common deterministic selection rule. Reuse EarliestStart.lean, document C correspondence, assumptions and replay instructions, and check the proof with Lean 4.37.1. No global optimality claim or production changes.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-31T10:24:28.425172Z",
+  "status": "closed",
+  "branch": "ticket/68781908-793f-418f-a876-56ca18143e89",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "a6551d89-2590-484a-a6a7-f6b26ef35412",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "df9be553-7f93-4332-bc5a-dc1bf6188a8e",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T10:26:06.757090Z",
+          "last_activity_at": "2026-12-31T10:31:24.410776Z",
+          "ended_at": "2026-12-31T10:31:24.410776Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 317653.686,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T10:26:06.757090Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/68781908-793f-418f-a876-56ca18143e89"
+        },
+        {
+          "at": "2026-12-31T10:31:24.410776Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 317653.686,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "10fb7e81-0e5c-4988-8b7e-060168c9894b",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d7ca477f-be77-440f-8f78-324895de93d3",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T10:31:24.410965Z",
+          "last_activity_at": "2026-12-31T10:32:11.115534Z",
+          "ended_at": "2026-12-31T10:32:11.115534Z",
+          "outcome": {
+            "summary": "Reviewed indigo_drivers/agent_planner/proofs/CompactPlacement.lean:112-449 against indigo_drivers/agent_planner/indigo_agent_planner_plan.c:136-152,345-370,411-428,530-592. Checked sorted occupancy, slot and spacing updates, cache soundness, minimum jumps, tie order, idle ticks and priority resets. Verified text-only registration at indigo.xcodeproj/project.pbxproj:6059,17456. Relied on recorded strict Lean 4.37.1 replay, standard axioms, Xcode lint and whitespace results for d252e5bc73a3 and the bounded comparison notes. Equivalence concerns the non-aborted models given ordered priority slices, stable comparison and representable arithmetic. C execution, scoring, sorting, later planning and global optimality remain outside the proof.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 46704.569,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T10:31:24.410965Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T10:32:11.115534Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed indigo_drivers/agent_planner/proofs/CompactPlacement.lean:112-449 against indigo_drivers/agent_planner/indigo_agent_planner_plan.c:136-152,345-370,411-428,530-592. Checked sorted occupancy, slot and spacing updates, cache soundness, minimum jumps, tie order, idle ticks and priority resets. Verified text-only registration at indigo.xcodeproj/project.pbxproj:6059,17456. Relied on recorded strict Lean 4.37.1 replay, standard axioms, Xcode lint and whitespace results for d252e5bc73a3 and the bounded comparison notes. Equivalence concerns the non-aborted models given ordered priority slices, stable comparison and representable arithmetic. C execution, scoring, sorting, later planning and global optimality remain outside the proof."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed indigo_drivers/agent_planner/proofs/CompactPlacement.lean:112-449 against indigo_drivers/agent_planner/indigo_agent_planner_plan.c:136-152,345-370,411-428,530-592. Checked sorted occupancy, slot and spacing updates, cache soundness, minimum jumps, tie order, idle ticks and priority resets. Verified text-only registration at indigo.xcodeproj/project.pbxproj:6059,17456. Relied on recorded strict Lean 4.37.1 replay, standard axioms, Xcode lint and whitespace results for d252e5bc73a3 and the bounded comparison notes. Equivalence concerns the non-aborted models given ordered priority slices, stable comparison and representable arithmetic. C execution, scoring, sorting, later planning and global optimality remain outside the proof.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 46704.569,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "5e485fbd-d08c-4925-a2c4-11c5ef58dae7",
+      "event": "ticket/created",
+      "at": "2026-12-31T10:24:28.425932Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "beaaf0d9-2996-4b8b-846d-8c16789e730b",
+      "event": "ticket/confirmed",
+      "at": "2026-12-31T10:26:00.599190Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "e80db6fb-5382-4fde-b585-dc987d82c629",
+      "event": "task/progress",
+      "at": "2026-12-31T10:26:06.757424Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a6551d89-2590-484a-a6a7-f6b26ef35412",
+      "text": "Implementation started on branch ticket/68781908-793f-418f-a876-56ca18143e89"
+    },
+    {
+      "event_id": "314064be-66b2-4014-b82e-ac40d07b544d",
+      "event": "ticket/started",
+      "at": "2026-12-31T10:26:06.759125Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/68781908-793f-418f-a876-56ca18143e89",
+      "base": "master"
+    },
+    {
+      "event_id": "cc72490d-c931-4bed-9497-035e01b7f0c4",
+      "event": "task/progress",
+      "at": "2026-12-31T10:26:29.750092Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a6551d89-2590-484a-a6a7-f6b26ef35412",
+      "text": "Launched implementer and preparing independent per-second comparison against C place_compact.",
+      "attempt_id": "df9be553-7f93-4332-bc5a-dc1bf6188a8e",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "cfccfca6-0c1a-4817-a675-9437cc0def40",
+      "event": "task/progress",
+      "at": "2026-12-31T10:26:33.386326Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a6551d89-2590-484a-a6a7-f6b26ef35412",
+      "text": "Reading place_compact, the exhaustive reference and EarliestStart. Plan to check Lean with warnings as errors, inspect axioms, lint the Xcode project and run configured checks.",
+      "attempt_id": "df9be553-7f93-4332-bc5a-dc1bf6188a8e",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "68539201-6a46-435a-a216-87d0cbd3a014",
+      "event": "task/progress",
+      "at": "2026-12-31T10:27:04.884032Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a6551d89-2590-484a-a6a7-f6b26ef35412",
+      "text": "Building EarliestStart in a temporary directory and testing Lean proof fragments with strict warnings."
+    },
+    {
+      "event_id": "d3deed38-9449-4848-8f3d-8c035ecab7b4",
+      "event": "task/progress",
+      "at": "2026-12-31T10:27:29.658775Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a6551d89-2590-484a-a6a7-f6b26ef35412",
+      "text": "C COMPACT matched a per-second oracle on 20,000 synthetic cases and 82,954 placements."
+    },
+    {
+      "event_id": "67199a44-5f1c-45e1-bd38-5667bca14155",
+      "event": "ticket/note",
+      "at": "2026-12-31T10:27:29.771044Z",
+      "actor": "human/Peter Polakovic",
+      "text": "The owner authorized closing, merging to master and pushing to origin/master after checks and review. A temporary C harness compiled the ticket source and compared place_compact with a second-by-second reference (180-second grid, synthetic ordered spans, fixed busy bitmap, RESUME and urgency, no exhausted cache, shared compare_candidates, neutral altitude quality). All task counts and start times matched in 20,000 seeded cases, including 11,917 multi-priority cases, 25,070 repeated placements and 80,943 exhausted candidates. These bounded tests supplement the model proof.",
+      "tokens": null
+    },
+    {
+      "event_id": "318edda9-55e9-4b9b-b951-22e94e49f3b3",
+      "event": "task/progress",
+      "at": "2026-12-31T10:27:56.167818Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a6551d89-2590-484a-a6a7-f6b26ef35412",
+      "text": "Collecting C placement traces for direct Lean comparison with deterministic priority ties."
+    },
+    {
+      "event_id": "66ac214d-6ee8-4faf-8f72-131c9eb7bf24",
+      "event": "task/progress",
+      "at": "2026-12-31T10:28:19.709141Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a6551d89-2590-484a-a6a7-f6b26ef35412",
+      "text": "Implementing sorted occupation, slot updates, the active-level cache and minimum start lemmas."
+    },
+    {
+      "event_id": "352580e7-8bcc-4081-b004-6a6abdcfae47",
+      "event": "task/progress",
+      "at": "2026-12-31T10:28:55.136532Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a6551d89-2590-484a-a6a7-f6b26ef35412",
+      "text": "Adding the optimized and exhaustive level loops and checking their Lean termination proofs."
+    },
+    {
+      "event_id": "1961843b-2f77-45ac-b0dd-ae1e11c8304e",
+      "event": "task/progress",
+      "at": "2026-12-31T10:29:36.549678Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a6551d89-2590-484a-a6a7-f6b26ef35412",
+      "text": "Proving the idle-interval lemma and equivalence by induction on the seconds left in each level."
+    },
+    {
+      "event_id": "1c0dfd4a-0e4e-4404-a27c-19b65f5a1bce",
+      "event": "task/progress",
+      "at": "2026-12-31T10:30:04.961786Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a6551d89-2590-484a-a6a7-f6b26ef35412",
+      "text": "Removed duplicate cache evaluation in the Lean model. C and both Lean paths matched for 3,516 placements."
+    },
+    {
+      "event_id": "31dda138-2066-4f53-99d1-61370c3882b0",
+      "event": "ticket/note",
+      "at": "2026-12-31T10:30:05.079941Z",
+      "actor": "human/Peter Polakovic",
+      "text": "The first direct evaluation of the Lean model was stopped due to repeated cache evaluation. After the implementer simplified refresh, the C placement trace and both Lean algorithms agreed in all 512 generated 180-second scenarios (3,516 placements, 302 multi-level plans, 235 with an urgent reservation). Ties were resolved by ascending task ID using identical spans, durations, neutral quality and creation time within each scenario.",
+      "tokens": null
+    },
+    {
+      "event_id": "d4db1d0e-0b8d-4342-92ba-444842446b5f",
+      "event": "task/progress",
+      "at": "2026-12-31T10:30:15.003651Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a6551d89-2590-484a-a6a7-f6b26ef35412",
+      "text": "Adding replay and C mapping, placement examples and Xcode text reference; checking Lean examples."
+    },
+    {
+      "event_id": "55b624c2-9e21-4dda-9bae-43fffc7f3b6b",
+      "event": "task/progress",
+      "at": "2026-12-31T10:31:05.143120Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a6551d89-2590-484a-a6a7-f6b26ef35412",
+      "text": "Replaying the C traces against the documented Lean model with the boundary examples."
+    },
+    {
+      "event_id": "525584c3-e0be-4f4a-bd4b-8f4362a006de",
+      "event": "task/progress",
+      "at": "2026-12-31T10:31:06.129048Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a6551d89-2590-484a-a6a7-f6b26ef35412",
+      "text": "Check command-1 started: set -e; plutil -lint indigo.xcodeproj/project.pbxproj; cd indigo_drivers/agent_planner/proofs; export PATH=\"$HOME/.elan/toolchains/leanprover--lean4--"
+    },
+    {
+      "event_id": "c4385e7b-a695-4594-95e8-8feae21f87ec",
+      "event": "task/progress",
+      "at": "2026-12-31T10:31:07.189307Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a6551d89-2590-484a-a6a7-f6b26ef35412",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "381211b1-1979-4e21-8827-a314dd6cbd32",
+      "event": "check/passed",
+      "at": "2026-12-31T10:31:07.191598Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "e231c3e33909bc176af49fddb82bab4659a69159",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "09bd5d31-e376-4073-80b2-584492e36177",
+      "event": "task/progress",
+      "at": "2026-12-31T10:31:13.340183Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a6551d89-2590-484a-a6a7-f6b26ef35412",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "8a18845a-cf1a-465a-a228-6be4a68215b4",
+      "event": "task/progress",
+      "at": "2026-12-31T10:31:13.365374Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a6551d89-2590-484a-a6a7-f6b26ef35412",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "6c2df132-d660-4d3b-9530-e5bf969d1207",
+      "event": "check/passed",
+      "at": "2026-12-31T10:31:13.367386Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "e231c3e33909bc176af49fddb82bab4659a69159",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "e6ab9c2f-91e5-4bf6-8221-068102f2293c",
+      "event": "task/progress",
+      "at": "2026-12-31T10:31:17.205413Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a6551d89-2590-484a-a6a7-f6b26ef35412",
+      "text": "Lean 4.37.1 strict replay passed both examples and full-state and sequence theorems using only propext, Classical.choice and Quot.sound. Xcode lint and the selected whitespace check passed on d252e5bc73a3. Model scope assumes the sorted levels and deterministic comparison. No production changes."
+    },
+    {
+      "event_id": "15d7c8c2-05a4-4fc8-a111-7397a7d0d157",
+      "event": "task/progress",
+      "at": "2026-12-31T10:31:24.411063Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "10fb7e81-0e5c-4988-8b7e-060168c9894b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "a1441593-6361-49f7-9190-ef8fbb0e3eb5",
+      "event": "review/started",
+      "at": "2026-12-31T10:31:24.412962Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "3a58dabb-2761-4a91-94a9-74c75785d62a",
+      "event": "task/progress",
+      "at": "2026-12-31T10:31:37.149372Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "10fb7e81-0e5c-4988-8b7e-060168c9894b",
+      "text": "Launched independent review of the COMPACT loop proof, its C mapping and Xcode entry.",
+      "attempt_id": "d7ca477f-be77-440f-8f78-324895de93d3",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "472e534e-b0cb-4b82-9b6c-526945678bf3",
+      "event": "task/progress",
+      "at": "2026-12-31T10:31:44.808388Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "10fb7e81-0e5c-4988-8b7e-060168c9894b",
+      "text": "Reviewing the Lean equivalence theorem, helper invariants and Xcode registration.",
+      "attempt_id": "d7ca477f-be77-440f-8f78-324895de93d3",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c0645938-dd81-470f-a440-f9da1cb1c1b3",
+      "event": "task/progress",
+      "at": "2026-12-31T10:31:53.934917Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "10fb7e81-0e5c-4988-8b7e-060168c9894b",
+      "text": "Matching the cache, comparison, placement and level transitions to the C implementation."
+    },
+    {
+      "event_id": "e3194599-22a0-410c-9e51-d4dbf0f85d2f",
+      "event": "task/progress",
+      "at": "2026-12-31T10:32:10.901597Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "10fb7e81-0e5c-4988-8b7e-060168c9894b",
+      "text": "Confirmed the checked tree and standard Lean axioms. The model assumes a fixed comparison."
+    },
+    {
+      "event_id": "2034a4d4-722f-4697-91a3-bc975e9a50e5",
+      "event": "task/progress",
+      "at": "2026-12-31T10:32:11.115625Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "10fb7e81-0e5c-4988-8b7e-060168c9894b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "e8a13219-6c83-41d4-b5e9-d9caef591c35",
+      "event": "review/passed",
+      "at": "2026-12-31T10:32:11.116949Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "10fb7e81-0e5c-4988-8b7e-060168c9894b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e231c3e33909bc176af49fddb82bab4659a69159",
+      "returned": 0
+    },
+    {
+      "event_id": "9ea5d210-d496-40f1-8ef6-676301b463f2",
+      "event": "ticket/closed",
+      "at": "2026-12-31T10:32:21.393584Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-31T10:32:21.393553Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "8fc9ccf95d300312db74de25ffa49e38f131e195"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "command-1",
+        "command": "set -e; plutil -lint indigo.xcodeproj/project.pbxproj; cd indigo_drivers/agent_planner/proofs; export PATH=\"$HOME/.elan/toolchains/leanprover--lean4---v4.37.1/bin:$PATH\"; lean --version; out=$(mktemp -d); lean -DwarningAsError=true -o \"$out/EarliestStart.olean\" EarliestStart.lean; LEAN_PATH=\"$out\" lean -DwarningAsError=true CompactPlacement.lean",
+        "commit": "e231c3e33909bc176af49fddb82bab4659a69159",
+        "tree": "d252e5bc73a3a95992985792ed911b56f643bbdd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T10:31:07.188337Z",
+        "duration_s": 1.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/68781908-793f-418f-a876-56ca18143e89/d252e5bc73a3-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e231c3e33909bc176af49fddb82bab4659a69159",
+        "tree": "d252e5bc73a3a95992985792ed911b56f643bbdd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T10:31:13.364618Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/68781908-793f-418f-a876-56ca18143e89/d252e5bc73a3-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed indigo_drivers/agent_planner/proofs/CompactPlacement.lean:112-449 against indigo_drivers/agent_planner/indigo_agent_planner_plan.c:136-152,345-370,411-428,530-592. Checked sorted occupancy, slot and spacing updates, cache soundness, minimum jumps, tie order, idle ticks and priority resets. Verified text-only registration at indigo.xcodeproj/project.pbxproj:6059,17456. Relied on recorded strict Lean 4.37.1 replay, standard axioms, Xcode lint and whitespace results for d252e5bc73a3 and the bounded comparison notes. Equivalence concerns the non-aborted models given ordered priority slices, stable comparison and representable arithmetic. C execution, scoring, sorting, later planning and global optimality remain outside the proof.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "e231c3e33909bc176af49fddb82bab4659a69159",
+        "tree": "d252e5bc73a3a95992985792ed911b56f643bbdd",
+        "at": "2026-12-31T10:32:11.115417Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-31T10:27:29.769787Z",
+        "actor": "human/Peter Polakovic",
+        "text": "The owner authorized closing, merging to master and pushing to origin/master after checks and review. A temporary C harness compiled the ticket source and compared place_compact with a second-by-second reference (180-second grid, synthetic ordered spans, fixed busy bitmap, RESUME and urgency, no exhausted cache, shared compare_candidates, neutral altitude quality). All task counts and start times matched in 20,000 seeded cases, including 11,917 multi-priority cases, 25,070 repeated placements and 80,943 exhausted candidates. These bounded tests supplement the model proof.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T10:30:05.078276Z",
+        "actor": "human/Peter Polakovic",
+        "text": "The first direct evaluation of the Lean model was stopped due to repeated cache evaluation. After the implementer simplified refresh, the C placement trace and both Lean algorithms agreed in all 512 generated 180-second scenarios (3,516 placements, 302 multi-level plans, 235 with an urgent reservation). Ties were resolved by ascending task ID using identical spans, durations, neutral quality and creation time within each scenario.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "8fc9ccf95d300312db74de25ffa49e38f131e195",
+      "tree": "d252e5bc73a3a95992985792ed911b56f643bbdd",
+      "base": "master",
+      "at": "2026-12-31T10:32:21.303203Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-31T10:24:28.425172Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-31T10:26:00.598978Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 364358.255,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 37,
+    "sha256": "c8e91f751c169d31914be42d42858e834bd57cc3421d0685260e813684f800cc"
+  }
+}
