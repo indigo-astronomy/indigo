@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "697b41d0-3304-4fd6-8fd9-56650dbd897a",
+  "revision": 1,
+  "title": "Verify Planner Agent with 20 additional Lean proofs",
+  "description": "One umbrella ticket for the 20 requested Lean 4 proof modules under indigo_drivers/agent_planner/proofs. Organize work in four parts and retain EarliestStart, UrgentReservationMerge and CompactPlacement.\n1. Planning: UrgentForecast (forecast order and earliest times), AltitudePreservation (per-task counts and write-back), AltitudeFeasibility (moves and exchanges preserve constraints), AltitudeTermination (budget and termination), PlanStability (kept placements), ResumePreservation (no loss of placements).\n2. Time: FeasibleSpans (sampled grid intervals), NightWindow (midnight wrap), SpacingAndRetry (start bounds), MeridianFlip (integer decision boundaries).\n3. Task lifecycle: ExecutionCounts (consistent counts), ExecutionTransitions (allowed changes), RetryBudget (bounded automatic retries), WindowExpiry (expiry and restoration), RecordAssignment (one-to-one slot assignment), AbortRollback (snapshot restoration).\n4. Executor: UrgentDispatch (avoid forecast interruption), SafetyHold (delay and blocking), HookOrdering (order and uniqueness), ExecutionOutcome (outcome classification), RestartReconciliation (interrupted executions on restart).\nUse the corresponding .lean filenames, shared definitions and substantive checked theorems linked to the current C implementation and DESIGN.md. Record assumptions, limits and replay instructions. Provide a single verification command for all 23, enforce no sorry or unsupported axioms, perform C vs Lean comparisons and independent review. Register persistent files in Xcode as navigator items only. Exclude runtime changes, hardware claims and proofs of continuous astronomical accuracy. Report any mismatch honestly.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-31T10:38:19.756381Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "7b8995e8-8771-4df3-a72a-6157e3a4f623",
+      "event": "ticket/created",
+      "at": "2026-12-31T10:38:19.758219Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-31T10:38:19.756381Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "3682c376fee5ba6b836e4af3fb4413defe9ce70d5a7b3d101193dc0083cf8317"
+  }
+}
