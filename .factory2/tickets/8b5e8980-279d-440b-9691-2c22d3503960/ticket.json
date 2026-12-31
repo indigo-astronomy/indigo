@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "8b5e8980-279d-440b-9691-2c22d3503960",
+  "revision": 1,
+  "title": "Verify eight Platesolver Agent algorithms with Lean 4",
+  "description": "One ticket for all eight formal verification areas of the native Platesolver Agent and both findings from the initial investigation. Use Lean 4 under indigo_drivers/agent_platesolver/proofs, following the Planner Agent proof conventions. Link each model to its C functions in indigo_solver.c, indigo_solver_utils.c, indigo_solver_healpix.c and indigo_agent_platesolver.c and the relevant contract in doc/PLATESOLVER.md.\n\n1. QuadBucketSearch. Prove packed code round trips after clamping, including signed hy4, prefix-sum bucket bounds and membership, and equivalence of the pre-voting bucket search to an exhaustive search with component tolerance ±1, valid star references and cone mask. State index consistency assumptions and account for truncation and abort.\n2. QuadVoting. Prove each unordered pair of quad matches sharing one or more identical star correspondences contributes exactly one vote to each. Verify best-scale selection including ties, no votes and the strict relative tolerance.\n3. StarMatching. Prove vote counts for the processed prefix, one-to-one output and maximal greedy matching on retained pairs. Account for capacity and equal votes, without claiming maximum weight.\n4. QuadCanonicalization. Prove geometric bounds, baseline scaling and invariance under translation, rotation, positive uniform scaling, reflection and permutation under explicit nondegeneracy and ordering assumptions. Verify variant enumeration, canonical first, duplicate elimination and the eight-code bound. Cover tied longest pairs, quantization and ambiguous ordering separately. For (0,0), (8,0), (2,1), (2,-2), reflection across the x axis exchanges the first two codes while preserving the variant set in the existing build. Add a regression for this example and qualify the documentation accordingly.\n5. ConeSelection. Prove equivalence to angular distance, safety of the declination prefilter, monotonicity and full-sky inclusion from 180 degrees onward. Reproduce and correct the large-radius defect, covering the agent addition of field extent to RADIUS (allowed 0 to 360 degrees) and preserving disabled hints at zero. With both declinations zero and separations 0, 5, 90, 170, 176, 179 degrees, the existing build selects 6, 4 and 2 stars for effective radii 180, 185 and 365 degrees respectively. Expect all six in each case. Add focused C regressions.\n6. HEALPixRing. Verify RING index bounds, cell-centre round trip, valid or missing neighbour entries, uniqueness and reciprocity across face boundaries and poles. Cover NSIDE 4, 8, 16, 32, 64, 128 and 256. The preliminary exhaustive check of 1,048,512 cells passed on the existing build.\n7. TangentProjection. Prove TAN projection and inverse on their valid domain, hemisphere rejection, axis conventions and RA normalization modulo a turn, with pole handling explicit.\n8. AffineFitWCS. Prove the nonsingular normal-equation solution and recovery of centre, scale, rotation and parity for ideal similarity transforms of both parities. State degeneracy conditions, inlier threshold, iteration cap and refit fallback. Avoid assuming global optimality or convergence of the robust heuristic.\n\nProvide checked theorems without sorry or unjustified axioms, shared definitions where useful, a reproducible command to replay all proofs, and results of relevant C tests. Document correspondence to C, representation limits, assumptions and gaps between exact arithmetic, floating-point implementation and empirical evidence. Keep changes focused on these algorithms and findings.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-31T10:41:44.291864Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "68ac2bdf-fd56-45ac-aa0d-eabcd588a411",
+      "event": "ticket/created",
+      "at": "2026-12-31T10:41:44.292535Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-31T10:41:44.291864Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "79e188121c4868530d37ad2c2b5957be4bc39334498c1fba3fb4acd9f22d2b44"
+  }
+}
