@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "bd060ccf-c285-4e1b-9bfe-b071e94ad62d",
+  "revision": 1,
+  "title": "Planner misses two constraint transitions inside a minute and can schedule an invalid run",
+  "description": "Confirmed on Planner 0x0300001A at 19c99a469 using planner_plan with one enabled ordinary task, COMPACT, no other work, Bratislava 48.15 N 17.11 E 140 m, altitude 20 to 90 and nautical night. All times below are UTC on 2026-11-28. Case 1. At t0 20:16:37 use @target 02:00:00 +30:00:00, @hour_angle 0.003 -0.003, @duration 00:05:30. Both +300 and +360 pass but +320 through +341 fail. The PLANNED record ends at +330. planner_sky_check_run rejects it with PLANNER_SKY_HOUR_ANGLE and planner_exec_runnable is false. Starting at +360 passes both checks. Case 2. At 19:00:00 use @window 2026-11-28T19:00:10Z 2026-11-28T19:00:50Z and @duration 00:00:10. No span or execution is placed although +10 to +20 passes both checks. The span scan sees identical endpoint results and skips both changes. Lean 4.37.1 counterexamples using Sky.spans and earliestStart establish the two failure modes for the observed checks when the single-change hypothesis is false. The issue occurs in full cells and is distinct from the fixed final partial horizon bug. Preserve these cases as regressions when fixing.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-31T11:57:44.029349Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "cb70267f-a30a-4a4a-913e-b567166f5269",
+      "event": "ticket/created",
+      "at": "2026-12-31T11:57:44.031649Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-31T11:57:44.029349Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "f273b1b559e58a9cffca87708f5852efbf7b723a46ca6ee4f49955ad2480914c"
+  }
+}
