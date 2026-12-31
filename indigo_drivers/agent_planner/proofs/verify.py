@@ -17,7 +17,7 @@ MODULES = {
 	"AltitudeTermination": "Budget.shared",
 	"PlanStability": "Altitude.retained",
 	"ResumePreservation": "Resume.no_loss",
-	"FeasibleSpans": "Sky.spans_iff",
+	"FeasibleSpans": "Sky.refined_spans_iff",
 	"NightWindow": "Night.cyclic",
 	"MeridianFlip": "Flip.flips",
 	"ExecutionCounts": "Counts.consistent",

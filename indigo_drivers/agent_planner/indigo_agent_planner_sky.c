@@ -841,6 +841,43 @@ static planner_sky_check track_check_at(const planner_sky_track *track, time_t t
 	return planner_sky_check_point(track->task, &track->settings, &state, track->target.valid ? &sample : NULL);
 }
 
+// A window or hour-angle limit can open and close within a single grid cell. Inspect every second of such
+// cells, including the other constraints there. Anchor the decision to the grid even for off-grid run starts.
+static bool refine_cell(const planner_sky_track *track, time_t base) {
+	const planner_task *task = track->task;
+	if (task->window_nightly) {
+		long second = (long)(((base % PLANNER_SKY_DAY) + PLANNER_SKY_DAY) % PLANNER_SKY_DAY);
+		long opening = (task->nightly_start * 60L - second + PLANNER_SKY_DAY) % PLANNER_SKY_DAY;
+		long closing = (task->nightly_end * 60L - second + PLANNER_SKY_DAY) % PLANNER_SKY_DAY;
+		if (opening <= PLANNER_SKY_STEP || closing <= PLANNER_SKY_STEP) {
+			return true;
+		}
+	} else if ((task->has_window_start && base < task->window_start && task->window_start <= base + PLANNER_SKY_STEP) || (task->has_window_end && base <= task->window_end && task->window_end < base + PLANNER_SKY_STEP)) {
+		return true;
+	}
+	if (task->has_hour_angle && track->sample != NULL) {
+		// LST advances less than 1.01 h per hour. The hourly interpolation takes the shorter RA arc,
+		// at most 12 h per hour. Outside the interpolation grid there is no such bound for an orbit.
+		time_t k = (base - track->grid->start) / PLANNER_SKY_STEP;
+		if (k >= track->grid->count || (task->has_orbit && k + 1 >= track->grid->count)) {
+			return true;
+		}
+		double reach = 1.01 * PLANNER_SKY_STEP / 3600.0 + (task->has_orbit ? 12.0 * PLANNER_SKY_STEP / PLANNER_SKY_ORBIT_STEP : 0);
+		double angle = track->sample[k].hour_angle;
+		return fabs(remainder(angle - task->hour_angle_from, 24.0)) <= reach || fabs(remainder(angle - task->hour_angle_to, 24.0)) <= reach;
+	}
+	return false;
+}
+
+static time_t next_sample(const planner_sky_track *track, time_t time, time_t end) {
+	time_t base = time - (time - track->grid->start) % PLANNER_SKY_STEP;
+	if (refine_cell(track, base)) {
+		return time + 1;
+	}
+	time_t next = base + PLANNER_SKY_STEP;
+	return next < end ? next : end;
+}
+
 planner_sky_check planner_sky_check_run(const planner_sky_track *track, time_t start, time_t end, time_t horizon_end, bool *later) {
 	const planner_sky_grid *grid = track->grid;
 	const planner_task *task = track->task;
@@ -862,42 +899,15 @@ planner_sky_check planner_sky_check_run(const planner_sky_track *track, time_t s
 	if (check != PLANNER_SKY_OK) {
 		return check;
 	}
-	time_t first = (start - grid->start) / PLANNER_SKY_STEP + 1;
-	time_t last = (end - grid->start + PLANNER_SKY_STEP - 1) / PLANNER_SKY_STEP - 1;
-	for (time_t k = first; k <= last && check == PLANNER_SKY_OK; k++) {
-		check = track_check_at(track, grid->start + k * PLANNER_SKY_STEP, NULL);
-	}
-	if (check == PLANNER_SKY_OK && end > start) {
-		check = track_check_at(track, end, NULL);
+	time_t time = start;
+	while (time < end && check == PLANNER_SKY_OK) {
+		time = next_sample(track, time, end);
+		check = track_check_at(track, time, NULL);
 	}
 	if (check != PLANNER_SKY_OK && later != NULL) {
 		*later = true;
 	}
 	return check;
-}
-
-time_t planner_sky_latest_start(const planner_sky_track *track, time_t start, time_t duration, time_t horizon_end) {
-	time_t feasible = start, limit = horizon_end - duration;
-	while (feasible < limit) {
-		time_t probe = feasible + PLANNER_SKY_STEP;
-		if (probe > limit) {
-			probe = limit;
-		}
-		if (planner_sky_check_run(track, probe, probe + duration, horizon_end, NULL) == PLANNER_SKY_OK) {
-			feasible = probe;
-			continue;
-		}
-		while (probe - feasible > 1) {
-			time_t middle = feasible + (probe - feasible) / 2;
-			if (planner_sky_check_run(track, middle, middle + duration, horizon_end, NULL) == PLANNER_SKY_OK) {
-				feasible = middle;
-			} else {
-				probe = middle;
-			}
-		}
-		break;
-	}
-	return feasible;
 }
 
 // The first second after before at which the point check equals its value at after; the check differs at the two times.
@@ -914,60 +924,54 @@ static time_t track_crossing(const planner_sky_track *track, time_t before, time
 	return after;
 }
 
-// The spans of [grid start, horizon end] in which the point check passes. Between neighbouring grid points the check is
-// assumed to change at most once, as the night and latest start searches assume; each change is located to the second.
-// A run [s, s + d] then holds every constraint at its grid points and both ends exactly when one span contains it, which
-// is what planner_sky_check_run() tests, and the end of that span minus d is its latest admissible start.
+// Extend the known feasible run to its first failing second. Probing disjoint short runs could skip a gap.
+time_t planner_sky_latest_start(const planner_sky_track *track, time_t start, time_t duration, time_t horizon_end) {
+	time_t end = start + duration;
+	while (end < horizon_end) {
+		time_t next = next_sample(track, end, horizon_end);
+		if (track_check_at(track, next, NULL) != PLANNER_SKY_OK) {
+			return track_crossing(track, end, next) - 1 - duration;
+		}
+		end = next;
+	}
+	return end - duration;
+}
+
+static void append_span(planner_sky_span **spans, int *count, int *allocated, time_t start, time_t end) {
+	if (*count == *allocated) {
+		*allocated = *allocated ? 2 * *allocated : 8;
+		*spans = indigo_safe_realloc(*spans, *allocated * sizeof(planner_sky_span));
+	}
+	(*spans)[(*count)++] = (planner_sky_span){ start, end };
+}
+
+// Use the same samples as the run check through the inclusive horizon. Only unrefined cells need the
+// assumption of at most one change between adjacent samples for bisection and span coverage.
 int planner_sky_track_spans(const planner_sky_track *track, time_t horizon_end, planner_sky_span **spans) {
-	const planner_sky_grid *grid = track->grid;
+	time_t time = track->grid->start;
 	*spans = NULL;
-	if (horizon_end < grid->start) {
+	if (horizon_end < time) {
 		return 0;
 	}
-	int last = (int)((horizon_end - grid->start) / PLANNER_SKY_STEP);
-	if (last > grid->count - 1) {
-		last = grid->count - 1;
-	}
 	int count = 0, allocated = 0;
-	bool inside = false;
-	planner_sky_span span = { 0, 0 };
-	for (int k = 0; k <= last; k++) {
-		time_t time = grid->start + (time_t)k * PLANNER_SKY_STEP;
-		bool good = track->check[k] == PLANNER_SKY_OK;
-		if (good && !inside) {
-			span.start = k == 0 ? time : track_crossing(track, time - PLANNER_SKY_STEP, time);
-			inside = true;
-		} else if (!good && inside) {
-			span.end = track_crossing(track, time - PLANNER_SKY_STEP, time) - 1;
-			inside = false;
-		} else {
-			continue;
-		}
-		if (!inside) {
-			if (count == allocated) {
-				allocated = allocated ? 2 * allocated : 8;
-				*spans = indigo_safe_realloc(*spans, allocated * sizeof(planner_sky_span));
+	bool inside = track->check[0] == PLANNER_SKY_OK;
+	time_t start = time;
+	while (time < horizon_end) {
+		time_t before = time;
+		time = next_sample(track, time, horizon_end);
+		bool good = track_check_at(track, time, NULL) == PLANNER_SKY_OK;
+		if (good != inside) {
+			time_t crossing = track_crossing(track, before, time);
+			if (good) {
+				start = crossing;
+			} else {
+				append_span(spans, &count, &allocated, start, crossing - 1);
 			}
-			(*spans)[count++] = span;
-		}
-	}
-	time_t time = grid->start + (time_t)last * PLANNER_SKY_STEP;
-	span.end = horizon_end;
-	if (horizon_end > time) {
-		bool good = track_check_at(track, horizon_end, NULL) == PLANNER_SKY_OK;
-		if (good && !inside) {
-			span.start = track_crossing(track, time, horizon_end);
-			inside = true;
-		} else if (!good && inside) {
-			span.end = track_crossing(track, time, horizon_end) - 1;
+			inside = good;
 		}
 	}
 	if (inside) {
-		if (count == allocated) {
-			allocated = allocated ? 2 * allocated : 8;
-			*spans = indigo_safe_realloc(*spans, allocated * sizeof(planner_sky_span));
-		}
-		(*spans)[count++] = span;
+		append_span(spans, &count, &allocated, start, horizon_end);
 	}
 	return count;
 }

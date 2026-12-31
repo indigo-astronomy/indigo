@@ -36,12 +36,16 @@ Forecast recomputes offers in each round. `reuse` proves that a cached miss or s
 
 | Module and theorem | C correspondence and claim |
 | --- | --- |
-| [FeasibleSpans](FeasibleSpans.lean) · `crossing_exact`, `spans_iff`, `final_opening` | [Sky](../indigo_agent_planner_sky.c) `track_crossing`, `planner_sky_track_spans`, §§7.3–7.4. Under the cell conditions below, an inclusive interval lies inside an emitted span exactly when every integer second passes the point check. |
+| [FeasibleSpans](FeasibleSpans.lean) · `crossing_exact`, `refined_spans_iff`, `final_opening` | [Sky](../indigo_agent_planner_sky.c) `refine_cell`, `next_sample`, `track_crossing`, `planner_sky_track_spans`, §§7.3–7.4. Under the cell conditions below, an inclusive interval lies inside an emitted span exactly when every integer second passes the point check. |
 | [NightWindow](NightWindow.lean) · `normalized`, `cyclic`, `endpoints` | Sky `planner_sky_in_nightly_window`, §7.4. C remainder normalization, including negative epochs, gives a periodic inclusive window through midnight for distinct valid endpoints. |
 | [SpacingAndRetry](SpacingAndRetry.lean) · `least` | Plan `planner_plan_earliest`, §§5.5, 7.4. The fold gives the least bound satisfying all applicable actual-start and retried-failure delays. An enabled small setting can round to zero. |
 | [MeridianFlip](MeridianFlip.lean) · `flips`, `loss`, `boundary` | Plan `flip_pause`, `run_flip`, §7.5. Exact decision and pause in rounded micro-hours, including the RA change and equality at the offset. The rate calculation and conversion to total loss are external. |
 
-For spans, grid times increase and the point predicate is constant or switches once per cell, including the final partial cell. The horizon is the last sample. A change to passing opens a span at the first passing second, and a change to failing closes it one second before the first failure. For example, with a single grid point at second 0, horizon 45 and the check passing from second 30, the result is [30, 45]. `final_opening` proves this result for any such opening through the horizon, including one at the horizon itself.
+For spans, grid times increase and the horizon is the last sample, including a partial final minute. `refineGrid` inserts every second in each cell selected for refinement. `refine_correct` proves that this preserves ordering and discharges the single-change condition in those cells for any point predicate. Only unrefined cells require the combined predicate to be constant or switch once. `refined_spans_iff` applies `spans_iff` to the resulting samples.
+
+The selection tests have separate guarantees. `window_constant` and `nightly_constant` prove that a skipped cell cannot cross the respective window limits. Absolute windows use both bounds in the model (a missing bound can lie beyond the scan), and nightly endpoints are distinct UTC seconds of day. `angle_constant` proves the same for ordinary and wrapped hour angles using circular distance in micro-hours. It assumes that the supplied reach bounds the displacement from the left grid point at each second. The floating-point ephemeris, rounding and the choice of a conservative reach in C remain outside the proof.
+
+`final_opening` covers an opening through the horizon, even at its last second. `short_window` and `short_gap` apply `earliestStart` to the refined samples of two discrete traces. A 10 s run in [10, 50] starts at 10. A 330 s run with a forbidden interval [320, 341] starts at 342. The second example uses the measured grid angles to select cells and takes the observed pass/fail seconds as input.
 
 ### Records and lifecycle
 

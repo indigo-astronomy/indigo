@@ -1031,6 +1031,53 @@ static void span_opens_in_final_partial_interval(void) {
 	planner_task_free(task);
 }
 
+static void subminute_nightly_gap(void) {
+	// Both grid points pass, with 59 excluded seconds between them.
+	time_t t0 = at("2026-11-29T00:00:00Z");
+	planner_task *task = parse("// @twilight none\n// @window 00:01 00:00\n");
+	ASSERT_TRUE(task != NULL);
+	planner_sky_settings settings = settings_of(PLANNER_SKY_NAUTICAL, 0, 0);
+	planner_sky_grid *grid = planner_sky_grid_new(&bratislava, t0, t0 + 60);
+	planner_sky_track *track = planner_sky_track_new(grid, task, &settings);
+	ASSERT_EQ_INT(PLANNER_SKY_OUTSIDE_NIGHTLY_WINDOW, planner_sky_check_run(track, t0, t0 + 60, t0 + 60, NULL));
+	planner_sky_span *spans;
+	ASSERT_EQ_INT(2, planner_sky_track_spans(track, t0 + 60, &spans));
+	ASSERT_EQ_TIME(t0, spans[0].start);
+	ASSERT_EQ_TIME(t0, spans[0].end);
+	ASSERT_EQ_TIME(t0 + 60, spans[1].start);
+	ASSERT_EQ_TIME(t0 + 60, spans[1].end);
+	indigo_safe_free(spans);
+	planner_sky_track_free(track);
+	planner_sky_grid_free(grid);
+	planner_task_free(task);
+}
+
+static void subminute_opening_in_partial_cell(void) {
+	// Place a very narrow ordinary hour-angle interval around the fifth second, far from the midpoint.
+	time_t t0 = at("2026-11-28T20:21:37Z");
+	planner_task *task = parse("// @target 02:00:00 +30:00:00\n// @hour_angle -1 1\n");
+	ASSERT_TRUE(task != NULL);
+	planner_sky_settings settings = settings_of(PLANNER_SKY_NAUTICAL, 0, 0);
+	planner_sky_grid *grid = planner_sky_grid_new(&bratislava, t0, t0 + 45);
+	planner_sky_target target;
+	planner_sky_target_prepare(task, &bratislava, t0, &target);
+	planner_sky_state state;
+	planner_sky_state_at(&bratislava, t0 + 5, &state);
+	planner_sky_sample sample;
+	planner_sky_sample_at(&bratislava, &target, &state, &sample);
+	task->hour_angle_from = sample.hour_angle - 0.00005;
+	task->hour_angle_to = sample.hour_angle + 0.00005;
+	planner_sky_track *track = planner_sky_track_new(grid, task, &settings);
+	planner_sky_span *spans;
+	ASSERT_EQ_INT(1, planner_sky_track_spans(track, t0 + 45, &spans));
+	ASSERT_EQ_TIME(t0 + 5, spans[0].start);
+	ASSERT_EQ_TIME(t0 + 5, spans[0].end);
+	indigo_safe_free(spans);
+	planner_sky_track_free(track);
+	planner_sky_grid_free(grid);
+	planner_task_free(task);
+}
+
 // The feasible spans: their ends are the exact crossings of the series to the second, a run lies in a span exactly when
 // planner_sky_check_run() accepts it, and the end of the span gives the latest start of planner_sky_latest_start().
 static void spans_match_runs_and_the_series(void) {
@@ -1359,6 +1406,8 @@ int main(void) {
 		{ "target_geometry_on_the_grid", target_geometry_on_the_grid },
 		{ "runs_hold_every_constraint_for_the_whole_run", runs_hold_every_constraint_for_the_whole_run },
 		{ "spans_match_runs_and_the_series", spans_match_runs_and_the_series },
+		{ "subminute_nightly_gap", subminute_nightly_gap },
+		{ "subminute_opening_in_partial_cell", subminute_opening_in_partial_cell },
 		{ "span_opens_in_final_partial_interval", span_opens_in_final_partial_interval },
 		{ "results_do_not_depend_on_the_time_zone", results_do_not_depend_on_the_time_zone },
 		{ "orbit_positions_and_rates_match_horizons", orbit_positions_and_rates_match_horizons },

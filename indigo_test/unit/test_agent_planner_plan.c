@@ -22,8 +22,8 @@
 // determinism, spacing, the retry delay, the latest start, reserved hook time, record reuse and withdrawal, the reasons,
 // the awaited estimates, ABORT, the time of a 128-task run and the worst case of 128 tasks of 1000 executions on a 24 h
 // polar horizon. All instants are fixed; the night of 2026-11-28 at
-// Bratislava has its nautical night from 16:16 to 05:04 UTC, the Moon rises at about 19:10 UTC, and every case keeps its
-// decisive quantities minutes or degrees away from any threshold.
+// Bratislava has its nautical night from 16:16 to 05:04 UTC, the Moon rises at about 19:10 UTC, and the short-window cases
+// check boundaries to the second.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -379,6 +379,71 @@ static void latest_start_is_the_end_of_the_feasible_run(void) {
 	ASSERT_TRUE(planner_sky_check_run(track, execution->start - 1, execution->start + 2999, horizon.end, NULL) != PLANNER_SKY_OK);
 	planner_sky_track_free(track);
 	planner_sky_grid_free(grid);
+	planner_store_clear(&store);
+}
+
+static void subminute_absolute_window(void) {
+	planner_store store = { 0 };
+	planner_task *task = make_task(&store, 1, "2026-11-01T00:00:00Z", "// @duration 00:00:10\n// @window 2026-11-28T19:00:10Z 2026-11-28T19:00:50Z\n");
+	ASSERT_TRUE(task != NULL);
+	planner_plan_settings settings = settings_of(&bratislava);
+	time_t t0 = at("2026-11-28T19:00:00Z");
+	planner_plan_result result;
+	ASSERT_TRUE(planner_plan(&store, &settings, t0, NULL, NULL, &result));
+	ASSERT_EQ_INT(1, result.placed);
+	ASSERT_EQ_INT(1, task->execution_count);
+	const planner_execution *execution = task->execution;
+	ASSERT_EQ_INT(PLANNER_PLANNED, execution->state);
+	ASSERT_EQ_TIME(t0 + 10, execution->start);
+	ASSERT_EQ_TIME(t0 + 20, execution->end);
+	ASSERT_EQ_TIME(t0 + 40, execution->latest);
+	planner_sky_grid *grid = planner_sky_grid_new(&bratislava, t0, t0 + 60);
+	planner_sky_track *track = planner_sky_track_new(grid, task, &settings.sky);
+	planner_sky_span *spans;
+	ASSERT_EQ_INT(1, planner_sky_track_spans(track, t0 + 60, &spans));
+	ASSERT_EQ_TIME(t0 + 10, spans[0].start);
+	ASSERT_EQ_TIME(t0 + 50, spans[0].end);
+	ASSERT_EQ_INT(PLANNER_SKY_OK, planner_sky_check_run(track, execution->start, execution->end, result.horizon.end, NULL));
+	ASSERT_TRUE(planner_exec_runnable(task, &bratislava, &settings.sky, execution->start));
+	indigo_safe_free(spans);
+	planner_sky_track_free(track);
+	planner_sky_grid_free(grid);
+	planner_plan_result_free(&result);
+	planner_store_clear(&store);
+}
+
+static void subminute_hour_angle_gap(void) {
+	planner_store store = { 0 };
+	planner_task *task = make_task(&store, 1, "2026-11-01T00:00:00Z", "// @target 02:00:00 +30:00:00\n// @hour_angle 0.003 -0.003\n// @duration 00:05:30\n");
+	ASSERT_TRUE(task != NULL);
+	planner_plan_settings settings = settings_of(&bratislava);
+	time_t t0 = at("2026-11-28T20:16:37Z");
+	planner_plan_result result;
+	ASSERT_TRUE(planner_plan(&store, &settings, t0, NULL, NULL, &result));
+	ASSERT_EQ_INT(1, result.placed);
+	ASSERT_EQ_INT(1, task->execution_count);
+	const planner_execution *execution = task->execution;
+	ASSERT_EQ_INT(PLANNER_PLANNED, execution->state);
+	planner_sky_grid *grid = planner_sky_grid_new(&bratislava, t0, t0 + 720);
+	planner_sky_track *track = planner_sky_track_new(grid, task, &settings.sky);
+	ASSERT_EQ_INT(PLANNER_SKY_OK, planner_sky_check_run(track, execution->start, execution->end, result.horizon.end, NULL));
+	ASSERT_TRUE(planner_exec_runnable(task, &bratislava, &settings.sky, execution->start));
+	ASSERT_EQ_TIME(t0 + 342, execution->start);
+	ASSERT_EQ_TIME(t0 + 672, execution->end);
+	planner_sky_span *spans;
+	ASSERT_EQ_INT(2, planner_sky_track_spans(track, t0 + 360, &spans));
+	ASSERT_EQ_TIME(t0, spans[0].start);
+	ASSERT_EQ_TIME(t0 + 319, spans[0].end);
+	ASSERT_EQ_TIME(t0 + 342, spans[1].start);
+	ASSERT_EQ_TIME(t0 + 360, spans[1].end);
+	bool later = false;
+	ASSERT_EQ_INT(PLANNER_SKY_HOUR_ANGLE, planner_sky_check_run(track, t0, t0 + 360, result.horizon.end, &later));
+	ASSERT_TRUE(later);
+	ASSERT_EQ_TIME(t0 + 309, planner_sky_latest_start(track, t0, 10, t0 + 720));
+	indigo_safe_free(spans);
+	planner_sky_track_free(track);
+	planner_sky_grid_free(grid);
+	planner_plan_result_free(&result);
 	planner_store_clear(&store);
 }
 
@@ -1569,6 +1634,8 @@ int main(void) {
 		{ "criterion_created_and_uuid", criterion_created_and_uuid },
 		{ "determinism_over_100_repetitions", determinism_over_100_repetitions },
 		{ "spacing_and_retry_delay", spacing_and_retry_delay },
+		{ "subminute_absolute_window", subminute_absolute_window },
+		{ "subminute_hour_angle_gap", subminute_hour_angle_gap },
 		{ "latest_start_is_the_end_of_the_feasible_run", latest_start_is_the_end_of_the_feasible_run },
 		{ "reserved_night_hook_time", reserved_night_hook_time },
 		{ "reserved_night_hook_time_follows_the_executor", reserved_night_hook_time_follows_the_executor },

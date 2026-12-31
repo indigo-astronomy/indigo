@@ -1,7 +1,7 @@
 import EarliestStart
 
 /-! track_crossing and planner_sky_track_spans (DESIGN §§7.3–7.4).
-The sampled model has at most one change between adjacent samples. The
+Potential window and hour-angle crossings trigger one-second samples. The
 stream of changes has one entry for each pair of unequal checks,
 including the last grid point and the horizon. -/
 
@@ -36,7 +36,7 @@ theorem crossing_exact (ok : Int → Bool) (lo hi cut : Int) (bracket : lo < cut
   | case3 lo hi gap => rw [crossing, ite_eq_right gap]; omega
 
 /-- Compress consecutive equal checks. The last partial interval follows
-the separate final branch of planner_sky_track_spans. -/
+the same rule as the full cells through the inclusive horizon. -/
 def changes (ok : Int → Bool) (horizon prev : Int) : List Int → List Int
   | [] => if prev < horizon ∧ ok prev ≠ ok horizon then [crossing ok prev horizon] else []
   | t :: ts =>
@@ -246,5 +246,148 @@ theorem final_opening (start horizon cut : Int) (late : start < cut ∧ cut ≤ 
   have eq := crossing_exact (fun t => decide (cut ≤ t)) start horizon cut late (by simp [late.2])
   simp [spans, changes, emit, eq, late.2, show start < horizon by omega,
     show ¬horizon < start by omega, show ¬cut ≤ start by omega]
+
+/-- The window tests in refine_cell. Absolute limits are inclusive, so
+the first failing second after a closing is hi + 1. Nightly limits are
+seconds since midnight and the scan wraps at a day. -/
+def windowRisk (lo hi base : Int) : Bool :=
+  decide ((base < lo ∧ lo ≤ base + 60) ∨ (base ≤ hi ∧ hi < base + 60))
+
+def nightlyRisk (lo hi base : Int) : Bool :=
+  decide ((lo - base) % 86400 ≤ 60 ∨ (hi - base) % 86400 ≤ 60)
+
+theorem window_constant (lo hi base t : Int) (x : base ≤ t) (y : t ≤ base + 60)
+    (skip : windowRisk lo hi base = false) :
+    (lo ≤ t ∧ t ≤ hi) ↔ (lo ≤ base ∧ base ≤ hi) := by
+  simp [windowRisk] at skip
+  omega
+
+/-- Inclusive ordinary and wrapped ranges, used for both nightly time and hour angle. -/
+def inside (lo hi x : Int) : Prop :=
+  if lo ≤ hi then lo ≤ x ∧ x ≤ hi else lo ≤ x ∨ x ≤ hi
+
+theorem nightly_constant (lo hi base t : Int) (l : 0 ≤ lo ∧ lo < 86400)
+    (h : 0 ≤ hi ∧ hi < 86400) (x : base ≤ t) (y : t ≤ base + 60)
+    (skip : nightlyRisk lo hi base = false) :
+    inside lo hi (t % 86400) ↔ inside lo hi (base % 86400) := by
+  simp [nightlyRisk] at skip
+  unfold inside
+  split <;> omega
+
+/-- Circular distance in micro-hours for two inputs within ±12 hours.
+The C implementation uses fabs(remainder(x - y, 24.0)) in hours. -/
+def distance (x y : Int) := min ((x - y).natAbs : Int) (24000000 - (x - y).natAbs)
+
+def angleRisk (lo hi reach angle : Int) : Bool :=
+  decide (distance angle lo ≤ reach ∨ distance angle hi ≤ reach)
+
+theorem angle_constant (lo hi reach angle current : Int)
+    (l : -12000000 ≤ lo ∧ lo ≤ 12000000) (h : -12000000 ≤ hi ∧ hi ≤ 12000000)
+    (a : -12000000 < angle ∧ angle ≤ 12000000)
+    (c : -12000000 < current ∧ current ≤ 12000000)
+    (bound : distance angle current ≤ reach) (skip : angleRisk lo hi reach angle = false) :
+    inside lo hi current ↔ inside lo hi angle := by
+  unfold angleRisk at skip
+  have avoid := of_decide_eq_false skip
+  unfold distance at bound avoid
+  unfold inside
+  split <;> omega
+
+/-- The additional samples of a refined cell including its right end. -/
+private def seconds (a : Int) (tail : List Int) : Nat → List Int
+  | 0 => tail
+  | n + 1 => (a + 1) :: seconds (a + 1) tail n
+
+private def sampleCell (fine : Int → Bool) (a b : Int) (tail : List Int) : List Int :=
+  if fine a then seconds a tail (b - a).toNat else if a < b then b :: tail else tail
+
+/-- next_sample walks this sequence, clipping the last cell at the horizon. -/
+def refineGrid (fine : Int → Bool) (a b : Int) : List Int → List Int
+  | [] => sampleCell fine a b []
+  | t :: ts => sampleCell fine a t (refineGrid fine t b ts)
+
+/-- Only the cells left at coarse resolution need the single-change hypothesis. -/
+def coarseRegular (ok fine : Int → Bool) (a b : Int) : List Int → Prop
+  | [] => fine a = false → cell ok a b
+  | t :: ts => (fine a = false → cell ok a t) ∧ coarseRegular ok fine t b ts
+
+private theorem adjacent (ok : Int → Bool) (a : Int) : cell ok a (a + 1) := by
+  unfold cell
+  split
+  · intro t l u
+    rcases (show t = a ∨ t = a + 1 by omega) with rfl | rfl <;> grind
+  · refine ⟨a + 1, by omega, ?_⟩
+    intro t l u
+    rcases (show t = a ∨ t = a + 1 by omega) with rfl | rfl <;> grind
+
+private theorem sample_correct (ok fine : Int → Bool) (a t b : Int) (tail : List Int)
+    (le : a ≤ t) (coarse : fine a = false → cell ok a t)
+    (rest : ordered t b tail ∧ regular ok t b tail) :
+    ordered a b (sampleCell fine a t tail) ∧ regular ok a b (sampleCell fine a t tail) := by
+  unfold sampleCell
+  split
+  · suffices ∀ n : Nat, a + n = t →
+        ordered a b (seconds a tail n) ∧ regular ok a b (seconds a tail n) from
+      this _ (by omega)
+    rename_i hf
+    clear coarse le hf
+    intro n
+    induction n generalizing a with
+    | zero =>
+      intro h
+      simp at h
+      subst a
+      exact rest
+    | succ n ih =>
+      intro h
+      have tailOK := ih (a + 1) (by omega)
+      exact ⟨⟨by omega, tailOK.1⟩, adjacent ok a, tailOK.2⟩
+  · rename_i h
+    split
+    · exact ⟨⟨by omega, rest.1⟩, coarse (Bool.eq_false_iff.mpr h), rest.2⟩
+    · have : a = t := by omega
+      subst a
+      exact rest
+
+theorem refine_correct (ok fine : Int → Bool) (a b : Int) (grid : List Int)
+    (order : ordered a b grid) (cells : coarseRegular ok fine a b grid) :
+    ordered a b (refineGrid fine a b grid) ∧ regular ok a b (refineGrid fine a b grid) := by
+  induction grid generalizing a with
+  | nil =>
+    apply sample_correct ok fine a b b [] order cells
+    simp [ordered, regular, cell]
+    grind
+  | cons t ts ih =>
+    rw [ordered] at order
+    rw [coarseRegular] at cells
+    exact sample_correct ok fine a t b _ (by omega) cells.1 (ih t order.2 cells.2)
+
+theorem refined_spans_iff (ok fine : Int → Bool) (a b x y : Int) (grid : List Int)
+    (order : ordered a b grid) (cells : coarseRegular ok fine a b grid)
+    (lower : a ≤ x) (run : x ≤ y) (upper : y ≤ b) :
+    (∃ i ∈ spans ok a b (refineGrid fine a b grid), i.start ≤ x ∧ y ≤ i.stop) ↔
+      ∀ z, x ≤ z → z ≤ y → ok z = true := by
+  obtain ⟨sorted, single⟩ := refine_correct ok fine a b grid order cells
+  exact spans_iff ok a b x y _ sorted single lower run upper
+
+/-- COMPACT on the two recorded point traces with no occupied intervals.
+The second trace continues through the end of the delayed run. -/
+theorem short_window :
+    earliestStart ⟨0, 10, [], 0, none⟩
+      (spans (fun s => decide (10 ≤ s ∧ s ≤ 50)) 0 60 (refineGrid (windowRisk 10 50) 0 60 []))
+      = some 10 := by decide +kernel
+
+/-- Bratislava, 2026-11-28 20:16:37 UTC, RA 2 h and Dec +30°. Grid angles
+rounded to micro-hours, with 1.01 × 60 / 3600 h rounded up for the bound. -/
+private def measuredRisk (s : Int) : Bool :=
+  let angles : List Int := [-92082, -75369, -58657, -41945, -25232, -8520,
+    8192, 24904, 41617, 58329, 75041, 91754]
+  angleRisk 3000 (-3000) 16834 ((angles[s.toNat / 60]?).getD 0)
+
+theorem short_gap :
+    earliestStart ⟨0, 330, [], 0, none⟩
+      (spans (fun s => decide (s < 320 ∨ 342 ≤ s)) 0 672
+        (refineGrid measuredRisk 0 672 [60, 120, 180, 240, 300, 360, 420, 480, 540, 600, 660]))
+      = some 342 := by decide +kernel
 
 end Planner.Sky
