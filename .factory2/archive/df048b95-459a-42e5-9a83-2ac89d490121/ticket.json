@@ -1,0 +1,807 @@
+{
+  "schema_version": 1,
+  "ticket_id": "df048b95-459a-42e5-9a83-2ac89d490121",
+  "revision": 43,
+  "title": "Verify Planner Agent earliest_start in Lean 4",
+  "description": "Preserve a standalone Lean 4 proof under indigo_drivers/agent_planner for the Planner Agent only. Verify earliest_start in indigo_agent_planner_plan.c including clear_urgent, non-overlap, earliest valid placement and NO_TIME under explicit input and arithmetic assumptions. Document correspondence, replay command and limits. No production changes or Scheduler Agent work.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-31T10:03:21.937562Z",
+  "status": "closed",
+  "branch": "ticket/df048b95-459a-42e5-9a83-2ac89d490121",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2bc2d823-49fa-4505-a743-824abab223c2",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T10:05:26.038888Z",
+          "last_activity_at": "2026-12-31T10:08:48.412371Z",
+          "ended_at": "2026-12-31T10:08:48.412371Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 202373.483,
+          "tokens": null
+        },
+        {
+          "attempt_id": "03dcca29-137e-4767-9929-a3a4e7ae7690",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T10:09:41.035257Z",
+          "last_activity_at": "2026-12-31T10:10:39.490643Z",
+          "ended_at": "2026-12-31T10:10:39.490643Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 58455.386,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T10:05:26.038888Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/df048b95-459a-42e5-9a83-2ac89d490121"
+        },
+        {
+          "at": "2026-12-31T10:08:48.412371Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-31T10:09:41.035257Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-31T10:10:39.490643Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 260828.869,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "4895056f-5afd-4716-85fd-f2daf13da9d8",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "56ec6577-485d-4a4d-8bf4-a3f69c5c694c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-31T10:08:48.412493Z",
+          "last_activity_at": "2026-12-31T10:09:41.035131Z",
+          "ended_at": "2026-12-31T10:09:41.035131Z",
+          "outcome": {
+            "summary": "indigo.xcodeproj/project.pbxproj:17450-17465 omits the new persistent indigo_drivers/agent_planner/proofs/EarliestStart.lean from the explicit agent_planner group. This leaves it undiscoverable in the project navigator and misses the same-change requirement in AGENTS.md:364. Add a navigator-only file reference under agent_planner/proofs without adding build membership or Factory metadata.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 52622.638,
+          "tokens": null
+        },
+        {
+          "attempt_id": "dff3dfba-2e6b-4e64-8b03-027cd9b50dbc",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T10:10:39.490725Z",
+          "last_activity_at": "2026-12-31T10:11:02.423779Z",
+          "ended_at": "2026-12-31T10:11:02.423779Z",
+          "outcome": {
+            "summary": "Rechecked the only delta since 5e3ae57c8 in indigo.xcodeproj/project.pbxproj:6059,17451-17465. The proof is referenced only in the agent_planner/proofs navigator group. The previous review of EarliestStart.lean:1-271 against indigo_agent_planner_plan.c:345-369 and its call paths applies unchanged. Relied on the recorded plutil, Lean 4.37.1 and whitespace checks for b3a79cab6. This is a proof of the hand translation under the stated assumptions, excluding C compilation, input construction and the full plan.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 22933.054,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T10:08:48.412493Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T10:09:41.035131Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "indigo.xcodeproj/project.pbxproj:17450-17465 omits the new persistent indigo_drivers/agent_planner/proofs/EarliestStart.lean from the explicit agent_planner group. This leaves it undiscoverable in the project navigator and misses the same-change requirement in AGENTS.md:364. Add a navigator-only file reference under agent_planner/proofs without adding build membership or Factory metadata."
+        },
+        {
+          "at": "2026-12-31T10:10:39.490725Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T10:11:02.423779Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Rechecked the only delta since 5e3ae57c8 in indigo.xcodeproj/project.pbxproj:6059,17451-17465. The proof is referenced only in the agent_planner/proofs navigator group. The previous review of EarliestStart.lean:1-271 against indigo_agent_planner_plan.c:345-369 and its call paths applies unchanged. Relied on the recorded plutil, Lean 4.37.1 and whitespace checks for b3a79cab6. This is a proof of the hand translation under the stated assumptions, excluding C compilation, input construction and the full plan."
+        }
+      ],
+      "result": {
+        "summary": "Rechecked the only delta since 5e3ae57c8 in indigo.xcodeproj/project.pbxproj:6059,17451-17465. The proof is referenced only in the agent_planner/proofs navigator group. The previous review of EarliestStart.lean:1-271 against indigo_agent_planner_plan.c:345-369 and its call paths applies unchanged. Relied on the recorded plutil, Lean 4.37.1 and whitespace checks for b3a79cab6. This is a proof of the hand translation under the stated assumptions, excluding C compilation, input construction and the full plan.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 75555.692,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "d720698f-95e0-44ec-87e3-778a83326136",
+      "event": "ticket/created",
+      "at": "2026-12-31T10:03:21.949647Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "d94e3ecc-148c-458e-b12e-f6d1f10d76ff",
+      "event": "ticket/title_changed",
+      "at": "2026-12-31T10:03:50.667562Z",
+      "actor": "human/Peter Polakovic",
+      "previous_title": "Preserve the Scheduler COMPACT prefix proof in Lean 4",
+      "title": "Verify Planner Agent earliest_start in Lean 4"
+    },
+    {
+      "event_id": "c3a00e7e-c864-4c8a-8beb-127d9055f88c",
+      "event": "ticket/description_changed",
+      "at": "2026-12-31T10:03:50.668228Z",
+      "actor": "human/Peter Polakovic",
+      "previous_description": "Store the standalone, replayable Lean 4 proof of the first-pass COMPACT optimization proposed in 198a508c-b101-4df5-9125-7cb39cb19a44 with the driver sources. Document the C mapping, assumptions, guard conditions, counterexamples and verification command. The source algorithm is in agent_scheduler. Confirm placement with the owner, who mentioned agent_planner. Scope is the proof only, without implementing the optimization or changing runtime behavior.",
+      "description": "Preserve a standalone Lean 4 proof under indigo_drivers/agent_planner for the Planner Agent only. Verify earliest_start in indigo_agent_planner_plan.c including clear_urgent, non-overlap, earliest valid placement and NO_TIME under explicit input and arithmetic assumptions. Document correspondence, replay command and limits. No production changes or Scheduler Agent work."
+    },
+    {
+      "event_id": "2b0c37a4-ab84-4a8c-8df6-2be5a108be84",
+      "event": "ticket/confirmed",
+      "at": "2026-12-31T10:05:20.053802Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "f53239a3-7c88-4432-b7c7-2dee833d4047",
+      "event": "task/progress",
+      "at": "2026-12-31T10:05:26.039150Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Implementation started on branch ticket/df048b95-459a-42e5-9a83-2ac89d490121"
+    },
+    {
+      "event_id": "64b00694-bf06-48cd-ab32-9be5045ca0d9",
+      "event": "ticket/started",
+      "at": "2026-12-31T10:05:26.040586Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/df048b95-459a-42e5-9a83-2ac89d490121",
+      "base": "master"
+    },
+    {
+      "event_id": "9be34418-1483-49e9-b44b-fa514474f8ce",
+      "event": "task/progress",
+      "at": "2026-12-31T10:05:45.401239Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Launched implementer for the Planner Agent proof. Preparing independent C comparisons.",
+      "attempt_id": "2bc2d823-49fa-4505-a743-824abab223c2",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ab634361-1dba-4a72-8dd3-dfe731401743",
+      "event": "task/progress",
+      "at": "2026-12-31T10:05:55.343500Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Mapping earliest_start and clear_urgent to a Lean model with a minimum-time specification.",
+      "attempt_id": "2bc2d823-49fa-4505-a743-824abab223c2",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "af733f5a-981a-4486-bb00-fc590821f13c",
+      "event": "task/progress",
+      "at": "2026-12-31T10:06:10.822100Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Proving scan and RESUME bounds by induction, then checking boundary examples with Lean."
+    },
+    {
+      "event_id": "3f2f3dc1-6a7d-4ebc-8b41-8b74af9bd530",
+      "event": "task/progress",
+      "at": "2026-12-31T10:06:25.364582Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "C earliest_start matched brute-force enumeration on 16,373,760 bounded inputs, including 115,407 exact urgent boundaries."
+    },
+    {
+      "event_id": "6f0d1677-e798-4403-85bf-67a0f8556106",
+      "event": "question/asked",
+      "at": "2026-12-31T10:06:31.531837Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Once the Planner proof passes Lean, configured checks and independent review, do you authorize flow close for this ticket, merging into master and pushing to origin/master? The earlier approval covered the Factory upgrade only."
+    },
+    {
+      "event_id": "10bb0ee5-451c-480c-bf02-861c0bc6f395",
+      "event": "task/progress",
+      "at": "2026-12-31T10:06:49.761372Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Running Lean with warnings as errors on the inner scan and urgent bound proofs."
+    },
+    {
+      "event_id": "7582fecf-9215-47e0-850b-2cc4203a73d5",
+      "event": "question/answered",
+      "at": "2026-12-31T10:06:53.887562Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner explicitly authorizes closing the Planner proof ticket after successful verification and independent review, merging into master and pushing to origin/master."
+    },
+    {
+      "event_id": "32f12834-56a1-4607-9593-80bd82314271",
+      "event": "task/progress",
+      "at": "2026-12-31T10:07:11.732011Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Comparing sampled C return values directly with evaluation of the translated Lean function."
+    },
+    {
+      "event_id": "6bafb528-cc4b-44d3-a8b7-2db94d3f4577",
+      "event": "task/progress",
+      "at": "2026-12-31T10:07:34.876068Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Completing the span induction, NO_TIME result and diagnostic case, then replaying Lean."
+    },
+    {
+      "event_id": "4ca9e60d-7f52-4f8d-ac1f-fbdfbb4c97af",
+      "event": "task/progress",
+      "at": "2026-12-31T10:07:52.770613Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Lean matched 537 sampled C return values directly, including 238 NO_TIME results."
+    },
+    {
+      "event_id": "c671985b-d196-4b44-9e1a-b0afb2641e74",
+      "event": "task/progress",
+      "at": "2026-12-31T10:08:01.604648Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Checking the unreserved diagnostic, endpoint and RESUME cases under Lean 4.37.1."
+    },
+    {
+      "event_id": "977a2589-bb00-4c10-91d2-479cd6a3baf1",
+      "event": "task/progress",
+      "at": "2026-12-31T10:08:27.280828Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Check command-1 started: \"$HOME/.elan/toolchains/leanprover--lean4---v4.37.1/bin/lean\" -DwarningAsError=true indigo_drivers/agent_planner/proofs/EarliestStart.lean"
+    },
+    {
+      "event_id": "0632c702-710f-4f04-9364-e32b912b541d",
+      "event": "task/progress",
+      "at": "2026-12-31T10:08:27.739548Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "507bd1e7-523c-413a-8e00-3bc4f9b49542",
+      "event": "check/passed",
+      "at": "2026-12-31T10:08:27.741431Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "5e3ae57c847206f921c4e859a5450390f1127608",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "6ea16d20-aefd-41b4-82dd-5fea81323cda",
+      "event": "task/progress",
+      "at": "2026-12-31T10:08:34.760127Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "30472b81-60ab-4f16-851f-db81bb54935e",
+      "event": "task/progress",
+      "at": "2026-12-31T10:08:34.784256Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c0ca89a2-9222-4afa-a29f-9131649af3fe",
+      "event": "check/passed",
+      "at": "2026-12-31T10:08:34.786318Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "5e3ae57c847206f921c4e859a5450390f1127608",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "08e5cf32-2605-47e8-b1a4-05722918ecd2",
+      "event": "task/progress",
+      "at": "2026-12-31T10:08:38.110673Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Lean passed both theorems and six examples. Only propext, Classical.choice and Quot.sound."
+    },
+    {
+      "event_id": "0e15f147-01f5-45fe-8a70-b04b3e4372b4",
+      "event": "task/progress",
+      "at": "2026-12-31T10:08:48.412566Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4895056f-5afd-4716-85fd-f2daf13da9d8",
+      "text": "Review started"
+    },
+    {
+      "event_id": "0a194284-1f0f-4fdb-aed5-a152b23ecb0f",
+      "event": "review/started",
+      "at": "2026-12-31T10:08:48.413784Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "93432296-72ea-45fd-9e62-c3af65c7d5eb",
+      "event": "task/progress",
+      "at": "2026-12-31T10:09:02.866781Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4895056f-5afd-4716-85fd-f2daf13da9d8",
+      "text": "Launched independent review. Replaying all 537 C comparisons against the final Lean module.",
+      "attempt_id": "56ec6577-485d-4a4d-8bf4-a3f69c5c694c",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "3c61fec4-6314-4fdf-92ac-a341231540b2",
+      "event": "task/progress",
+      "at": "2026-12-31T10:09:07.285846Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4895056f-5afd-4716-85fd-f2daf13da9d8",
+      "text": "Reviewing the candidate, recorded verification and the correspondence of the Lean model with the planner implementation.",
+      "attempt_id": "56ec6577-485d-4a4d-8bf4-a3f69c5c694c",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "3eb3f2cd-5bce-44db-89e3-d5118a8b317a",
+      "event": "task/progress",
+      "at": "2026-12-31T10:09:40.729741Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4895056f-5afd-4716-85fd-f2daf13da9d8",
+      "text": "Checked model against indigo_agent_planner_plan.c:345-369 and 1623-1632. The recorded Lean check shows only standard axioms. The proof assumes valid arrays and representable signed arithmetic, and does not verify C compilation."
+    },
+    {
+      "event_id": "308cbb3a-76a9-42dc-9214-8b7050208dfd",
+      "event": "task/progress",
+      "at": "2026-12-31T10:09:41.035252Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4895056f-5afd-4716-85fd-f2daf13da9d8",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "6c029dd5-8e8e-4a5b-a17f-7502a0dab33b",
+      "event": "task/progress",
+      "at": "2026-12-31T10:09:41.035280Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "eb836b39-c392-4553-b298-10310b8efd12",
+      "event": "review/changes_requested",
+      "at": "2026-12-31T10:09:41.036842Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4895056f-5afd-4716-85fd-f2daf13da9d8",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "5e3ae57c847206f921c4e859a5450390f1127608",
+      "returned": 0
+    },
+    {
+      "event_id": "20a9bcfa-5b66-49a5-bee2-4e07a8699987",
+      "event": "task/progress",
+      "at": "2026-12-31T10:09:57.858588Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Returned the missing Xcode navigator reference to the original implementer.",
+      "attempt_id": "03dcca29-137e-4767-9929-a3a4e7ae7690",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "49e0f465-771a-44dd-8e5d-0311cb01db46",
+      "event": "task/progress",
+      "at": "2026-12-31T10:10:03.741789Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Adding the Lean proof to Xcode under agent_planner/proofs without target membership.",
+      "attempt_id": "03dcca29-137e-4767-9929-a3a4e7ae7690",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "079e59ab-1df1-42f3-98c2-be6d50770b09",
+      "event": "task/progress",
+      "at": "2026-12-31T10:10:13.471381Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Checking project syntax, unique references and absence of build membership."
+    },
+    {
+      "event_id": "7a1c2214-e193-4625-8bd4-04e18b48ac5b",
+      "event": "task/progress",
+      "at": "2026-12-31T10:10:21.685678Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Check command-1 started: plutil -lint indigo.xcodeproj/project.pbxproj && \"$HOME/.elan/toolchains/leanprover--lean4---v4.37.1/bin/lean\" -DwarningAsError=true indigo_drivers/ag"
+    },
+    {
+      "event_id": "e8066eef-791e-4edd-a225-5ba09b3e5da8",
+      "event": "task/progress",
+      "at": "2026-12-31T10:10:24.264669Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "3a115910-56c8-4e5a-bb43-adab37dae2a1",
+      "event": "check/passed",
+      "at": "2026-12-31T10:10:24.267556Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "b3a79cab6ce769eb5569f366186156f25c2aafae",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "388ec6d6-1b4c-42ef-a147-e727f403facb",
+      "event": "task/progress",
+      "at": "2026-12-31T10:10:29.282428Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e1f655f6-7af6-4428-8d7c-bfe89b76f5c3",
+      "event": "task/progress",
+      "at": "2026-12-31T10:10:29.307901Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "10db66a6-f776-437a-a635-95f662d87b3c",
+      "event": "check/passed",
+      "at": "2026-12-31T10:10:29.310382Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "b3a79cab6ce769eb5569f366186156f25c2aafae",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "14bf6e12-0457-4c8d-8cda-2f9795a144e3",
+      "event": "task/progress",
+      "at": "2026-12-31T10:10:33.250640Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "73cbd6c0-918c-4c96-9b46-9af002c088b9",
+      "text": "Verified navigator-only registration, unchanged proof, plutil, strict Lean and whitespace."
+    },
+    {
+      "event_id": "f00a85d3-5c0b-4377-abc5-effc9e86bf7d",
+      "event": "task/progress",
+      "at": "2026-12-31T10:10:39.490802Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4895056f-5afd-4716-85fd-f2daf13da9d8",
+      "text": "Review started"
+    },
+    {
+      "event_id": "1be65d27-ef38-4ca6-b434-39435b5ac259",
+      "event": "review/started",
+      "at": "2026-12-31T10:10:39.492327Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "56f67847-276a-4f34-804e-3b1415d377cd",
+      "event": "task/progress",
+      "at": "2026-12-31T10:10:50.201105Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4895056f-5afd-4716-85fd-f2daf13da9d8",
+      "text": "Requested independent recheck of the Xcode reference and final diff.",
+      "attempt_id": "dff3dfba-2e6b-4e64-8b03-027cd9b50dbc",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "64fd2271-56f2-4808-aa08-b17dac807c51",
+      "event": "task/progress",
+      "at": "2026-12-31T10:10:54.621080Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4895056f-5afd-4716-85fd-f2daf13da9d8",
+      "text": "Rechecking navigator registration, scope and recorded results on b3a79cab6.",
+      "attempt_id": "dff3dfba-2e6b-4e64-8b03-027cd9b50dbc",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "3a7dd5c0-982b-4d54-98d3-dd30d7985f5f",
+      "event": "task/progress",
+      "at": "2026-12-31T10:11:02.423892Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4895056f-5afd-4716-85fd-f2daf13da9d8",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "5f3a65eb-c73b-4c5a-b8ac-9b7daf26fca4",
+      "event": "review/passed",
+      "at": "2026-12-31T10:11:02.425597Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4895056f-5afd-4716-85fd-f2daf13da9d8",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "b3a79cab6ce769eb5569f366186156f25c2aafae",
+      "returned": 0
+    },
+    {
+      "event_id": "67ee1c63-e713-4f71-a8d9-8065162dde78",
+      "event": "ticket/closed",
+      "at": "2026-12-31T10:11:11.308403Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-31T10:11:11.308375Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "f7c9c833b46560665e8cf8a9f5febfdb15924d62"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "command-1",
+        "command": "\"$HOME/.elan/toolchains/leanprover--lean4---v4.37.1/bin/lean\" -DwarningAsError=true indigo_drivers/agent_planner/proofs/EarliestStart.lean",
+        "commit": "5e3ae57c847206f921c4e859a5450390f1127608",
+        "tree": "58092cbcdf605b71015a42cf7b0017a33b590e96",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T10:08:27.738784Z",
+        "duration_s": 0.5,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/df048b95-459a-42e5-9a83-2ac89d490121/58092cbcdf60-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "5e3ae57c847206f921c4e859a5450390f1127608",
+        "tree": "58092cbcdf605b71015a42cf7b0017a33b590e96",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T10:08:34.783465Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/df048b95-459a-42e5-9a83-2ac89d490121/58092cbcdf60-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "plutil -lint indigo.xcodeproj/project.pbxproj && \"$HOME/.elan/toolchains/leanprover--lean4---v4.37.1/bin/lean\" -DwarningAsError=true indigo_drivers/agent_planner/proofs/EarliestStart.lean",
+        "commit": "b3a79cab6ce769eb5569f366186156f25c2aafae",
+        "tree": "9835beb33e0f9233a74cd106fac0792f95db7a4d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T10:10:24.263253Z",
+        "duration_s": 2.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/df048b95-459a-42e5-9a83-2ac89d490121/9835beb33e0f-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b3a79cab6ce769eb5569f366186156f25c2aafae",
+        "tree": "9835beb33e0f9233a74cd106fac0792f95db7a4d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T10:10:29.306836Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/df048b95-459a-42e5-9a83-2ac89d490121/9835beb33e0f-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo.xcodeproj/project.pbxproj:17450-17465 omits the new persistent indigo_drivers/agent_planner/proofs/EarliestStart.lean from the explicit agent_planner group. This leaves it undiscoverable in the project navigator and misses the same-change requirement in AGENTS.md:364. Add a navigator-only file reference under agent_planner/proofs without adding build membership or Factory metadata.",
+        "coverage": "Reviewed EarliestStart.lean:1-271, including both return paths, strict urgent comparisons, occupied interval ordering and boundary examples, against indigo_agent_planner_plan.c:136-152,256-259,345-369,497-524,1623-1632 and indigo_agent_planner_sky.c:921-966. Used the recorded Lean 4.37.1 and whitespace passes for 5e3ae57c8. This verifies a hand translation under the documented assumptions, without checking compilation, interval construction or overall scheduling.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "5e3ae57c847206f921c4e859a5450390f1127608",
+        "tree": "58092cbcdf605b71015a42cf7b0017a33b590e96",
+        "at": "2026-12-31T10:09:41.034992Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Rechecked the only delta since 5e3ae57c8 in indigo.xcodeproj/project.pbxproj:6059,17451-17465. The proof is referenced only in the agent_planner/proofs navigator group. The previous review of EarliestStart.lean:1-271 against indigo_agent_planner_plan.c:345-369 and its call paths applies unchanged. Relied on the recorded plutil, Lean 4.37.1 and whitespace checks for b3a79cab6. This is a proof of the hand translation under the stated assumptions, excluding C compilation, input construction and the full plan.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "b3a79cab6ce769eb5569f366186156f25c2aafae",
+        "tree": "9835beb33e0f9233a74cd106fac0792f95db7a4d",
+        "at": "2026-12-31T10:11:02.423652Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [
+      {
+        "text": "Once the Planner proof passes Lean, configured checks and independent review, do you authorize flow close for this ticket, merging into master and pushing to origin/master? The earlier approval covered the Factory upgrade only.",
+        "at": "2026-12-31T10:06:31.530384Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner explicitly authorizes closing the Planner proof ticket after successful verification and independent review, merging into master and pushing to origin/master.",
+        "answered_at": "2026-12-31T10:06:53.886160Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "f7c9c833b46560665e8cf8a9f5febfdb15924d62",
+      "tree": "9835beb33e0f9233a74cd106fac0792f95db7a4d",
+      "base": "master",
+      "at": "2026-12-31T10:11:11.221814Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-31T10:03:21.937562Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-31T10:05:20.053323Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 336384.561,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 57,
+    "sha256": "77ae957947d0cb94aa4f29edfca627462b6462918d98f15cffe615c96bd3e573"
+  }
+}
