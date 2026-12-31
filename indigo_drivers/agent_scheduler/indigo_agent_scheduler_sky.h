@@ -167,7 +167,7 @@ extern bool indigo_scheduler_window_expired(const scheduler_header *header, time
  */
 extern bool indigo_scheduler_interval_ok(const scheduler_sky_grid *sky, const scheduler_target_grid *target, const scheduler_header *header, time_t from, time_t to, const char **reason);
 
-/** Return the first time at or after from when the task is eligible for its duration, 0 if not within the grid. Sets reason of the first failure.
+/** Return the first time at or after from when the task is eligible for its duration, 0 if there is none up to the end of the grid, for a task without sky constraints within two days. A window opening between two grid points is found. Sets reason of the first failure.
  */
 extern time_t indigo_scheduler_next_eligible(const scheduler_sky_grid *sky, const scheduler_target_grid *target, const scheduler_header *header, time_t from, int duration, const char **reason);
 
@@ -187,7 +187,7 @@ extern bool indigo_scheduler_points_ok(const scheduler_sky_grid *sky, const sche
  */
 extern bool indigo_scheduler_points_check(const scheduler_sky_grid *sky, const scheduler_task_points *points, const scheduler_header *header, time_t from, time_t to, const char **reason, bool *later);
 
-/** Same result as indigo_scheduler_next_eligible(), searching up to limit (0 for the end of the grid).
+/** Same result as indigo_scheduler_next_eligible(), for a run that ends by limit (0 for no limit of its own).
  */
 extern time_t indigo_scheduler_points_next(const scheduler_sky_grid *sky, const scheduler_task_points *points, const scheduler_header *header, time_t from, int duration, time_t limit, const char **reason);
 

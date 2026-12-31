@@ -3441,6 +3441,30 @@ static void night_without_work_skips_the_hooks(void) {
 	ASSERT_EQ_INT(1, count_messages("Starting hook 'Evening'"));
 }
 
+// the only task of the night fits only at the opening of its nightly window between two points of the sky grid: the night has work, it is in the plan and the night start hook prepares for it
+static void night_with_a_window_between_grid_points_runs_the_start_hook(void) {
+	time_t opens = minute_ahead(240);
+	while (opens / 60 % 5 == 0) {
+		opens += 60;
+	}
+	time_t closes = opens + 180;
+	struct tm from, to;
+	gmtime_r(&opens, &from);
+	gmtime_r(&closes, &to);
+	char text[256];
+	snprintf(text, sizeof(text), "// @task Tight\n// @window %02d:%02d .. %02d:%02d\n// @duration 3\n" BODY_WAIT(1), from.tm_hour, from.tm_min, to.tm_hour, to.tm_min);
+	REQUIRE(upload("// @task Evening\n" BODY_WAIT(1)));
+	REQUIRE(upload(text));
+	REQUIRE(set_night_hooks("Evening", "", ""));
+	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) + 5, false));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Hook 'Evening' completed", 1, 40));
+	ASSERT_EQ_INT(0, count_messages("No task can run tonight"));
+	int start, end;
+	ASSERT_TRUE(find_plan_item("NAME=Tight", &start, &end));
+	ASSERT_EQ_INT((int)(opens / 60 % 1440), start);
+}
+
 static void night_without_work_and_without_hooks_ends_quietly(void) {
 	char future[32], text[256];
 	time_t dusk = time(NULL) + 10;
@@ -15077,6 +15101,7 @@ static const indigo_test_case cases[] = {
 	{ "running_night_end_hook_has_no_planned_duplicate", running_night_end_hook_has_no_planned_duplicate },
 	{ "running_startup_hook_of_a_shared_task_is_listed_once_at_night", running_startup_hook_of_a_shared_task_is_listed_once_at_night },
 	{ "night_without_work_skips_the_hooks", night_without_work_skips_the_hooks },
+	{ "night_with_a_window_between_grid_points_runs_the_start_hook", night_with_a_window_between_grid_points_runs_the_start_hook },
 	{ "night_without_work_and_without_hooks_ends_quietly", night_without_work_and_without_hooks_ends_quietly },
 	{ "hooks_named_during_a_night_without_work", hooks_named_during_a_night_without_work },
 	{ "resume_hook_after_idle", resume_hook_after_idle },

@@ -328,6 +328,52 @@ static void test_time_to_set_without_constraints(void) {
 	}
 }
 
+// a window may open on any minute: both searches return the first second at which the check holds, compared with a check of every second, also for a limit between two grid points
+static void test_next_start_is_the_first_one(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	scheduler_task_points points;
+	int off_grid = 0;
+	for (int n = 0; n < 160; n++) {
+		scheduler_header header = make_header();
+		header.twilight = n % 4 == 0 ? SCHEDULER_TWILIGHT_NAUTICAL : SCHEDULER_TWILIGHT_NONE;
+		time_t from = T_NOVEMBER_NOON + (n * 7919) % 40000;
+		int start = (n * 677 + 1321) % 1440, length = 3 + (n * 37) % 90;
+		header.has_window_start = n % 5 != 0;
+		header.has_window_end = true;
+		if (n % 3 == 0) {
+			header.window_kind = SCHEDULER_WINDOW_ABSOLUTE;
+			header.window_start = from - from % 60 + start * 60;
+			header.window_end = header.window_start + length * 60;
+		} else {
+			header.window_kind = SCHEDULER_WINDOW_NIGHTLY;
+			header.window_start_minute = start;
+			header.window_end_minute = (start + length) % 1440;
+		}
+		// from a run that needs the whole window to a short one
+		int duration = 60 * (length - (n % 2 ? 0 : (n * 13) % length));
+		indigo_scheduler_points_build(&sky, &target, &header, &points);
+		const char *reason;
+		time_t first = 0, end = from + 2 * 86400;
+		if (header.twilight != SCHEDULER_TWILIGHT_NONE) {
+			end = sky.start + (time_t)(SCHEDULER_GRID_POINTS - 1) * SCHEDULER_GRID_STEP;
+		}
+		for (time_t t = from; t + duration <= end && first == 0; t++) {
+			if (indigo_scheduler_points_ok(&sky, &points, &header, t, t + duration, &reason)) {
+				first = t;
+			}
+		}
+		ASSERT_EQ_INT((int)first, (int)indigo_scheduler_points_next(&sky, &points, &header, from, duration, 0, NULL));
+		ASSERT_EQ_INT((int)first, (int)indigo_scheduler_next_eligible(&sky, &target, &header, from, duration, NULL));
+		if (first > 0) {
+			// the limit is the latest end of the run
+			ASSERT_EQ_INT((int)first, (int)indigo_scheduler_points_next(&sky, &points, &header, from, duration, first + duration, NULL));
+			ASSERT_EQ_INT(0, (int)indigo_scheduler_points_next(&sky, &points, &header, from, duration, first + duration - 1, NULL));
+			off_grid += first > from && first % SCHEDULER_GRID_STEP != 0;
+		}
+	}
+	ASSERT_TRUE(off_grid > 50);
+}
+
 static void test_interval_next_eligible_and_time_to_set(void) {
 	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NIGHT, LATITUDE, LONGITUDE, 140);
 	scheduler_header header = make_header();
@@ -908,6 +954,7 @@ int main(void) {
 		{ "absolute_window", test_absolute_window },
 		{ "nightly_window", test_nightly_window },
 		{ "time_to_set_without_constraints", test_time_to_set_without_constraints },
+		{ "next_start_is_the_first_one", test_next_start_is_the_first_one },
 		{ "interval_next_eligible_and_time_to_set", test_interval_next_eligible_and_time_to_set },
 		{ "unknown_site", test_unknown_site },
 		{ "points_match_reference", test_points_match_reference },

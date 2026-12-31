@@ -134,7 +134,7 @@ extern double indigo_scheduler_score(const scheduler_sky_grid *sky, const schedu
  */
 extern bool indigo_scheduler_score_better(int class_a, double a, int class_b, double b);
 
-/** The forecast start of a run of the task: the earliest time at or after from at which it is available and its constraints hold for its duration, up to the end of the sky grid, also when a nightly window opens between two grid points; 0 when there is none. A task that is not selectable, is blocked by the measured sky conditions or has no runs left has none; its seeing_airmass limits the start.
+/** The forecast start of a run of the task: the earliest time at or after from at which it is available and its constraints hold for its duration, up to the end of the search of indigo_scheduler_next_eligible(); 0 when there is none. A task that is not selectable, is blocked by the measured sky conditions or has no runs left has none; its seeing_airmass limits the start.
  */
 extern time_t indigo_scheduler_next_start(const scheduler_sky_grid *sky, const scheduler_plan_task *task, time_t from);
 

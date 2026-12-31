@@ -16,21 +16,17 @@ The Lean files are hand translations of C functions. Lean checks the translation
 | --- | --- |
 | [NightlyWindow](NightlyWindow.lean) · `correct` | `nightly_occurrence`. It finds exactly the nightly window that contains the given time, also across midnight. |
 | [SampledConditions](SampledConditions.lean) · `safe`, `violation_short`, `margin_enough`, `short_loss_unseen`, `short_opening_missed` | `indigo_scheduler_points_check`. What a check on points five minutes apart guarantees between them, and what it does not. |
-| [EarliestStart](EarliestStart.lean) · `check_iff`, `accepted_safe`, `search_least`, `nightly_least`, `midnight_least`, `grid_points_alone_miss`, `no_surprise`, `reported_found` | `indigo_scheduler_points_build`, `_points_check`, `_points_next`, `next_points_start`, `indigo_scheduler_run_interrupted`. The search returns the first start that the check accepts, except for the nightly windows named below, and a run from it is good at every second under the assumption of `safe`. |
+| [EarliestStart](EarliestStart.lean) · `check_iff`, `accepted_safe`, `search_least`, `nightly_least`, `no_surprise`, `reported_found` | `indigo_scheduler_points_build`, `_points_check`, `_points_next`, `next_candidate`, `indigo_scheduler_run_interrupted`. The search returns the first start that the check accepts, and a run from it is good at every second under the assumption of `safe`. |
 
 ## A start in the last incomplete step
 
-The Planner missed a window that opened after the last sample before the end of its search. In the Scheduler the end of the search is an ordinary limit: for a task without a time window or with an absolute one, `search_least` holds for every limit, also one between two points. When the search finds nothing, no start up to the limit passes the check. `reported_found` is the case reported for the Planner: a run of 10 s, a window opening at second 30 and a search ending at second 45 give the start 30.
+The Planner missed a window that opened after the last sample before the end of its search. In the Scheduler the end of the search is an ordinary limit: `search_least` holds for every limit, also one between two points. When the search finds nothing, no start up to the limit passes the check. `reported_found` is the case reported for the Planner: a run of 10 s, a window opening at second 30 and a search ending at second 45 give the start 30.
 
-A nightly window may open on any minute, and `indigo_scheduler_points_next()` tries only grid points for it:
-
-- The forecast of urgent tasks uses `next_points_start()`, which also tries the openings. `nightly_least` proves that no start is missed then, for a grid of 576 steps.
-- A nightly window with only an end, `.. 06:00`, opens at midnight, which is a grid point. `midnight_least` proves that the search alone is enough.
-- The simulation of the night plan calls `indigo_scheduler_points_next()` directly for a task that is not urgent. A start at an opening between two points is **missed or found up to one step late** there. `grid_points_alone_miss` is an example: a window from 22:01 to 23:01 and a run of 57 minutes, which fits only from 22:01 to 22:04.
+The search tries the grid points and the opening of the time window. `absolute_opens`, `unopened_opens` and `nightly_opens` prove for each kind of window that these candidates are enough: an absolute window with or without a start or an end, no window, and a nightly window, which may open on any minute. A nightly window with only an end, `.. 06:00`, opens at midnight, which is a grid point. `nightly_least` is the result for nightly windows. The night plan and the forecast of urgent tasks use the same search.
 
 `no_surprise` combines this with the rule that keeps urgent starts free: an ordinary run that ends by the forecast start of an urgent task cannot meet a time at which the urgent task passes the check, because the forecast and the selection use the same check. It assumes that the inputs do not change in the meantime and that the run does not take longer than its duration.
 
-The model covers tasks with sky conditions. The limit of the measured seeing, the repeat and retry delays and the end of a semester in `indigo_scheduler_next_start()` are not modelled.
+The model covers tasks with sky conditions, whose search ends with the grid. The limit of the measured seeing, the repeat and retry delays and the end of a semester in `indigo_scheduler_next_start()` are not modelled.
 
 ## Changes between two points
 

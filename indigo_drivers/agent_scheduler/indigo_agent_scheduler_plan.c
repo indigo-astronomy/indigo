@@ -183,22 +183,6 @@ static bool seeing_ok(const scheduler_sky_grid *sky, const scheduler_plan_task *
 	return airmass <= 0 || airmass <= task->seeing_airmass;
 }
 
-// the earliest start after from, where the constraints fail, at which they hold for the duration of the run, 0 for none
-static time_t next_points_start(const scheduler_sky_grid *sky, const scheduler_plan_task *task, time_t from) {
-	const scheduler_header *header = task->header;
-	time_t start = indigo_scheduler_points_next(sky, task->points, header, from, task->duration, 0, NULL);
-	if (header->window_kind == SCHEDULER_WINDOW_NIGHTLY && header->has_window_start) {
-		// the search visits the grid points, a nightly window may open on any minute between them
-		const char *reason;
-		for (time_t opening = from - from % DAY + header->window_start_minute * 60; opening < from + 2 * DAY && (start == 0 || opening < start); opening += DAY) {
-			if (opening > from && indigo_scheduler_points_ok(sky, task->points, header, opening, opening + task->duration, &reason)) {
-				return opening;
-			}
-		}
-	}
-	return start;
-}
-
 time_t indigo_scheduler_next_start(const scheduler_sky_grid *sky, const scheduler_plan_task *task, time_t from) {
 	if (!task->selectable || task->conditions_blocked || task->runs_left <= 0) {
 		return 0;
@@ -207,7 +191,7 @@ time_t indigo_scheduler_next_start(const scheduler_sky_grid *sky, const schedule
 	while (start > 0) {
 		const char *reason;
 		if (!indigo_scheduler_points_ok(sky, task->points, task->header, start, start + task->duration, &reason)) {
-			start = next_points_start(sky, task, start);
+			start = indigo_scheduler_points_next(sky, task->points, task->header, start, task->duration, 0, NULL);
 		} else if (seeing_ok(sky, task, start)) {
 			break;
 		} else {
@@ -442,12 +426,10 @@ static int simulate(const plan_context *ctx, plan_state *state, scheduler_plan_r
 			}
 			const char *reason;
 			if (!urgent && !indigo_scheduler_points_ok(sky, tasks[i].points, tasks[i].header, t, t + tasks[i].duration, &reason)) {
-				// the search for the next start skips only starts that cannot pass, except within a nightly window, which may open at any minute
-				if (tasks[i].header->window_kind != SCHEDULER_WINDOW_NIGHTLY) {
-					time_t start = indigo_scheduler_points_next(sky, tasks[i].points, tasks[i].header, t, tasks[i].duration, ctx->end + tasks[i].duration, NULL);
-					ctx->ineligible_from[i] = t;
-					ctx->ineligible_until[i] = start > 0 ? start : ctx->end + 1;
-				}
+				// the search for the next start skips only starts that cannot pass
+				time_t start = indigo_scheduler_points_next(sky, tasks[i].points, tasks[i].header, t, tasks[i].duration, ctx->end + tasks[i].duration, NULL);
+				ctx->ineligible_from[i] = t;
+				ctx->ineligible_until[i] = start > 0 ? start : ctx->end + 1;
 				continue;
 			}
 			// the seeing changes with the airmass of the target, the search for the next start goes on at the next step
@@ -494,6 +476,10 @@ static int simulate(const plan_context *ctx, plan_state *state, scheduler_plan_r
 			time_t from = state->available_from[i] > t ? state->available_from[i] : t;
 			// a start at or after the end ends the simulation like no start, so the search stops there
 			time_t start = indigo_scheduler_points_next(sky, tasks[i].points, tasks[i].header, from, tasks[i].duration, ctx->end + tasks[i].duration, NULL);
+			// a task held only by the seeing is tried again at the next step, a start of another task before it is not stepped over
+			if (start == t) {
+				start = t - t % SCHEDULER_GRID_STEP + SCHEDULER_GRID_STEP;
+			}
 			// a run that does not end before the urgent start cannot start later before it either
 			if (start > 0 && tasks[i].latest_end > 0 && start + tasks[i].duration > tasks[i].latest_end) {
 				start = 0;

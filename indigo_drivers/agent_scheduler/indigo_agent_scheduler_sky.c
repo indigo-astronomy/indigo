@@ -461,9 +461,30 @@ bool indigo_scheduler_interval_ok(const scheduler_sky_grid *sky, const scheduler
 	return true;
 }
 
+// the end of the forecast that limits a search for the next start: the sky grid, or two days for a task without sky constraints
+static time_t search_end(const scheduler_sky_grid *sky, const scheduler_header *header, time_t from) {
+	return needs_sky(header) && sky->valid ? sky->start + (time_t)(SCHEDULER_GRID_POINTS - 1) * SCHEDULER_GRID_STEP : from + 2 * DAY;
+}
+
+// the next start tried after t: the time window is exact, so its opening between t and next is a candidate of its own
+static time_t next_candidate(const scheduler_header *header, time_t t, time_t next) {
+	if (!header->has_window_start) {
+		// a nightly window without a start opens at midnight, a grid point
+		return next;
+	}
+	time_t opening = header->window_start;
+	if (header->window_kind == SCHEDULER_WINDOW_NIGHTLY) {
+		opening = t - t % DAY + header->window_start_minute * 60;
+		if (opening <= t) {
+			opening += DAY;
+		}
+	}
+	return opening > t && opening < next ? opening : next;
+}
+
 time_t indigo_scheduler_next_eligible(const scheduler_sky_grid *sky, const scheduler_target_grid *target, const scheduler_header *header, time_t from, int duration, const char **reason) {
 	const char *first_reason = NULL;
-	time_t limit = sky->valid ? sky->start + (time_t)(SCHEDULER_GRID_POINTS - 1) * SCHEDULER_GRID_STEP : from + 2 * DAY;
+	time_t limit = search_end(sky, header, from);
 	time_t t = from;
 	while (t + duration <= limit) {
 		const char *candidate_reason = NULL;
@@ -476,12 +497,7 @@ time_t indigo_scheduler_next_eligible(const scheduler_sky_grid *sky, const sched
 		if (first_reason == NULL) {
 			first_reason = candidate_reason;
 		}
-		time_t next = t - t % SCHEDULER_GRID_STEP + SCHEDULER_GRID_STEP;
-		// an absolute window opening between grid points is a candidate of its own
-		if (header->window_kind == SCHEDULER_WINDOW_ABSOLUTE && header->has_window_start && header->window_start > t && header->window_start < next) {
-			next = header->window_start;
-		}
-		t = next;
+		t = next_candidate(header, t, t - t % SCHEDULER_GRID_STEP + SCHEDULER_GRID_STEP);
 	}
 	if (reason) {
 		*reason = first_reason;
@@ -571,9 +587,9 @@ bool indigo_scheduler_points_check(const scheduler_sky_grid *sky, const schedule
 
 time_t indigo_scheduler_points_next(const scheduler_sky_grid *sky, const scheduler_task_points *points, const scheduler_header *header, time_t from, int duration, time_t limit, const char **reason) {
 	const char *first_reason = NULL;
-	time_t grid_end = sky->valid ? sky->start + (time_t)(SCHEDULER_GRID_POINTS - 1) * SCHEDULER_GRID_STEP : from + 2 * DAY;
-	if (limit == 0 || limit > grid_end) {
-		limit = grid_end;
+	time_t end = search_end(sky, header, from);
+	if (limit == 0 || limit > end) {
+		limit = end;
 	}
 	time_t t = from;
 	while (t + duration <= limit) {
@@ -602,10 +618,7 @@ time_t indigo_scheduler_points_next(const scheduler_sky_grid *sky, const schedul
 				}
 			}
 		}
-		if (header->window_kind == SCHEDULER_WINDOW_ABSOLUTE && header->has_window_start && header->window_start > t && header->window_start < next) {
-			next = header->window_start;
-		}
-		t = next;
+		t = next_candidate(header, t, next);
 	}
 	if (reason) {
 		*reason = first_reason;
