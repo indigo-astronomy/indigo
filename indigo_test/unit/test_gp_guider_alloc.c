@@ -157,8 +157,41 @@ static void peak_interpolation_is_skipped_when_allocation_fails(void) {
 	ASSERT_TRUE(skipped == 2.0);
 }
 
+static void dither_grid_and_limits(void) {
+	indigo_gp_guider *g = indigo_gp_guider_create();
+	ASSERT_TRUE(g != NULL);
+	indigo_gp_guider_dithered(g, 10, 1);
+	indigo_gp_guider_dither_settle_done(g, true);
+	ASSERT_TRUE(g->dithering_active && g->dither_steps == 1);
+	gp_result(g, 0, 10, 1, -1);
+	ASSERT_FALSE(g->dithering_active);
+	indigo_gp_guider_dithered(g, -5, 1);
+	for (int i = 0; i < MAX_DITHER_STEPS; i++) {
+		ASSERT_TRUE(g->dithering_active);
+		gp_result(g, 0, 10, 1, -1);
+	}
+	ASSERT_FALSE(g->dithering_active);
+	indigo_gp_guider_dither_settle_done(g, true);
+	ASSERT_FALSE(g->dithering_active);
+	// A negative phase change can leave an earlier point beyond the endpoint even after settling.
+	const double times[] = { 0, 10, 5 };
+	double time[3] = { 0, 0, SENTINEL }, gear[3] = { 0, 0, SENTINEL }, variance[3] = { 0, 0, SENTINEL };
+	int cells = regularize_dataset(times, data_out, data_var, 3, time, gear, variance, 2);
+	g->buf_size = 4;
+	for (int i = 0; i < 3; i++) {
+		cb_at(g, i)->timestamp = times[i];
+	}
+	ASSERT_FALSE(update_gp(g, 0));
+	cb_at(g, 2)->timestamp = -1e40;
+	ASSERT_FALSE(update_gp(g, 0));
+	indigo_gp_guider_destroy(g);
+	ASSERT_EQ_INT(-1, cells);
+	ASSERT_TRUE(time[2] == SENTINEL && gear[2] == SENTINEL && variance[2] == SENTINEL);
+}
+
 int main(void) {
 	const indigo_test_case tests[] = {
+		{ "dither grid and proportional limits", dither_grid_and_limits },
 		{ "solve_reports_allocation_failure", solve_reports_allocation_failure },
 		{ "inference_never_keeps_unsolved_results", inference_never_keeps_unsolved_results },
 		{ "prediction_stays_finite_when_allocation_fails", prediction_stays_finite_when_allocation_fails },

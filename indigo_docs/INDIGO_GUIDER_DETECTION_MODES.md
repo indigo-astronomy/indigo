@@ -41,7 +41,9 @@ As a rule:
 
 Selection measures the centroid of one or more explicitly selected stars. For each selected star, the guider computes a local centroid inside the configured **Radius** and iteratively recenters the measurement on that star.
 
-If multiple stars are selected, the guider forms a combined drift estimate from their measured motion. During guiding it rejects outliers before averaging the remaining drifts.
+The measurement window is a square centered on the rounded image coordinates. At radius 10 the window spans 21 × 21 pixels. In Selection and Weighted Selection the 90% correction margin applies separately to the calibrated axes. A predicted movement of (9, 9) pixels fits an aligned window. At a 45° rotation the same two components can combine into 12.73 pixels on one image axis, outside that window. Pulse limits may reduce this movement. Allow room for both axes, rotation and tracking drift when setting the radius.
+
+For one or two stars, both reduction modes use all valid measurements. With more stars they retain a measurement if its displacement length differs from the mean length by at most 1.5 standard deviations. They then average the accepted displacement components.
 
 In simplified form for multi-star guiding, where $N$ is the number of accepted (non-outlier) stars:
 

@@ -47,6 +47,8 @@ In simplified form:
 correction = -\left(P \cdot \text{drift} + I \cdot \text{avg\_drift} \cdot \text{guide\_cycle}\right)
 ```
 
+The integral history uses the newest accepted values on each image axis and divides by the configured stack size even during startup. The two axes can reject different samples. The controller applies neither term below **Min error**.
+
 The P term is fast. The I term is slower, but it helps with steady trends such as residual periodic error or slow Dec drift.
 
 ### Parameters
@@ -88,7 +90,7 @@ correction = -\text{aggressiveness} \cdot \text{blended}
 
 where $h$ is the **Hysteresis (%)** value expressed as a fraction from 0 to 1.
 
-This acts as a low-pass filter on the correction signal. Short-lived spikes are softened, while persistent drift is still corrected. If the drift falls below **Min error**, no correction is issued and the stored output naturally resets to zero.
+The stored value for the next frame is the negative of this correction, including the gain. This acts as a low-pass filter on the correction signal. Short-lived spikes are softened, while persistent drift is still corrected. If the drift falls below **Min error**, no correction is issued and the stored output naturally resets to zero.
 
 ### Parameters
 
@@ -131,13 +133,13 @@ Important implementation details:
 
 * With fewer than four samples in history, the mode behaves like a simple proportional controller.
 * If the drift is below **Min error**, no correction is issued, but the history is kept.
-* If the current drift is a large outlier (more than about four times **Min error**), the history is cleared and the controller falls back to a proportional-style response for that sample.
-* If the calculated trend correction is larger than the observed drift, the controller falls back to a proportional-style response and repeated rejections eventually clear the history.
+* With at least four samples, a drift larger than four times **Min error** clears history and uses a proportional response. For this outlier test a zero **Min error** uses 0.2 px.
+* When the candidate magnitude exceeds the observed drift, the controller falls back to the negative drift times the configured gain. Four consecutive rejections clear the history. Gains above 100% can make the fallback larger than the drift. For example, 150% applied to 0.5 px gives −0.75 px before pulse limits.
 * If the calculated trend would push in the wrong direction, the correction is suppressed.
 
 ### Parameters
 
-* **RA Linear Trend aggressiveness (%)** and **Dec Linear Trend aggressiveness (%)** — Overall gain applied to the trend estimate. Default: 80%.
+* **RA Linear Trend aggressiveness (%)** and **Dec Linear Trend aggressiveness (%)** — Gain from 0% to 150% applied to the trend estimate and proportional fallback. The default is 80%.
 
 ### When to Use
 
@@ -214,7 +216,9 @@ The model needs to observe the mount before it can predict. While it is still **
 
 The worm period can be entered manually or estimated automatically. With **worm period 0** the model is seeded with a sensible built-in default and the controller analyses the recorded error with an FFT to slowly track the dominant period, so it converges on the true worm period on its own. A known period can be entered instead: the model is seeded with that value and, by default, still keeps **auto-adjusting** it online — refining the period toward what the FFT measures. Changing the entered value re-seeds the model to the new period (and it then auto-adjusts again from there); turning **fixed period** on holds the entered value constant instead.
 
-The learned model is also retained across short interruptions. If guiding is stopped and restarted on the same side of the pier at a similar RA, and the worm has not rotated too far in the meantime (up to a configurable fraction of a period, 40% by default), the model is kept and gear time is shifted to match, instead of relearning from scratch. Larger moves, a meridian flip, or a long pause cause a clean reset. When the model is retained, the first 4 frames after the restart apply only the reactive part while guiding locks on again. Dithering is handled the same way: the model is preserved and only the reactive part is applied until the dither has settled.
+The learned model is also retained across short interruptions. If guiding is stopped and restarted on the same side of the pier at a similar RA, and the worm has not rotated too far in the meantime (up to a configurable fraction of a period, 40% by default), the model is kept and gear time is shifted to match, instead of relearning from scratch. Larger moves, a meridian flip, or a long pause cause a clean reset. When the model is retained, the first 4 frames after the restart apply only the reactive part while guiding locks on again. During [dithering](INDIGO_GUIDER_DITHERING.md#applied-offsets-and-predictive-guiding) the model shifts gear time and uses proportional control. If the agent confirms settling while proportional control is still active, the GP takes one last proportional step. The 60th response ends this mode regardless of the agent’s settling status. A later confirmation leaves it inactive.
+
+A backward shift in gear time can put earlier measurements beyond the new endpoint. If these samples exceed the available resampling grid, the guider skips that inference update and keeps its previous GP.
 
 A **Reset Predictive PEC** action is available to discard the learned model manually (including the learned worm period) and start learning again from the default prior. The worm period returns to the built-in default, and your current period setting is re-applied on the next guiding frame — so an entered or fixed period is preserved across a reset, while an auto (0) period simply relearns from the default.
 
@@ -410,6 +414,43 @@ Enter the worm period and the second-stage period if you know them, for example 
 Avoid **Resist Switch** on these mounts unless you have measured real Dec reversal deadband.
 
 ---
+
+## Pulse limits and backlash
+
+A nonzero calibrated guide rate converts each pixel correction to seconds with its sign preserved or reversed according to the rate. A zero Dec rate suppresses Dec pulses. Mount guiding requires a nonzero RA calibration. The agent limits pulse duration and filters Dec directions before backlash compensation. On a Dec reversal it can add the full backlash duration **after** the maximum pulse limit. The correction graph shows the pulse before this extension. Combined AO guiding rounds to milliseconds before testing for reversal. Mount-only guiding tests the unrounded correction.
+
+## Checking the guiding algorithms
+
+The [Lean 4 models](../indigo_drivers/agent_guider/proofs/) are hand translations of selected operations. Run all 16 from the repository root with Lean 4.37.1 and its standard library.
+
+```sh
+for proof in indigo_drivers/agent_guider/proofs/*.lean; do
+  lean -DwarningAsError=true "$proof" || exit 1
+done
+```
+
+The models use exact rationals, integers and lists. They assume valid property ranges, finite measurements and consistent inputs to each operation. Where the source uses trigonometric functions, square roots or camera-derived statistics, the proofs state the identities or bounds required of those inputs. They do not certify floating-point error, the C compiler, concurrent scheduling, physical mount convergence or numerical GP regression. The controller results concern the correction **before** device limits unless explicitly stated.
+
+The table maps each model to [the agent](../indigo_drivers/agent_guider/indigo_agent_guider.c), [the image and controller library](../indigo_libs/indigo_raw_utils.c) or [the GP library](../indigo_libs/indigo_gp_guider.c). The named theorems are entry points for reading the proofs.
+
+| Module | C implementation and checked contract |
+|---|---|
+| [PIController](../indigo_drivers/agent_guider/proofs/PIController.lean) | Agent `capture_and_process_frame` and library `indigo_guider_pi_response`. `finite_average` bounds the startup and finite-stack average. `envelope` bounds one ideal, immediate, unit-response step. On one aligned axis, `stability` gives a geometric bound per full stack turnover. It requires a bounded initial history, no rejection, limiting or deadband, and a contraction factor below one. This factor is the absolute departure of P from 1 plus the nonnegative integral gain times cycle length. See [PI tuning](GUIDING_PI_CONTROLLER_TUNING.md). |
+| [Hysteresis](../indigo_drivers/agent_guider/proofs/Hysteresis.lean) | Library `indigo_guider_hysteresis_response`. `bounded` uses gain and memory fractions in [0,1]. For constant input outside the deadband, `geometric` and `convergence` give convergence to the fixed point when their product is in [0,1). |
+| [LinearTrend](../indigo_drivers/agent_guider/proofs/LinearTrend.lean) | Library `indigo_guider_linear_trend_push` and `_response`. `rollover` preserves chronology. `normal` and `optimum` characterize the least-squares slope and prove minimal squared error for exact sums. `outlier_reset`, `fourth` and `gain150` cover correction rejection, resets and the proportional fallback. |
+| [ResistSwitch](../indigo_drivers/agent_guider/proofs/ResistSwitch.lean) | Library `indigo_guider_resist_switch_response`. `tally` gives the net vote. `required` and `switch` verify the three-vote and worsening gates on the sums of the oldest and newest three samples. `fast_switch` verifies the padded ten-sample fast path. `boundary` distinguishes voting from output at equality. |
+| [PulseLimits](../indigo_drivers/agent_guider/proofs/PulseLimits.lean) | Agent `guide` and `guide_ao`. `ordered_limits` compares the two clipping orders when the minimum does not exceed the maximum. `subminimum`, `reversal`, `display_error` and `ao_zero` cover suppression, backlash and millisecond rounding. `rotated` shows why a per-axis margin is insufficient for guaranteed star retention. |
+| [GuideCycleTime](../indigo_drivers/agent_guider/proofs/GuideCycleTime.lean) | Agent `update_guide_cycle_time` and `get_guide_cycle_time`. `reported` bounds the cycle time used by the controller from below. `smooth`, `settings` and `reseed` cover smoothing, nominal changes over 1 ms and acceptance of a fourth successive outlier. |
+| [AxisTransform](../indigo_drivers/agent_guider/proofs/AxisTransform.lean) | Agent `guide`, `guide_ao`, `get_rotation_angle` and `get_dec_speed`. `inverse` and `norm` require a unit cosine/sine pair. `cardinal` fixes the axis signs. `opposite`, `unknown` and `reversed_rate` account for pier side and Dec reversal. |
+| [CalibrationStep](../indigo_drivers/agent_guider/proofs/CalibrationStep.lean) | Agent `calibration_drift_per_pulse`, `calibration_step_for_speed`, `measure_calibration_step` and `lengthen_calibration_pulse`. `ordered` assumes positive calibration step count and nonnegative drift. `limits` bounds a rounded step for positive speed. `fits` and `replace` specify the selection rule. `finite` bounds the number of consecutive lengthenings from a positive millisecond pulse. |
+| [MultistarReduction](../indigo_drivers/agent_guider/proofs/MultistarReduction.lean) | Library `indigo_reduce_multistar_digest` and `indigo_reduce_weighted_multistar_digest`. `survives` proves that at least one star passes the cutoff for nonempty input with exact standard deviation. `positive`, `all_orders` and `common` concern the drift components for positive weights. They exclude the first star’s metadata. See [Detection modes](INDIGO_GUIDER_DETECTION_MODES.md). |
+| [DitherGeometry](../indigo_drivers/agent_guider/proofs/DitherGeometry.lean) | Agent `random_dither_values`, `spiral_dither_values` and offset handler. `period` covers the deterministic pattern before counter wrap. `jitter` bounds a randomized coordinate given a draw in [0,1). `projection_sign` and `projected` use the sign bits and exact length of the requested offset. See [Dithering](INDIGO_GUIDER_DITHERING.md). |
+| [DitherSettling](../indigo_drivers/agent_guider/proofs/DitherSettling.lean) | Agent `start_guiding_statistics`, `update_guiding_statistics`, `update_dither`, `set_dither_offsets`, `do_dither` and `stream_correction`. `paired`, `denominator` and `constant` concern post-reset residuals before square root. `complete`, `axes`, `zero_early` and `transitions` cover rounded comparisons and trigger polling. `superseded`, `round_trip` and `fresh` cover replacement, session restart and queued stream frames under the exposure gate, assuming counters do not wrap. |
+| [CorrectionResponse](../indigo_drivers/agent_guider/proofs/CorrectionResponse.lean) | Library `indigo_guider_correction_response`. `order` verifies ring indexes. `middle` uses sorted values or sorted absolute deviations. `robust_statistics` proves permutation invariance of median and MAD. `robust`, `low` and `bounded` cover clipping, low variation and the lag-one ratio for any residual sequence. See [Correction response](GUIDING_CORRECTION_RESPONSE_TUNING.md). |
+| [DarkMedian](../indigo_drivers/agent_guider/proofs/DarkMedian.lean) | Agent `dark_select`, `dark_median`, `dark_histogram_median` and `dark_apply`. `scan` and `select` use decreasing interval lengths. `selected` certifies zero-based rank, `lower_rank` the preceding value and `lower_median` the histogram convention. `candidates`, `capacity` and `fallback` describe the two neighbour searches. `saturation` assumes integral image samples and pedestal. |
+| [AOQuantization](../indigo_drivers/agent_guider/proofs/AOQuantization.lean) | Agent `ao_quantize` and `guide_ao`. `residual` and `accounting` concern positive quanta between resets and before travel clipping. `safe` proves the command preserves travel limits from a valid position, including after rounding. `corrected` checks both half-step counterexamples. See [AO guiding](AO_GUIDING.md). |
+| [AOOffload](../indigo_drivers/agent_guider/proofs/AOOffload.lean) | Agent `ao_offload_part` and `guide_ao`. `hysteresis` gives the trigger and release thresholds. `centre` concerns the requested ordinary transfer before mount limitations. `urgent` gives priority and `sends` checks dispatch including the final nonzero pulse test. |
+| [PredictivePEC](../indigo_drivers/agent_guider/proofs/PredictivePEC.lean) | GP library `stage_gate`, `compute_blend_weight`, `indigo_gp_guider_session_start`, `indigo_gp_guider_dithered` and `gp_result`, with agent `apply_gp_dither`. `bounded`, `no_extra` and `divergent` cover the worm and optional second stage. `reset` and `resumed` take the normalized gear-time shift as input. `successive` telescopes signed changes at a fixed rate and orientation. `coalesced` covers queued changes at different rates. `settle`, `early`, `late` and `no_signal` cover the effective proportional-step counter. `capacity_limit` and `grid_safe` bound writes by `regularize_dataset` even with nonmonotone timestamps. |
 
 ## See Also
 

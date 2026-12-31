@@ -1004,9 +1004,8 @@ static double estimate_extra_period(const double *time, const double *data, int 
    GaussianProcessGuider::regularize_dataset.
 
    Outputs reg_time/reg_gear/reg_var (caller-allocated, capacity >= grid_size)
-   and returns the number of grid cells produced, or -1 on overrun while
-   dithering. */
-static int regularize_dataset(indigo_gp_guider *g, const double *timestamps, const double *gear_error, const double *variances, int count, double *reg_time, double *reg_gear, double *reg_var, int grid_size) {
+   and returns the number of grid cells produced, or -1 if the grid cannot hold an earlier timestamp after a signed phase change. */
+static int regularize_dataset(const double *timestamps, const double *gear_error, const double *variances, int count, double *reg_time, double *reg_gear, double *reg_var, int grid_size) {
 	double grid_interval = GRID_INTERVAL;
 	double last_cell_end = -grid_interval;
 	double last_timestamp = -grid_interval;
@@ -1023,7 +1022,7 @@ static int regularize_dataset(indigo_gp_guider *g, const double *timestamps, con
 			last_timestamp = timestamps[i];
 		} else {
 			while (timestamps[i] >= last_cell_end + grid_interval) {
-				if (g->dithering_active && j >= grid_size) {
+				if (j >= grid_size) {
 					return -1; /* index over-run */
 				}
 				double inter_timestamp = last_cell_end + grid_interval;
@@ -1095,15 +1094,12 @@ static bool update_gp(indigo_gp_guider *g, double prediction_point) {
 	}
 	prediction_point -= origin;
 
-	/* regularize onto the fixed grid (now bounded to <= REGULAR_BUFFER_SIZE cells) */
-	int grid_size = (int)ceil(ts[n - 1] / GRID_INTERVAL) + 1;
-	if (grid_size < 1) {
-		grid_size = 1;
-	}
+	// Signed phase changes can put the endpoint before the origin or before another sample, even after settling.
+	int grid_size = (int)fmin(REGULAR_BUFFER_SIZE, fmax(1, ceil(ts[n - 1] / GRID_INTERVAL) + 1));
 	double *rt = (double *)indigo_safe_malloc((size_t)grid_size * sizeof(double));
 	double *rg = (double *)indigo_safe_malloc((size_t)grid_size * sizeof(double));
 	double *rv = (double *)indigo_safe_malloc((size_t)grid_size * sizeof(double));
-	int T = regularize_dataset(g, ts, ge, vr, n, rt, rg, rv, grid_size);
+	int T = regularize_dataset(ts, ge, vr, n, rt, rg, rv, grid_size);
 	free(timestamps);
 	free(gear_error);
 	free(variances);

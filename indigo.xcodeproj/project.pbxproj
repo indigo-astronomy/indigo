@@ -5123,6 +5123,22 @@
 		59E86E5C236CE83C00727D18 /* USB_Video_Class_1.1.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = USB_Video_Class_1.1.pdf; sourceTree = "<group>"; };
 		59E9D55D2DBD48E000D1534A /* indigo_guider_cgusbst4.driver */ = {isa = PBXFileReference; explicitFileType = sourcecode.c; path = indigo_guider_cgusbst4.driver; sourceTree = "<group>"; };
 		59EA12822F66DA1200E29EDD /* Protocol_Special_Mode.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = Protocol_Special_Mode.pdf; sourceTree = "<group>"; };
+		C0DE20261231A00300000001 /* AOOffload.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = AOOffload.lean; sourceTree = "<group>"; };
+		C0DE20261231A00300000002 /* AOQuantization.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = AOQuantization.lean; sourceTree = "<group>"; };
+		C0DE20261231A00300000003 /* AxisTransform.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = AxisTransform.lean; sourceTree = "<group>"; };
+		C0DE20261231A00300000004 /* CalibrationStep.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = CalibrationStep.lean; sourceTree = "<group>"; };
+		C0DE20261231A00300000005 /* CorrectionResponse.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = CorrectionResponse.lean; sourceTree = "<group>"; };
+		C0DE20261231A00300000006 /* DarkMedian.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = DarkMedian.lean; sourceTree = "<group>"; };
+		C0DE20261231A00300000007 /* DitherGeometry.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = DitherGeometry.lean; sourceTree = "<group>"; };
+		C0DE20261231A00300000008 /* DitherSettling.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = DitherSettling.lean; sourceTree = "<group>"; };
+		C0DE20261231A00300000009 /* GuideCycleTime.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = GuideCycleTime.lean; sourceTree = "<group>"; };
+		C0DE20261231A0030000000A /* Hysteresis.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = Hysteresis.lean; sourceTree = "<group>"; };
+		C0DE20261231A0030000000B /* LinearTrend.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = LinearTrend.lean; sourceTree = "<group>"; };
+		C0DE20261231A0030000000C /* MultistarReduction.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = MultistarReduction.lean; sourceTree = "<group>"; };
+		C0DE20261231A0030000000D /* PIController.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = PIController.lean; sourceTree = "<group>"; };
+		C0DE20261231A0030000000E /* PredictivePEC.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = PredictivePEC.lean; sourceTree = "<group>"; };
+		C0DE20261231A0030000000F /* PulseLimits.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = PulseLimits.lean; sourceTree = "<group>"; };
+		C0DE20261231A00300000010 /* ResistSwitch.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = ResistSwitch.lean; sourceTree = "<group>"; };
 		C0DE20261231A00200000001 /* AffineFitWCS.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = AffineFitWCS.lean; sourceTree = "<group>"; };
 		C0DE20261231A00200000002 /* ConeSelection.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = ConeSelection.lean; sourceTree = "<group>"; };
 		C0DE20261231A00200000003 /* HEALPixRing.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = HEALPixRing.lean; sourceTree = "<group>"; };
@@ -6722,10 +6738,34 @@
 			path = arm64;
 			sourceTree = "<group>";
 		};
+		C0DE20261231A00300000000 /* proofs */ = {
+			isa = PBXGroup;
+			children = (
+				C0DE20261231A00300000001 /* AOOffload.lean */,
+				C0DE20261231A00300000002 /* AOQuantization.lean */,
+				C0DE20261231A00300000003 /* AxisTransform.lean */,
+				C0DE20261231A00300000004 /* CalibrationStep.lean */,
+				C0DE20261231A00300000005 /* CorrectionResponse.lean */,
+				C0DE20261231A00300000006 /* DarkMedian.lean */,
+				C0DE20261231A00300000007 /* DitherGeometry.lean */,
+				C0DE20261231A00300000008 /* DitherSettling.lean */,
+				C0DE20261231A00300000009 /* GuideCycleTime.lean */,
+				C0DE20261231A0030000000A /* Hysteresis.lean */,
+				C0DE20261231A0030000000B /* LinearTrend.lean */,
+				C0DE20261231A0030000000C /* MultistarReduction.lean */,
+				C0DE20261231A0030000000D /* PIController.lean */,
+				C0DE20261231A0030000000E /* PredictivePEC.lean */,
+				C0DE20261231A0030000000F /* PulseLimits.lean */,
+				C0DE20261231A00300000010 /* ResistSwitch.lean */,
+			);
+			path = proofs;
+			sourceTree = "<group>";
+		};
 		5911B6D522633DBE00D6B9EC /* agent_guider */ = {
 			isa = PBXGroup;
 			children = (
 				5911B6D722633DBE00D6B9EC /* README.md */,
+				C0DE20261231A00300000000 /* proofs */,
 				5911B6D822633DBE00D6B9EC /* indigo_agent_guider.h */,
 				5911B6D622633DBE00D6B9EC /* indigo_agent_guider.c */,
 			);

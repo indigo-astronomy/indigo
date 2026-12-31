@@ -478,11 +478,23 @@ static void bahtinov_error_releases_binarized_frame(void) {
 	free(data);
 }
 
+static void linear_trend_proportional_fallback(void) {
+	indigo_linear_trend_history history = { 0 };
+	for (int i = 1; i <= 4; i++) {
+		indigo_guider_linear_trend_push(i * 0.125, &history);
+	}
+	ASSERT_NEAR(-0.75, indigo_guider_linear_trend_response(1.5, 0.2, 0.5, &history), 1e-12);
+	ASSERT_EQ_INT(1, history.rejects);
+	ASSERT_NEAR(-0.5, indigo_guider_linear_trend_response(1, 0.2, 0.5, &history), 1e-12);
+	ASSERT_EQ_INT(0, history.rejects);
+}
+
 int main(void) {
 	const indigo_test_case tests[] = {
 		{ "raw_validation_accepts_complete_formats_and_metadata", raw_validation_accepts_complete_formats_and_metadata },
 		{ "raw_validation_rejects_incomplete_and_unrepresentable_shapes", raw_validation_rejects_incomplete_and_unrepresentable_shapes },
 		{ "selection_rejects_incomplete_rois", selection_rejects_incomplete_rois },
+		{ "linear trend proportional fallback", linear_trend_proportional_fallback },
 		{ "selection_rejects_invalid_geometry", selection_rejects_invalid_geometry },
 		{ "selection_rejects_nonfinite_or_unrepresentable_centers", selection_rejects_nonfinite_or_unrepresentable_centers },
 		{ "selection_rejects_missing_inputs", selection_rejects_missing_inputs },

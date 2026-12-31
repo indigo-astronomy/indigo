@@ -2363,13 +2363,13 @@ double indigo_guider_linear_trend_response(double aggressiveness, double min_mov
 			correction = 0;
 	}
 
-	/* never produce a correction larger than the observed drift */
+	/* Fall back to proportional control. Gains above 100% can still exceed the observed drift. */
 	if (fabs(correction) > fabs(drift)) {
 		correction = drift * aggressiveness;
 		history->rejects++;
 		if (history->rejects > 3) {
 			memset(history, 0, sizeof(*history));
-			INDIGO_DEBUG(indigo_debug("%s(): Linear Trend history cleared, 3 successive rejected correction values", __FUNCTION__));
+			INDIGO_DEBUG(indigo_debug("%s(): Linear Trend history cleared, 4 successive rejected correction values", __FUNCTION__));
 		}
 	} else {
 		history->rejects = 0;
