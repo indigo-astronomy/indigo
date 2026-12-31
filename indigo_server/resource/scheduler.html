@@ -583,7 +583,7 @@
 									<button v-if="window.schedulerHasAbortTask()" type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerCanAbortTask()" title="Abort only the running task and go on with the next one; the task is not run again until it is reset or edited" @click="window.schedulerConfirmAbortTask()">
 										<span class="glyphicons glyphicons-remove-circle" aria-hidden="true"></span>Abort task
 									</button>
-									<button type="button" class="btn btn-sm alert-state" :disabled="!window.schedulerCanAbort()" title="Abort the running task at once, run the shutdown hook and stop" @click="window.schedulerConfirmAbort()">
+									<button type="button" class="btn btn-sm alert-state" :disabled="!window.schedulerCanAbort()" :title="window.schedulerShutdownWaits() ? 'Stop at once without the shutdown hook, which waits for another sequence; the equipment stays as it is' : 'Abort the running task at once, run the shutdown hook and stop'" @click="window.schedulerConfirmAbort()">
 										<span class="glyphicons glyphicons-ban-circle" aria-hidden="true"></span>Abort
 									</button>
 								</div>
@@ -1617,8 +1617,15 @@
 			return pause.state == "Busy" || (item != null && item.value == true);
 		}
 
+		/* The scheduler stops and its shutdown hook waits, without a time limit, for the end of a sequence of another
+		   client. Whatever began the stop, also an ABORT that keeps AGENT_ABORT_PROCESS Busy, the agent accepts ABORT,
+		   which gives the hook up, and START, which cancels the stop. */
+		function schedulerShutdownWaits() {
+			return schedulerBusy() && schedulerText("AGENT_SCHEDULER_CURRENT", "STATE") == "STOPPING" && schedulerText("AGENT_SCHEDULER_CURRENT", "REASON") == "another sequence is running";
+		}
+
 		function schedulerCanStart() {
-			return schedulerWritable("AGENT_START_PROCESS") && (!schedulerBusy() || schedulerStopping());
+			return schedulerWritable("AGENT_START_PROCESS") && (!schedulerBusy() || schedulerStopping() || schedulerShutdownWaits());
 		}
 
 		function schedulerCanStop() {
@@ -1626,7 +1633,7 @@
 		}
 
 		function schedulerCanAbort() {
-			return schedulerWritable("AGENT_ABORT_PROCESS") && !schedulerAborting();
+			return schedulerWritable("AGENT_ABORT_PROCESS") && (!schedulerAborting() || schedulerShutdownWaits());
 		}
 
 		function schedulerCanPause() {
@@ -1648,6 +1655,9 @@
 			var state = schedulerProperty("AGENT_SCHEDULER_STATE");
 			if (state == null) {
 				return "No scheduler agent";
+			}
+			if (schedulerShutdownWaits()) {
+				return "Stopping, the shutdown hook waits for another sequence";
 			}
 			if (schedulerAborting()) {
 				return "Aborting";
@@ -1875,7 +1885,8 @@
 		}
 
 		function schedulerConfirmAbort() {
-			schedulerConfirm("Abort the scheduler?", "The running task is aborted at once, then the shutdown hook runs and the scheduler stops.", "Abort", function() {
+			var text = schedulerShutdownWaits() ? "The shutdown hook waits for another sequence. It is given up: the scheduler stops at once without it and the equipment stays as it is. The other sequence goes on." : "The running task is aborted at once, then the shutdown hook runs and the scheduler stops.";
+			schedulerConfirm("Abort the scheduler?", text, "Abort", function() {
 				schedulerView.abortingTask = false;
 				schedulerChange("AGENT_ABORT_PROCESS", { "ABORT": true });
 			});

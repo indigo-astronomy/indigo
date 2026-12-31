@@ -208,6 +208,13 @@ typedef enum {
 	DEFAULTS_UNSUPPORTED
 } defaults_check;
 
+// the shutdown hook of a requested stop, SCHEDULER.md "Hooks": due, waiting for the end of a sequence of another client, which is told once per stop, or given up by an ABORT during that wait
+typedef enum {
+	SHUTDOWN_DUE = 0,
+	SHUTDOWN_WAITS,
+	SHUTDOWN_GIVEN_UP
+} shutdown_wait;
+
 typedef enum {
 	NIGHT_NOTICE_NONE = 0,
 	NIGHT_NOTICE_OK,
@@ -378,6 +385,9 @@ typedef struct {
 	char stop_text[INDIGO_VALUE_SIZE];
 	bool startup_pending;
 	bool shutdown_ran;
+	// reset by the request of a stop; a shutdown hook the wrapper refused is not started again before shutdown_retry, 0 when the Busy update of the other sequence has arrived
+	shutdown_wait shutdown_state;
+	double shutdown_retry;
 	bool idle_hook_done;
 	// an idle hook that names no task is reported once per idle period, without keeping the hook from starting once it does
 	bool idle_hook_reported;
@@ -390,6 +400,8 @@ typedef struct {
 	bool standby;
 	// the standby before the current run started, put back when the wrapper refuses the run
 	bool start_standby;
+	// the unsafe hold when the current run started: a hold that began during a start the wrapper refused aborts the other sequence
+	hold_kind start_hold;
 	night_notice notice;
 	// hooks that run back to back: a task serving two of them runs once
 	int chain_slot;
@@ -586,6 +598,7 @@ extern bool process_night(indigo_device *device, time_t now, int slot);
 extern void evaluate_safety(indigo_device *device, time_t now);
 extern bool hold_safe(indigo_device *device, time_t now);
 extern void enter_hold(indigo_device *device);
+extern bool abort_hand_sequence(indigo_device *device);
 extern bool process_hold(indigo_device *device, time_t now, bool occupied);
 
 #if defined(__GNUC__)

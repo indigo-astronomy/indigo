@@ -958,6 +958,11 @@ static void abort_process(indigo_device *device, indigo_property *request) {
 	} else if (PRIVATE_DATA->phase == RUN_STOPPING && (PRIVATE_DATA->stop == STOP_PREEMPT || PRIVATE_DATA->stop == STOP_ABORT_TASK)) {
 		set_stop_reason(device, STOP_ABORT);
 	}
+	// an ABORT while the shutdown hook waits for a sequence of another client stops the scheduler without the hook, unless the unsafe hold is already aborting that sequence: that wait is limited by STOP_TIMEOUT and the hook runs after it
+	bool hold_aborts = PRIVATE_DATA->phase == RUN_STOPPING && PRIVATE_DATA->stop == STOP_UNSAFE && PRIVATE_DATA->current < 0;
+	if (PRIVATE_DATA->stop_requested && PRIVATE_DATA->shutdown_state == SHUTDOWN_WAITS && !hold_aborts) {
+		PRIVATE_DATA->shutdown_state = SHUTDOWN_GIVEN_UP;
+	}
 	if (PRIVATE_DATA->started) {
 		request_stop(device, INDIGO_ALERT_STATE, "Scheduler aborted");
 	} else {

@@ -10609,18 +10609,259 @@ static void startup_hook_waits_for_another_sequence(void) {
 	ASSERT_TRUE(message_position("Hook 'Prep' completed") < message_position("Starting task 'Work'"));
 }
 
-// GRACEFUL_STOP while a sequence started by hand runs: the shutdown hook cannot run and that is told; a shutdown hook naming no task is told too
-static void shutdown_hook_that_cannot_run_is_reported(void) {
+#define SHUTDOWN_WAITS_MESSAGE		"The shutdown hook 'Close' waits, another sequence is running"
+#define SHUTDOWN_BUSY_MESSAGE			"The shutdown hook 'Close' could not run, another sequence is running"
+#define SHUTDOWN_MISSING_MESSAGE	"The shutdown hook 'Close' could not run, the Scripting Agent or Sequencer.js is missing"
+
+static bool finish_remote_hook(const char *name, double timeout);
+
+// GRACEFUL_STOP while a sequence started by hand runs: the scheduler stays started in its stopping state, tells once that the shutdown hook waits, also after another GRACEFUL_STOP and a pause, and leaves the sequence alone; the hook runs once after its end and the scheduler stops Ok
+static void shutdown_hook_waits_for_another_sequence(void) {
 	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
 	REQUIRE(set_hooks("", "Close", ""));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	REQUIRE(start_sequence_by_hand());
 	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
-	ASSERT_TRUE(wait_message("The shutdown hook 'Close' could not run, another sequence is running", 1, 10));
-	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_message(SHUTDOWN_WAITS_MESSAGE, 1, 10));
+	ASSERT_TRUE(wait_reason("another sequence is running", 5));
+	ASSERT_TRUE(wait_current_state("STOPPING", 5));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	request_pause();
+	ASSERT_TRUE(wait_process_state(AGENT_PAUSE_PROCESS_PROPERTY_NAME, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, INDIGO_BUSY_STATE, 5));
+	indigo_usleep(2000000);
+	ASSERT_TRUE(wait_reason("another sequence is running", 1));
+	ASSERT_TRUE(wait_current_state("STOPPING", 1));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, sequence_state());
 	ASSERT_EQ_INT(0, count_messages("Starting hook 'Close'"));
 	abort_sequence_by_hand();
-	ASSERT_TRUE(wait_sequence_state(INDIGO_ALERT_STATE, 10) || wait_sequence_state(INDIGO_OK_STATE, 1));
+	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+	ASSERT_EQ_INT(1, count_messages(SHUTDOWN_WAITS_MESSAGE));
+	ASSERT_EQ_INT(1, count_messages("Starting hook 'Close'"));
+	ASSERT_EQ_INT(1, count_messages("Scheduler stopped"));
+	ASSERT_EQ_INT(0, count_messages("could not run"));
+	ASSERT_TRUE(history_matches("Close #1", 0, "STATE=SUCCEEDED"));
+}
+
+// the shutdown hook of an ABORT waits as that of a GRACEFUL_STOP, the ABORT leaves the other sequence alone; the scheduler stops with Alert and the message of the abort after the hook
+static void shutdown_hook_of_an_abort_waits_for_another_sequence(void) {
+	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("", "Close", ""));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	REQUIRE(start_sequence_by_hand());
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+	ASSERT_TRUE(wait_message(SHUTDOWN_WAITS_MESSAGE, 1, 10));
+	indigo_usleep(1500000);
+	ASSERT_TRUE(wait_current_state("STOPPING", 1));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_BUSY_STATE, 1));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, sequence_state());
+	ASSERT_EQ_INT(0, count_messages("Scheduler aborted"));
+	abort_sequence_by_hand();
+	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
+	ASSERT_EQ_INT(1, count_messages("Scheduler aborted"));
+	ASSERT_EQ_INT(1, count_messages("Starting hook 'Close'"));
+	ASSERT_EQ_INT(0, count_messages("could not run"));
+}
+
+// ABORT while the shutdown hook waits stops the scheduler at once with Alert, without the hook and without aborting the other sequence, whether a GRACEFUL_STOP or an ABORT began the wait; the hook does not run after that sequence either
+static void abort_while_the_shutdown_hook_waits_stops_without_it(void) {
+	const char *stops[] = { AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, AGENT_ABORT_PROCESS_ITEM_NAME };
+	REQUIRE(use_remote_scripting(REMOTE_TASK_RESULT));
+	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("", "Close", ""));
+	for (int i = 1; i <= 2; i++) {
+		REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+		set_remote_sequence(INDIGO_BUSY_STATE);
+		REQUIRE(control(stops[i - 1]));
+		ASSERT_TRUE(wait_message(SHUTDOWN_WAITS_MESSAGE, i, 5));
+		ASSERT_EQ_INT(i - 1, count_messages(SHUTDOWN_BUSY_MESSAGE));
+		ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, i == 1 ? AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME : NULL, INDIGO_BUSY_STATE, 2));
+		REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+		ASSERT_TRUE(wait_message(SHUTDOWN_BUSY_MESSAGE, i, 2));
+		ASSERT_TRUE(wait_message("Scheduler aborted", i, 2));
+		ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 2));
+		ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 2));
+		set_remote_sequence(INDIGO_OK_STATE);
+		indigo_usleep(1000000);
+	}
+	ASSERT_EQ_INT(0, atomic_load(&remote_aborts));
+	ASSERT_EQ_INT(0, count_messages("Starting hook 'Close'"));
+	ASSERT_EQ_INT(0, count_messages("Scheduler stopped"));
+}
+
+// START while the shutdown hook waits cancels the stop: the hook does not run after the other sequence and the scheduler goes on; the next stop runs it, and a wait of that stop is told anew
+static void start_while_the_shutdown_hook_waits_cancels_the_stop(void) {
+	REQUIRE(use_remote_scripting(REMOTE_TASK_RESULT));
+	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("", "Close", ""));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	set_remote_sequence(INDIGO_BUSY_STATE);
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	ASSERT_TRUE(wait_message(SHUTDOWN_WAITS_MESSAGE, 1, 5));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_current_state("WAITING", 5));
+	set_remote_sequence(INDIGO_OK_STATE);
+	indigo_usleep(2000000);
+	ASSERT_EQ_INT(0, count_messages("Starting hook 'Close'"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(AGENT_SCHEDULER_STATE_PROPERTY_NAME));
+	set_remote_sequence(INDIGO_BUSY_STATE);
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	ASSERT_TRUE(wait_message(SHUTDOWN_WAITS_MESSAGE, 2, 5));
+	// START is accepted as well while an ABORT keeps AGENT_ABORT_PROCESS Busy
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+	ASSERT_TRUE(wait_message(SHUTDOWN_WAITS_MESSAGE, 3, 5));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_BUSY_STATE, 1));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_current_state("WAITING", 5));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	ASSERT_TRUE(wait_message(SHUTDOWN_WAITS_MESSAGE, 4, 5));
+	set_remote_sequence(INDIGO_OK_STATE);
+	ASSERT_TRUE(finish_remote_hook("Close", 5));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+}
+
+// the automatic stop waits as well; a new task cancels it during the wait and runs after the other sequence, the next automatic stop runs the hook and ends with its own message
+static void shutdown_hook_of_the_automatic_stop_waits_for_another_sequence(void) {
+	REQUIRE(use_remote_scripting(REMOTE_TASK_RESULT));
+	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Work\n// @duration 1\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("", "Close", ""));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	const char *names[] = { "Work", "Late" };
+	for (int i = 1; i <= 2; i++) {
+		char text[64];
+		snprintf(text, sizeof(text), "Starting task '%s'", names[i - 1]);
+		ASSERT_TRUE(wait_message(text, 1, 15));
+		ASSERT_TRUE(wait_current_state("RUNNING", 5));
+		// the other sequence starts right after the end of the task
+		set_remote_sequence(INDIGO_OK_STATE);
+		set_remote_sequence(INDIGO_BUSY_STATE);
+		ASSERT_TRUE(wait_message(SHUTDOWN_WAITS_MESSAGE, i, 5));
+		ASSERT_TRUE(wait_current_state("STOPPING", 5));
+		ASSERT_TRUE(wait_reason("another sequence is running", 5));
+		if (i == 1) {
+			REQUIRE(upload("// @task Late\n// @duration 1\n" BODY_WAIT(1)));
+			ASSERT_TRUE(wait_current_state("WAITING", 5));
+		}
+		ASSERT_EQ_INT(0, count_messages("Starting hook 'Close'"));
+		set_remote_sequence(INDIGO_OK_STATE);
+	}
+	ASSERT_TRUE(finish_remote_hook("Close", 5));
+	ASSERT_TRUE(wait_message("All tasks finished, the scheduler stopped", 1, 5));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+	ASSERT_EQ_INT(1, count_messages("Starting hook 'Close'"));
+	ASSERT_EQ_INT(0, atomic_load(&remote_aborts));
+}
+
+// the library or the Scripting Agent disappears while the shutdown hook waits: the scheduler stops at once with the state and the message of the stop and tells that they are missing
+static void scripting_agent_lost_while_the_shutdown_hook_waits(void) {
+	REQUIRE(use_remote_scripting(REMOTE_TASK_RESULT));
+	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("", "Close", ""));
+	for (int i = 1; i <= 2; i++) {
+		REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+		set_remote_sequence(INDIGO_BUSY_STATE);
+		REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+		ASSERT_TRUE(wait_message(SHUTDOWN_WAITS_MESSAGE, i, 5));
+		indigo_delete_property(&remote_scripting, i == 1 ? remote_state_property : remote_run_property, NULL);
+		ASSERT_TRUE(wait_message(SHUTDOWN_MISSING_MESSAGE, i, 5));
+		ASSERT_TRUE(wait_message("Scheduler stopped", i, 5));
+		ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+		if (i == 1) {
+			remote_state_property->state = INDIGO_OK_STATE;
+			indigo_define_property(&remote_scripting, remote_state_property, NULL);
+		}
+	}
+	ASSERT_EQ_INT(0, count_messages(SHUTDOWN_BUSY_MESSAGE));
+	ASSERT_EQ_INT(0, count_messages("Starting hook 'Close'"));
+}
+
+// unsafe conditions while the shutdown hook waits: the hold aborts the other sequence, which ran when it began, as it does for a scheduler that is not stopping, and the shutdown hook runs at once; the unsafe hook does not run
+static void unsafe_hold_while_the_shutdown_hook_waits(void) {
+	REQUIRE(use_remote_scripting(REMOTE_TASK_RESULT));
+	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Secure\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("", "Close", ""));
+	REQUIRE(set_safety_hooks("Secure", ""));
+	REQUIRE(aux_attach(INDIGO_OK_STATE));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	set_remote_sequence(INDIGO_BUSY_STATE);
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	ASSERT_TRUE(wait_message(SHUTDOWN_WAITS_MESSAGE, 1, 5));
+	ASSERT_EQ_INT(0, atomic_load(&remote_aborts));
+	set_safety(INDIGO_ALERT_STATE);
+	ASSERT_TRUE(wait_message("A sequence started by hand was aborted by unsafe conditions", 1, 5));
+	ASSERT_TRUE(wait_remote_aborts(1, 5));
+	ASSERT_TRUE(wait_current_state("STOPPING", 5));
+	ASSERT_EQ_INT(0, count_messages("Starting hook"));
+	set_remote_sequence(INDIGO_ALERT_STATE);
+	ASSERT_TRUE(finish_remote_hook("Close", 5));
+	ASSERT_TRUE(wait_message("Scheduler stopped", 1, 5));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+	ASSERT_EQ_INT(1, atomic_load(&remote_aborts));
+	ASSERT_EQ_INT(1, count_messages("Starting hook"));
+}
+
+// ABORT while the unsafe hold aborts the sequence the shutdown hook waits for does not give the hook up: it runs once that sequence ended and the scheduler stops as after an ABORT
+static void abort_while_the_unsafe_hold_aborts_keeps_the_shutdown_hook(void) {
+	REQUIRE(use_remote_scripting(REMOTE_TASK_RESULT));
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, 60));
+	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("", "Close", ""));
+	REQUIRE(aux_attach(INDIGO_OK_STATE));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	set_remote_sequence(INDIGO_BUSY_STATE);
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	ASSERT_TRUE(wait_message(SHUTDOWN_WAITS_MESSAGE, 1, 5));
+	set_safety(INDIGO_ALERT_STATE);
+	ASSERT_TRUE(wait_remote_aborts(1, 5));
+	ASSERT_TRUE(wait_reason("stopping the running sequence", 5));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+	indigo_usleep(1000000);
+	ASSERT_TRUE(wait_current_state("STOPPING", 1));
+	ASSERT_EQ_INT(0, count_messages("Scheduler aborted"));
+	set_remote_sequence(INDIGO_ALERT_STATE);
+	ASSERT_TRUE(finish_remote_hook("Close", 5));
+	ASSERT_TRUE(wait_message("Scheduler aborted", 1, 5));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
+	ASSERT_EQ_INT(0, count_messages("could not run"));
+}
+
+// a sequence of another client that starts during the unsafe hold is left alone, also by the stop after a failed unsafe hook, whose shutdown hook waits for its end; the scheduler stops with Alert and the message of the failed hook
+static void shutdown_hook_after_a_failed_hook_waits_for_another_sequence(void) {
+	REQUIRE(use_remote_scripting(REMOTE_TASK_RESULT));
+	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Secure\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("", "Close", ""));
+	REQUIRE(set_safety_hooks("Secure", ""));
+	REQUIRE(aux_attach(INDIGO_OK_STATE));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	set_safety(INDIGO_ALERT_STATE);
+	ASSERT_TRUE(wait_message("Starting hook 'Secure'", 1, 5));
+	ASSERT_TRUE(wait_current_state("HOOK", 5));
+	// the other sequence starts right after the hook failed
+	set_remote_sequence(INDIGO_ALERT_STATE);
+	set_remote_sequence(INDIGO_BUSY_STATE);
+	ASSERT_TRUE(wait_message(SHUTDOWN_WAITS_MESSAGE, 1, 5));
+	indigo_usleep(1000000);
+	ASSERT_EQ_INT(0, atomic_load(&remote_aborts));
+	ASSERT_EQ_INT(0, count_messages("Starting hook 'Close'"));
+	set_remote_sequence(INDIGO_OK_STATE);
+	ASSERT_TRUE(finish_remote_hook("Close", 5));
+	ASSERT_TRUE(wait_message("The unsafe hook failed, the scheduler stopped", 1, 5));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
+}
+
+// a shutdown hook that names no task is told, the scheduler stops without it
+static void shutdown_hook_that_cannot_run_is_reported(void) {
+	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
 	// START is refused while a hook names no task, the hook is named after START
 	REQUIRE(set_hooks("", "", ""));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
@@ -10689,6 +10930,129 @@ static void hook_waits_for_a_sequence_started_ahead_of_its_wrapper(void) {
 	ASSERT_TRUE(history_matches("Prep #1", 0, "STATE=SUCCEEDED"));
 	ASSERT_TRUE(history_matches("Work #1", 0, "STATE=SUCCEEDED"));
 	ASSERT_TRUE(wait_history_count(2, 5));
+}
+
+// the shutdown hook refused by the wrapper is no failure and has no history row, it waits like behind a sequence already running and runs after the other one, once and as run 1
+static void refused_shutdown_hook_runs_after_the_other_sequence(void) {
+	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("", "Close", ""));
+	REQUIRE(wait_estimated("AGENT_SCHEDULER_TASK_1"));
+	start_another_sequence_on("Starting hook 'Close'");
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Hook 'Close' not started, another sequence is running", 1, 15));
+	ASSERT_TRUE(wait_message(SHUTDOWN_WAITS_MESSAGE, 1, 5));
+	ASSERT_TRUE(wait_reason("another sequence is running", 5));
+	ASSERT_TRUE(wait_current_state("STOPPING", 5));
+	ASSERT_EQ_INT(0, history_count());
+	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 20));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+	ASSERT_EQ_INT(2, count_messages("Starting hook 'Close'"));
+	ASSERT_EQ_INT(1, count_messages(SHUTDOWN_WAITS_MESSAGE));
+	ASSERT_EQ_INT(0, count_messages("could not run"));
+	ASSERT_EQ_INT(1, count_scripting_messages("Suspended for 5s"));
+	ASSERT_EQ_INT(1, count_scripting_messages("Suspended for 1s"));
+	ASSERT_TRUE(history_matches("Close #1", 0, "STATE=SUCCEEDED"));
+}
+
+// the remote stand-in answers the start of the hook 'Close' given by its number as the wrapper that refuses it, without a Busy update of the other sequence
+static bool refuse_remote_close(int start) {
+	CHECK(wait_message("Starting hook 'Close'", start, 10));
+	// the script follows the message; the estimate of the task is one more script
+	for (int i = 0; i < 500 && count_remote_scripts("var scheduler_task = { name: \"Close\"") <= start; i++) {
+		indigo_usleep(10000);
+	}
+	send_remote_result("busy");
+	return wait_message("Hook 'Close' not started, another sequence is running", start, 5);
+}
+
+// a refused shutdown hook whose other sequence is not seen Busy yet is tried again at the regular check, not at every pass; once that sequence is seen, its end starts the hook without waiting for the check. An ABORT during a repeated start that is refused too gives the hook up
+static void refused_shutdown_hook_is_tried_again_at_the_regular_check(void) {
+	REQUIRE(use_remote_scripting(REMOTE_TASK_SILENT));
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_START_TIMEOUT_ITEM_NAME, 60));
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, 60));
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_IDLE_CHECK_INTERVAL_ITEM_NAME, 4));
+	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("", "Close", ""));
+	REQUIRE(wait_estimated("AGENT_SCHEDULER_TASK_1"));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	REQUIRE(refuse_remote_close(1));
+	ASSERT_TRUE(wait_message(SHUTDOWN_WAITS_MESSAGE, 1, 5));
+	// the passes until the check, also that of a request, do not start the hook
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	indigo_usleep(2000000);
+	ASSERT_EQ_INT(1, count_messages("Starting hook 'Close'"));
+	REQUIRE(wait_message("Starting hook 'Close'", 2, 10));
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_IDLE_CHECK_INTERVAL_ITEM_NAME, 300));
+	REQUIRE(refuse_remote_close(2));
+	set_remote_sequence(INDIGO_BUSY_STATE);
+	indigo_usleep(1500000);
+	ASSERT_EQ_INT(2, count_messages("Starting hook 'Close'"));
+	set_remote_sequence(INDIGO_OK_STATE);
+	REQUIRE(wait_message("Starting hook 'Close'", 3, 5));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+	REQUIRE(refuse_remote_close(3));
+	ASSERT_TRUE(wait_message(SHUTDOWN_BUSY_MESSAGE, 1, 5));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
+	ASSERT_EQ_INT(1, count_messages(SHUTDOWN_WAITS_MESSAGE));
+	ASSERT_EQ_INT(0, atomic_load(&remote_aborts));
+	ASSERT_EQ_INT(0, history_count());
+}
+
+// unsafe conditions while the shutdown hook is starting, whose start the wrapper then refuses: the other sequence ran when the hold began and is aborted once it is seen, also when another start is refused before, and the hook runs after it
+static void unsafe_hold_during_a_refused_shutdown_hook(void) {
+	REQUIRE(use_remote_scripting(REMOTE_TASK_SILENT));
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_START_TIMEOUT_ITEM_NAME, 60));
+	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("", "Close", ""));
+	REQUIRE(wait_estimated("AGENT_SCHEDULER_TASK_1"));
+	REQUIRE(aux_attach(INDIGO_OK_STATE));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Starting hook 'Close'", 1, 5));
+	set_safety(INDIGO_ALERT_STATE);
+	ASSERT_TRUE(wait_message("Unsafe conditions, the scheduler holds", 1, 5));
+	REQUIRE(refuse_remote_close(1));
+	// the Busy update of the other sequence is late, the hook is tried again at the regular check
+	REQUIRE(refuse_remote_close(2));
+	ASSERT_EQ_INT(0, atomic_load(&remote_aborts));
+	set_remote_sequence(INDIGO_BUSY_STATE);
+	ASSERT_TRUE(wait_message("A sequence started by hand was aborted by unsafe conditions", 1, 5));
+	ASSERT_TRUE(wait_remote_aborts(1, 5));
+	remote_task_mode = REMOTE_TASK_RESULT;
+	set_remote_sequence(INDIGO_ALERT_STATE);
+	ASSERT_TRUE(wait_message("Starting hook 'Close'", 3, 5));
+	ASSERT_TRUE(finish_remote_hook("Close", 5));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+	ASSERT_EQ_INT(1, atomic_load(&remote_aborts));
+}
+
+// a hold that began before the start of the shutdown hook leaves the sequence that refused the start alone, it started during the hold; the hook waits for its end
+static void refused_shutdown_hook_during_the_unsafe_hold_aborts_nothing(void) {
+	REQUIRE(use_remote_scripting(REMOTE_TASK_SILENT));
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_START_TIMEOUT_ITEM_NAME, 60));
+	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("", "Close", ""));
+	REQUIRE(wait_estimated("AGENT_SCHEDULER_TASK_1"));
+	REQUIRE(aux_attach(INDIGO_OK_STATE));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	set_safety(INDIGO_ALERT_STATE);
+	ASSERT_TRUE(wait_message("Unsafe conditions, the scheduler holds", 1, 5));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Starting hook 'Close'", 1, 5));
+	set_remote_sequence(INDIGO_BUSY_STATE);
+	REQUIRE(refuse_remote_close(1));
+	ASSERT_TRUE(wait_message(SHUTDOWN_WAITS_MESSAGE, 1, 5));
+	indigo_usleep(1500000);
+	ASSERT_EQ_INT(0, atomic_load(&remote_aborts));
+	ASSERT_EQ_INT(1, count_messages("Starting hook 'Close'"));
+	remote_task_mode = REMOTE_TASK_RESULT;
+	set_remote_sequence(INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_message("Starting hook 'Close'", 2, 5));
+	ASSERT_TRUE(finish_remote_hook("Close", 5));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+	ASSERT_EQ_INT(0, count_messages("aborted by unsafe conditions"));
 }
 
 // the unsafe hook refused by the wrapper: it is not failed and has no history row, and runs in the same hold after the other sequence
@@ -14914,9 +15278,22 @@ static const indigo_test_case cases[] = {
 	{ "stop_with_an_error_result_aborts_no_sequence", stop_with_an_error_result_aborts_no_sequence },
 	{ "start_timeout_does_not_abort_a_sequence_of_another_client", start_timeout_does_not_abort_a_sequence_of_another_client },
 	{ "startup_hook_waits_for_another_sequence", startup_hook_waits_for_another_sequence },
+	{ "shutdown_hook_waits_for_another_sequence", shutdown_hook_waits_for_another_sequence },
+	{ "shutdown_hook_of_an_abort_waits_for_another_sequence", shutdown_hook_of_an_abort_waits_for_another_sequence },
+	{ "abort_while_the_shutdown_hook_waits_stops_without_it", abort_while_the_shutdown_hook_waits_stops_without_it },
+	{ "start_while_the_shutdown_hook_waits_cancels_the_stop", start_while_the_shutdown_hook_waits_cancels_the_stop },
+	{ "shutdown_hook_of_the_automatic_stop_waits_for_another_sequence", shutdown_hook_of_the_automatic_stop_waits_for_another_sequence },
+	{ "scripting_agent_lost_while_the_shutdown_hook_waits", scripting_agent_lost_while_the_shutdown_hook_waits },
+	{ "unsafe_hold_while_the_shutdown_hook_waits", unsafe_hold_while_the_shutdown_hook_waits },
+	{ "abort_while_the_unsafe_hold_aborts_keeps_the_shutdown_hook", abort_while_the_unsafe_hold_aborts_keeps_the_shutdown_hook },
+	{ "shutdown_hook_after_a_failed_hook_waits_for_another_sequence", shutdown_hook_after_a_failed_hook_waits_for_another_sequence },
 	{ "shutdown_hook_that_cannot_run_is_reported", shutdown_hook_that_cannot_run_is_reported },
 	{ "task_waits_for_a_sequence_started_ahead_of_its_wrapper", task_waits_for_a_sequence_started_ahead_of_its_wrapper },
 	{ "hook_waits_for_a_sequence_started_ahead_of_its_wrapper", hook_waits_for_a_sequence_started_ahead_of_its_wrapper },
+	{ "refused_shutdown_hook_runs_after_the_other_sequence", refused_shutdown_hook_runs_after_the_other_sequence },
+	{ "refused_shutdown_hook_is_tried_again_at_the_regular_check", refused_shutdown_hook_is_tried_again_at_the_regular_check },
+	{ "unsafe_hold_during_a_refused_shutdown_hook", unsafe_hold_during_a_refused_shutdown_hook },
+	{ "refused_shutdown_hook_during_the_unsafe_hold_aborts_nothing", refused_shutdown_hook_during_the_unsafe_hold_aborts_nothing },
 	{ "unsafe_hook_waits_for_a_sequence_started_ahead_of_its_wrapper", unsafe_hook_waits_for_a_sequence_started_ahead_of_its_wrapper },
 	{ "night_start_hook_waits_for_a_sequence_started_ahead_of_its_wrapper", night_start_hook_waits_for_a_sequence_started_ahead_of_its_wrapper },
 	{ "night_end_hook_waits_for_a_sequence_started_ahead_of_its_wrapper", night_end_hook_waits_for_a_sequence_started_ahead_of_its_wrapper },

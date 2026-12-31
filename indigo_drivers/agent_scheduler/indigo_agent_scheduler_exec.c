@@ -141,6 +141,10 @@ bool request_stop(indigo_device *device, indigo_property_state state, const char
 		return false;
 	}
 	scheduler_process_state from = process_state(device);
+	if (!PRIVATE_DATA->stop_requested) {
+		PRIVATE_DATA->shutdown_state = SHUTDOWN_DUE;
+		PRIVATE_DATA->shutdown_retry = 0;
+	}
 	PRIVATE_DATA->stop_requested = true;
 	PRIVATE_DATA->automatic_stop = false;
 	PRIVATE_DATA->stop_state = state;
@@ -875,6 +879,7 @@ void start_task(indigo_device *device, int slot, run_kind kind) {
 	PRIVATE_DATA->observed.run_received = false;
 	pthread_mutex_unlock(&PRIVATE_DATA->observed.mutex);
 	PRIVATE_DATA->start_standby = PRIVATE_DATA->standby;
+	PRIVATE_DATA->start_hold = PRIVATE_DATA->hold;
 	// the new sequence starts without a pause, see forward_pause()
 	PRIVATE_DATA->pause_forwarded = false;
 	PRIVATE_DATA->current = slot;
@@ -1115,6 +1120,11 @@ static void refuse_start(indigo_device *device) {
 			break;
 		case RUN_SHUTDOWN_HOOK:
 			PRIVATE_DATA->shutdown_ran = false;
+			PRIVATE_DATA->shutdown_retry = indigo_monotonic_time() + SETTINGS_IDLE_CHECK_ITEM->number.value;
+			// the hold that began during the start has not aborted the other sequence, which counts as one started by hand before the hold, as in finish_refused_stop()
+			if (PRIVATE_DATA->hold == HOLD_RUN && PRIVATE_DATA->start_hold != HOLD_RUN) {
+				PRIVATE_DATA->hand_abort_done = false;
+			}
 			break;
 		case RUN_UNSAFE_HOOK:
 			PRIVATE_DATA->unsafe_hook_done = false;
@@ -1596,7 +1606,6 @@ typedef struct {
 	bool scripting;
 	bool sequencer;
 	bool occupied;
-	bool ready;
 	int slot;
 } scheduler_idle;
 
@@ -1614,7 +1623,6 @@ static bool idle_not_started(indigo_device *device, scheduler_idle *idle) {
 	idle->sequencer = observed->sequencer_present;
 	idle->occupied = observed->sequence_state == INDIGO_BUSY_STATE;
 	pthread_mutex_unlock(&observed->mutex);
-	idle->ready = idle->scripting && idle->sequencer && !idle->occupied;
 	return false;
 }
 
@@ -1629,6 +1637,25 @@ static bool idle_cancel_automatic_stop(indigo_device *device, scheduler_idle *id
 	return false;
 }
 
+// the shutdown hook can start when no sequence of another client runs; otherwise it waits for its end, which is told once per stop and looked for at every pass. The stop aborts no such sequence, the unsafe hold does as usual.
+// After a refused start the Busy update of the other sequence may still be on its way, until it arrives the hook is tried again only at the regular check
+static bool shutdown_must_wait(indigo_device *device, scheduler_idle *idle, int slot) {
+	if (idle->occupied) {
+		PRIVATE_DATA->shutdown_retry = 0;
+		if (abort_hand_sequence(device)) {
+			return true;
+		}
+	} else if (indigo_monotonic_time() >= PRIVATE_DATA->shutdown_retry) {
+		return false;
+	}
+	set_reason(device, "another sequence is running");
+	if (PRIVATE_DATA->shutdown_state == SHUTDOWN_DUE) {
+		PRIVATE_DATA->shutdown_state = SHUTDOWN_WAITS;
+		indigo_send_message(device, NULL, "The shutdown hook '%s' waits, another sequence is running", PRIVATE_DATA->tasks[slot].header.name);
+	}
+	return true;
+}
+
 // every stop runs the shutdown hook once, when it can run
 static bool idle_stop_requested(indigo_device *device, scheduler_idle *idle) {
 	if (!PRIVATE_DATA->stop_requested) {
@@ -1639,14 +1666,21 @@ static bool idle_stop_requested(indigo_device *device, scheduler_idle *idle) {
 		// the task has just run as the night end or idle hook, it runs once
 		PRIVATE_DATA->shutdown_ran = true;
 	}
-	if (slot >= 0 && !PRIVATE_DATA->shutdown_ran && idle->ready) {
-		PRIVATE_DATA->shutdown_ran = true;
-		start_task(device, slot, RUN_SHUTDOWN_HOOK);
+	bool present = idle->scripting && idle->sequencer;
+	if (slot >= 0 && !PRIVATE_DATA->shutdown_ran && present && PRIVATE_DATA->shutdown_state != SHUTDOWN_GIVEN_UP) {
+		if (!shutdown_must_wait(device, idle, slot)) {
+			PRIVATE_DATA->shutdown_ran = true;
+			// nothing runs now, so a sequence that refuses this start during the hold started during it and is left alone; not so after a refused start whose other sequence was never seen
+			if (PRIVATE_DATA->shutdown_retry == 0) {
+				PRIVATE_DATA->hand_abort_done = true;
+			}
+			start_task(device, slot, RUN_SHUTDOWN_HOOK);
+		}
 	} else {
 		if (slot < 0 && *indigo_get_text_item_value(HOOKS_SHUTDOWN_ITEM)) {
 			send_hook_notice(device, "shutdown", HOOKS_SHUTDOWN_ITEM);
 		} else if (slot >= 0 && !PRIVATE_DATA->shutdown_ran) {
-			indigo_send_message(device, NULL, "The shutdown hook '%s' could not run, %s", PRIVATE_DATA->tasks[slot].header.name, idle->occupied ? "another sequence is running" : "the Scripting Agent or Sequencer.js is missing");
+			indigo_send_message(device, NULL, "The shutdown hook '%s' could not run, %s", PRIVATE_DATA->tasks[slot].header.name, present ? "another sequence is running" : "the Scripting Agent or Sequencer.js is missing");
 		}
 		stop_scheduler(device, PRIVATE_DATA->stop_state, PRIVATE_DATA->stop_text);
 	}
@@ -1926,7 +1960,7 @@ static void step_phase(indigo_device *device, scheduler_pass_state *pass) {
 
 static void step_idle(indigo_device *device, scheduler_pass_state *pass) {
 	if (PRIVATE_DATA->phase == RUN_IDLE && !pass->stopped_now) {
-		scheduler_idle idle = { pass->now, false, false, false, false, -1 };
+		scheduler_idle idle = { pass->now, false, false, false, -1 };
 		for (int i = 0; i < (int)(sizeof(idle_steps) / sizeof(idle_steps[0])); i++) {
 			if (idle_steps[i](device, &idle)) {
 				break;

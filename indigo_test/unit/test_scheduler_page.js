@@ -485,6 +485,46 @@ test('the process buttons follow the agent and abort only after a confirmation',
 	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_ABORT_PROCESS', values: { ABORT: true } });
 });
 
+test('while the shutdown hook waits for another sequence Abort gives the hook up and Start cancels the stop, whatever began it', () => {
+	const f = fixture();
+	const states = () => [ f.js.schedulerCanStart(), f.js.schedulerCanStop(), f.js.schedulerCanAbort() ];
+	const waits = 'Stopping, the shutdown hook waits for another sequence';
+	f.agent('AGENT_SCHEDULER_STATE', { DONE: 0 }, 'Busy');
+	f.agent('AGENT_START_PROCESS', { START: true }, 'Busy');
+	// an ABORT keeps AGENT_ABORT_PROCESS Busy with every item off during the wait
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, GRACEFUL_STOP: false, ABORT_TASK: false }, 'Busy');
+	f.agent('AGENT_SCHEDULER_CURRENT', { CURRENT: '', REASON: 'another sequence is running', STATE: 'STOPPING' });
+	assert.equal(f.js.schedulerStateText(), waits);
+	assert.deepEqual(states(), [ true, false, true ]);
+	f.js.schedulerConfirmAbort();
+	assert.match(f.view.confirm.text, /given up.*without it and the equipment stays as it is/);
+	f.js.schedulerConfirmed();
+	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_ABORT_PROCESS', values: { ABORT: true } });
+	f.js.schedulerStart();
+	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_START_PROCESS', values: { START: true } });
+	assert.match(page, /:disabled="!window\.schedulerCanAbort\(\)" :title="window\.schedulerShutdownWaits\(\) \? '[^']*without the shutdown hook[^']*the equipment stays as it is' : '[^']*run the shutdown hook and stop'"/);
+	// the wait of a graceful stop and of the automatic stop
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, GRACEFUL_STOP: true, ABORT_TASK: false }, 'Busy', false);
+	assert.equal(f.js.schedulerStateText(), waits);
+	assert.deepEqual(states(), [ true, false, true ]);
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, GRACEFUL_STOP: false, ABORT_TASK: false }, 'Ok', false);
+	assert.equal(f.js.schedulerStateText(), waits);
+	assert.deepEqual(states(), [ true, true, true ]);
+	// an abort whose sequence is being stopped or whose hook runs is none, nor is a sequence that only keeps the tasks waiting
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, GRACEFUL_STOP: false, ABORT_TASK: false }, 'Busy', false);
+	for (const reason of [ 'stopping the running sequence', '' ]) {
+		f.agent('AGENT_SCHEDULER_CURRENT', { CURRENT: '', REASON: reason, STATE: 'STOPPING' }, 'Ok', false);
+		assert.equal(f.js.schedulerStateText(), 'Aborting');
+		assert.deepEqual(states(), [ false, false, false ]);
+		f.js.schedulerConfirmAbort();
+		assert.match(f.view.confirm.text, /then the shutdown hook runs/);
+	}
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, GRACEFUL_STOP: false, ABORT_TASK: false }, 'Ok', false);
+	f.agent('AGENT_SCHEDULER_CURRENT', { CURRENT: '', REASON: 'another sequence is running', STATE: 'WAITING' }, 'Ok', false);
+	assert.equal(f.js.schedulerStateText(), 'Waiting for a task');
+	assert.deepEqual(states(), [ false, true, true ]);
+});
+
 test('the delete asks first and names the task by its ID; commands with a hint are confirmed by changeProperty', () => {
 	const f = fixture();
 	f.agent('AGENT_SCHEDULER_TASKS', { HEADER: TASKS, 5: '#5 | A | RUNNING | - | normal 50 | 0/1 | 0 | 1h00 set | - | - | - | -' });
