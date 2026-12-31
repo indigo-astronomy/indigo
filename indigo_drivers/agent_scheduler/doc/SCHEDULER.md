@@ -1644,6 +1644,8 @@ Phases 1 to 6, 8, 9a, 9b, 10 and 11 are implemented. Phase 7 is planned.
 
 ## Testing
 
+The [Lean 4 proofs](../proofs/PROOFS.md) cover the search for the next start, the nightly window and what the check on the five-minute grid guarantees between its points. The guide names the C functions behind each theorem and explains how to run the suite.
+
 - Unit tests for the header parser (`test_agent_scheduler_header`) cover:
   - every key and its defaults;
   - case-insensitivity, whitespace, CRLF and byte-order mark handling;

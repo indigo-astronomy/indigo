@@ -6242,6 +6242,11 @@
 		D8FA20261231C1080000000C /* Resist.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = Resist.lean; sourceTree = "<group>"; };
 		D8FA20261231C1080000000D /* Timer.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = Timer.lean; sourceTree = "<group>"; };
 		D8FA20261231C1080000000E /* verify.py */ = {isa = PBXFileReference; lastKnownFileType = text; path = verify.py; sourceTree = "<group>"; };
+		5C1E20261231D10900000001 /* EarliestStart.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = EarliestStart.lean; sourceTree = "<group>"; };
+		5C1E20261231D10900000002 /* NightlyWindow.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = NightlyWindow.lean; sourceTree = "<group>"; };
+		5C1E20261231D10900000003 /* PROOFS.md */ = {isa = PBXFileReference; lastKnownFileType = text; path = PROOFS.md; sourceTree = "<group>"; };
+		5C1E20261231D10900000004 /* SampledConditions.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = SampledConditions.lean; sourceTree = "<group>"; };
+		5C1E20261231D10900000005 /* verify.py */ = {isa = PBXFileReference; lastKnownFileType = text; path = verify.py; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -7754,9 +7759,22 @@
 			path = doc;
 			sourceTree = "<group>";
 		};
+		5C1E20261231D10900000000 /* proofs */ = {
+			isa = PBXGroup;
+			children = (
+				5C1E20261231D10900000001 /* EarliestStart.lean */,
+				5C1E20261231D10900000002 /* NightlyWindow.lean */,
+				5C1E20261231D10900000003 /* PROOFS.md */,
+				5C1E20261231D10900000004 /* SampledConditions.lean */,
+				5C1E20261231D10900000005 /* verify.py */,
+			);
+			path = proofs;
+			sourceTree = "<group>";
+		};
 		593EC64430A9D7BC00E972EF /* agent_scheduler */ = {
 			isa = PBXGroup;
 			children = (
+				5C1E20261231D10900000000 /* proofs */,
 				593EC64230A9D7BC00E972EF /* README.md */,
 				593EC64130A9D7BC00E972EF /* Makefile.inc */,
 				593EC62E30A9D7BC00E972EF /* doc */,
