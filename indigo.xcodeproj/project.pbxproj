@@ -6057,6 +6057,7 @@
 		C0DE20261128000000000007 /* original_reference_trace.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = original_reference_trace.txt; sourceTree = "<group>"; };
 		C0DE20261128000000000008 /* generated_reference_trace.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = generated_reference_trace.txt; sourceTree = "<group>"; };
 		C0DE20261231A00100000001 /* EarliestStart.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = EarliestStart.lean; sourceTree = "<group>"; };
+		C0DE20261231A00100000003 /* UrgentReservationMerge.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = UrgentReservationMerge.lean; sourceTree = "<group>"; };
 		C0DE20261226A00100000001 /* test_agent_planner_defaults.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_planner_defaults.c; sourceTree = "<group>"; };
 		C0DE20261129A00100000001 /* test_agent_planner_hooks.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_planner_hooks.c; sourceTree = "<group>"; };
 		C0DE20261129A00100000002 /* test_agent_planner_safety.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_planner_safety.c; sourceTree = "<group>"; };
@@ -17452,6 +17453,7 @@
 			isa = PBXGroup;
 			children = (
 				C0DE20261231A00100000001 /* EarliestStart.lean */,
+				C0DE20261231A00100000003 /* UrgentReservationMerge.lean */,
 			);
 			path = proofs;
 			sourceTree = "<group>";
