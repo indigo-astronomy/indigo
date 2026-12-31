@@ -1,0 +1,683 @@
+{
+  "schema_version": 1,
+  "ticket_id": "67bd729b-91db-4b6f-abee-52cfb03680a9",
+  "revision": 41,
+  "title": "Fix Planner final partial grid openings and update the Lean proof",
+  "description": "Fix the final partial grid interval in planner_sky_track_spans so the Planner Agent detects a feasible opening after the last grid point and emits the inclusive span through the horizon. With a 60-second grid, a window opening at +30 and horizon +45, the run check accepts [30,45] but span collection returns none. This can hide a 10-second urgent execution opening at +30 when ordinary work ends at +35. Reproduce in the Planner suite before fixing, cover the span and urgent forecast and record before/after. Preserve the existing sampled single-crossing model, inclusive boundaries and closing behavior. Update FeasibleSpans.lean and related proof documentation to prove the corrected coverage without excluding a final opening. Run the full Planner Lean replay, relevant C checks and independent review. Bump the Planner driver version for the behavior change.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-31T10:56:46.956122Z",
+  "status": "closed",
+  "branch": "ticket/67bd729b-91db-4b6f-abee-52cfb03680a9",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "dba3fcb6-b836-4682-b41f-0697b11a834f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T11:12:55.098729Z",
+          "last_activity_at": "2026-12-31T11:21:40.893032Z",
+          "ended_at": "2026-12-31T11:21:40.893032Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 525794.303,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T11:12:55.098729Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/67bd729b-91db-4b6f-abee-52cfb03680a9"
+        },
+        {
+          "at": "2026-12-31T11:21:40.893032Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 525794.303,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "1e2f865f-c05f-44d3-a3e6-00eae13d4811",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "3914f35b-48a6-4832-a8fb-10b3b2f83df8",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T11:21:40.893149Z",
+          "last_activity_at": "2026-12-31T11:22:34.926464Z",
+          "ended_at": "2026-12-31T11:22:34.926464Z",
+          "outcome": {
+            "summary": "Reviewed all seven files at 10640fcd1d. Traced indigo_agent_planner_sky.c:921–974 through aligned and partial endpoints, both crossing directions, inclusive singleton spans, allocation and bounded bisection. Checked planner_urgent_next at indigo_agent_planner_exec.c:932–974, test_agent_planner_sky.c:1015 and test_agent_planner_exec.c:653, the version bump, design and proof documentation. Compared FeasibleSpans.lean:38–54, 133–166 and 225–249 with the C scan. The model assumes ordered samples, at most one predicate transition per cell and representable machine arithmetic. It does not certify compiled C or continuous sky visibility. Reused the recorded passing checks on tree 0767ffa389db including 1,018 native PASS lines, both regressions, whitespace and 24 Lean modules with axiom audit. No reruns, integration, hardware or cross-platform verification.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 54033.315,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T11:21:40.893149Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T11:22:34.926464Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed all seven files at 10640fcd1d. Traced indigo_agent_planner_sky.c:921–974 through aligned and partial endpoints, both crossing directions, inclusive singleton spans, allocation and bounded bisection. Checked planner_urgent_next at indigo_agent_planner_exec.c:932–974, test_agent_planner_sky.c:1015 and test_agent_planner_exec.c:653, the version bump, design and proof documentation. Compared FeasibleSpans.lean:38–54, 133–166 and 225–249 with the C scan. The model assumes ordered samples, at most one predicate transition per cell and representable machine arithmetic. It does not certify compiled C or continuous sky visibility. Reused the recorded passing checks on tree 0767ffa389db including 1,018 native PASS lines, both regressions, whitespace and 24 Lean modules with axiom audit. No reruns, integration, hardware or cross-platform verification."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed all seven files at 10640fcd1d. Traced indigo_agent_planner_sky.c:921–974 through aligned and partial endpoints, both crossing directions, inclusive singleton spans, allocation and bounded bisection. Checked planner_urgent_next at indigo_agent_planner_exec.c:932–974, test_agent_planner_sky.c:1015 and test_agent_planner_exec.c:653, the version bump, design and proof documentation. Compared FeasibleSpans.lean:38–54, 133–166 and 225–249 with the C scan. The model assumes ordered samples, at most one predicate transition per cell and representable machine arithmetic. It does not certify compiled C or continuous sky visibility. Reused the recorded passing checks on tree 0767ffa389db including 1,018 native PASS lines, both regressions, whitespace and 24 Lean modules with axiom audit. No reruns, integration, hardware or cross-platform verification.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 54033.315,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "294d1e8a-d62f-4459-8e6e-fa37795aea36",
+      "event": "ticket/created",
+      "at": "2026-12-31T10:56:46.956130Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "finding",
+      "origin_ticket_id": "697b41d0-3304-4fd6-8fd9-56650dbd897a"
+    },
+    {
+      "event_id": "e4d0b72c-6bdc-4ee5-a207-36dc55e67521",
+      "event": "ticket/type_changed",
+      "at": "2026-12-31T11:10:38.619372Z",
+      "actor": "human/Peter Polakovic",
+      "previous_type": "reservation",
+      "type": "bug"
+    },
+    {
+      "event_id": "86ac3c53-1370-4a55-abf8-51decdc48275",
+      "event": "ticket/title_changed",
+      "at": "2026-12-31T11:10:50.295038Z",
+      "actor": "human/Peter Polakovic",
+      "previous_title": "Planner can miss an urgent start in the last partial minute. indigo_drivers/agent_planner/indigo_agent_planner_sky.c:92…",
+      "title": "Fix Planner final partial grid openings and update the Lean proof"
+    },
+    {
+      "event_id": "df214f61-0b9d-4105-8b9c-e3cd3b51bd50",
+      "event": "ticket/description_changed",
+      "at": "2026-12-31T11:10:50.295117Z",
+      "actor": "human/Peter Polakovic",
+      "previous_description": "Planner can miss an urgent start in the last partial minute. indigo_drivers/agent_planner/indigo_agent_planner_sky.c:927-958 checks the final partial cell only while inside a span. The recorded C probe accepts [30,45] with a window opening at +30 but emits no span through +45. Sky.missed_tail verifies this omission. This also affects indigo_agent_planner_exec.c:932-965 and indigo_agent_planner.c:3406-3414. For example, with an ordinary run due now ending +35 and an otherwise eligible 10-second urgent task opening +30, planner_urgent_next scans through +45 and misses the conflict. Ordinary work may start and then be interrupted or delay urgent work. Consider checking the horizon for an opening when outside, bisecting the crossing, and adding span and dispatch regressions. Runtime fixes are outside the approved proof scope.",
+      "description": "Fix the final partial grid interval in planner_sky_track_spans so the Planner Agent detects a feasible opening after the last grid point and emits the inclusive span through the horizon. With a 60-second grid, a window opening at +30 and horizon +45, the run check accepts [30,45] but span collection returns none. This can hide a 10-second urgent execution opening at +30 when ordinary work ends at +35. Reproduce in the Planner suite before fixing, cover the span and urgent forecast and record before/after. Preserve the existing sampled single-crossing model, inclusive boundaries and closing behavior. Update FeasibleSpans.lean and related proof documentation to prove the corrected coverage without excluding a final opening. Run the full Planner Lean replay, relevant C checks and independent review. Bump the Planner driver version for the behavior change."
+    },
+    {
+      "event_id": "8b2621ff-5dd7-4730-8bcf-9644a0b5c404",
+      "event": "ticket/difficulty_changed",
+      "at": "2026-12-31T11:10:50.295124Z",
+      "actor": "human/Peter Polakovic",
+      "previous_difficulty": null,
+      "difficulty": "high"
+    },
+    {
+      "event_id": "156478ef-e503-4cc6-a405-0256d8c50e9f",
+      "event": "ticket/confirmed",
+      "at": "2026-12-31T11:12:38.915906Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": "priority, severity",
+      "previous_priority": "low",
+      "previous_severity": "low"
+    },
+    {
+      "event_id": "9d6fae9c-8cff-463d-a2cd-7fc6de88b31c",
+      "event": "task/progress",
+      "at": "2026-12-31T11:12:55.099105Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Implementation started on branch ticket/67bd729b-91db-4b6f-abee-52cfb03680a9"
+    },
+    {
+      "event_id": "867d2349-17b1-413d-a632-2518530d7722",
+      "event": "ticket/started",
+      "at": "2026-12-31T11:12:55.100853Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/67bd729b-91db-4b6f-abee-52cfb03680a9",
+      "base": "master"
+    },
+    {
+      "event_id": "1bdcefa5-8276-4a70-9cbb-f8999664d332",
+      "event": "task/progress",
+      "at": "2026-12-31T11:13:12.271252Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Launched the implementer for the C and Lean correction, regression tests and replay.",
+      "attempt_id": "dba3fcb6-b836-4682-b41f-0697b11a834f",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "969ca2c1-b5bf-4116-9723-80fbe91d5785",
+      "event": "task/progress",
+      "at": "2026-12-31T11:13:17.675432Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Reading the Planner model and preparing both regressions against the original code.",
+      "attempt_id": "dba3fcb6-b836-4682-b41f-0697b11a834f",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "729b4f14-ef61-498f-9c6e-452b09c38b10",
+      "event": "task/progress",
+      "at": "2026-12-31T11:13:40.047693Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Building the original Planner and running its unmodified sky and executor unit suites."
+    },
+    {
+      "event_id": "2cc5c597-6277-4fd9-a41e-3a238b02d06b",
+      "event": "task/progress",
+      "at": "2026-12-31T11:13:40.679280Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Check the final grid against an independent integer-window oracle and compare the C and Lean span outputs, including exact horizon and urgent dispatch boundaries."
+    },
+    {
+      "event_id": "dca1721c-b82b-445a-8002-11f595dbd3a2",
+      "event": "task/progress",
+      "at": "2026-12-31T11:14:30.832567Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Retrying baseline outside the sandbox after vendored FTDI and libusb build errors."
+    },
+    {
+      "event_id": "e5710463-fe42-4dbe-9603-b7e8067c8922",
+      "event": "task/progress",
+      "at": "2026-12-31T11:15:13.321290Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Running both baseline unit suites after a successful rebuild and shell variable correction."
+    },
+    {
+      "event_id": "f64c1748-c126-44e7-8cf5-68725c5bef33",
+      "event": "task/progress",
+      "at": "2026-12-31T11:15:26.521183Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Adding sky coverage for [30,45] and urgent forecast coverage for the 35-second cutoff."
+    },
+    {
+      "event_id": "a583163c-aa9d-4122-8626-845655d850f7",
+      "event": "task/progress",
+      "at": "2026-12-31T11:15:47.179373Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Running both new final_partial_interval regressions with the original Planner archive."
+    },
+    {
+      "event_id": "16b6f433-8b8c-4eec-9ac0-685e347919be",
+      "event": "ticket/note",
+      "at": "2026-12-31T11:16:09.700109Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Before the fix on macOS arm64, the original Planner sky and executor suites passed after make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -C indigo_test build/unit/test_agent_planner_sky build/unit/test_agent_planner_exec && (test_result=0; for suite in sky exec; do indigo_test/build/unit/test_agent_planner_$suite || test_result=$?; done; exit $test_result). Native build access resolved sandbox failures with bundled FTDI and libusb. The first test launch used a read-only zsh variable and was corrected before the baseline run. On that same driver, export INDIGO_TEST_CASE_FILTER=final_partial_interval; make -C indigo_test build/unit/test_agent_planner_sky build/unit/test_agent_planner_exec && (test_result=0; for suite in sky exec; do indigo_test/build/unit/test_agent_planner_$suite || test_result=$?; done; exit $test_result) failed both new cases. After rejecting [29,45] and accepting [30,45], span_opens_in_final_partial_interval returned 0 spans instead of 1. urgent_start_in_final_partial_interval missed the ten-second task at +30 before +35. The final horizon check only ran inside an already open span. Plan to handle either direction with the same bisection, recheck both cases, generalize the Lean proof and replay all Planner proofs and configured checks. These are hardware-free units, with no simulator or hardware validation planned.",
+      "tokens": null
+    },
+    {
+      "event_id": "cc167c98-28c4-4724-9685-7ee571de581e",
+      "event": "task/progress",
+      "at": "2026-12-31T11:16:09.867265Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Checking the final horizon in both states and bumping the hand-written Planner version."
+    },
+    {
+      "event_id": "d23cdc0a-09a7-4307-a2d1-9a589a2de29b",
+      "event": "task/progress",
+      "at": "2026-12-31T11:16:10.061796Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Rebuilding the Planner archive and re-running the same two regression cases."
+    },
+    {
+      "event_id": "3d802854-d92b-42e4-a98a-bce887dc5d9c",
+      "event": "task/progress",
+      "at": "2026-12-31T11:16:39.887475Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Generalizing Lean coverage to both crossing directions and proving the inclusive late span."
+    },
+    {
+      "event_id": "99d03bc1-2772-4dcc-91be-834bb7c22ce4",
+      "event": "task/progress",
+      "at": "2026-12-31T11:16:40.050325Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Checking FeasibleSpans with Lean 4.37.1, with warnings treated as errors."
+    },
+    {
+      "event_id": "56f926fe-c07f-4884-bf96-a1a39fdf3ca3",
+      "event": "ticket/note",
+      "at": "2026-12-31T11:16:41.825812Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Independent C regression using absolute window bounds. For each horizon and each opening or closing second 0 through 180 on a 60-second grid, checked the reported span against the exact integer intersection. Baseline d1dd7bf02 missed 5310 openings in 65522 cases, with zero closing errors. Fixed code passed all 65522. Every changed output is exactly a formerly missing [opening,horizon] in the partial final cell, including one-point intervals. In 840 forecasts for a ten-second urgent task opening at +1 through +120 with deadlines from one second before through five seconds after opening, failures fell from 460 to zero. At +30 the original run check accepted [30,45], yet there was no span or forecast before +35. The fix returns [30,45] and forecasts +30.",
+      "tokens": null
+    },
+    {
+      "event_id": "4b754998-dc45-43a0-ab88-1fbec99d44a7",
+      "event": "task/progress",
+      "at": "2026-12-31T11:16:48.985747Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Checking the final cell proof with explicit Boolean cases for both transitions."
+    },
+    {
+      "event_id": "d5557b11-48f3-4944-bdb6-3bbef59a3334",
+      "event": "task/progress",
+      "at": "2026-12-31T11:17:09.435414Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Updating the Planner design and proof guide with the horizon and single-crossing rule."
+    },
+    {
+      "event_id": "6ec6d6ae-c907-4747-ae28-68c03254ec6e",
+      "event": "task/progress",
+      "at": "2026-12-31T11:17:18.003187Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Check command-1 started: LEAN=\"$HOME/.elan/toolchains/leanprover--lean4---v4.37.1/bin/lean\" python3 indigo_drivers/agent_planner/proofs/verify.py"
+    },
+    {
+      "event_id": "f76fc818-bff1-4a59-8138-87c8fd60384c",
+      "event": "task/progress",
+      "at": "2026-12-31T11:17:21.001231Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Compare corrected Lean spans with C on all 65522 opening and closing cases for horizons up to three minutes."
+    },
+    {
+      "event_id": "b6d9e97b-cdb6-4168-acbb-4fe39c3db42e",
+      "event": "task/progress",
+      "at": "2026-12-31T11:17:32.077845Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "c0982206-6d1e-4e0b-979d-664dec4c98e4",
+      "event": "check/passed",
+      "at": "2026-12-31T11:17:32.079833Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "10640fcd1d11e31ef9799e08411dddbe72523c90",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "4a5e9116-1b37-4a9d-8226-71be03a85601",
+      "event": "ticket/note",
+      "at": "2026-12-31T11:17:32.424256Z",
+      "actor": "human/Peter Polakovic",
+      "text": "The corrected executable Lean model and the C span collector agree on all 65522 opening and closing combinations in the integer sweep. The baseline C and Lean also agreed before correction, so the exact-window oracle independently establishes improvement. These generated inputs exercise absolute windows and synthetic in-memory urgent decisions, without hardware.",
+      "tokens": null
+    },
+    {
+      "event_id": "1268e4d5-7320-4bed-8be2-93d619b3e7dc",
+      "event": "task/progress",
+      "at": "2026-12-31T11:17:36.829174Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "0baf3379-2d5e-4ecd-8398-7fe7f794a798",
+      "event": "task/progress",
+      "at": "2026-12-31T11:17:36.872432Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "53364ac0-486e-480a-85e9-7155697a12bb",
+      "event": "task/progress",
+      "at": "2026-12-31T11:17:36.874576Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "3e81242c-41d5-4784-8d89-354baffc6d8d",
+      "event": "task/progress",
+      "at": "2026-12-31T11:21:09.119297Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "0fc66e51-6852-42c6-845c-3027a0ed5b07",
+      "event": "check/passed",
+      "at": "2026-12-31T11:21:09.123864Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "10640fcd1d11e31ef9799e08411dddbe72523c90",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "5610ba84-5936-43fb-9662-0dfb56e386e1",
+      "event": "ticket/note",
+      "at": "2026-12-31T11:21:35.011926Z",
+      "actor": "human/Peter Polakovic",
+      "text": "After the fix, the unchanged filtered cases passed against the rebuilt Planner (0x03000019 to 0x0300001A). The sky span is exactly [30,45]. The urgent task starts at +30 when the ordinary run ends at +35, and the exact +30 cutoff still allows that ordinary run to finish. Both checks passed again on tree 0767ffa389db in the configured native unit run on macOS arm64. All 60 suites reported success with 1,018 PASS lines including 154 Planner cases (38 task, 31 sky, 33 planning, 24 altitude, 28 executor), with no skips or failures. Whitespace passed. Lean 4.37.1 verify.py replayed all 24 Planner modules and their axiom dependencies. spans_iff now requires only ordered grid times and a constant or single-switch point predicate per cell, including the final partial cell. final_opening proves the exact inclusive interval from the opening through the horizon. The proof covers the discrete model, without establishing continuous sky visibility or checking compiled C. No hardware or integration runs.",
+      "tokens": null
+    },
+    {
+      "event_id": "378637bf-b544-4d03-9723-88c9f8735e6c",
+      "event": "task/progress",
+      "at": "2026-12-31T11:21:35.147312Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4f3d5935-b930-4de3-98e4-eea502ddc4e5",
+      "text": "Cleaning the worktree test build and verifying that the checked source tree is unchanged."
+    },
+    {
+      "event_id": "a5a04a0e-7ee3-4fff-bff6-31591e0c7162",
+      "event": "task/progress",
+      "at": "2026-12-31T11:21:40.893225Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1e2f865f-c05f-44d3-a3e6-00eae13d4811",
+      "text": "Review started"
+    },
+    {
+      "event_id": "56c26d2b-737f-4825-a497-739c6e7b632d",
+      "event": "review/started",
+      "at": "2026-12-31T11:21:40.894637Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "78743262-7e00-438f-84a0-6906752d2990",
+      "event": "task/progress",
+      "at": "2026-12-31T11:21:52.382246Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1e2f865f-c05f-44d3-a3e6-00eae13d4811",
+      "text": "Launched independent review of the final interval handling, Lean proof, docs and both regression tests.",
+      "attempt_id": "3914f35b-48a6-4832-a8fb-10b3b2f83df8",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "1e9258d3-1623-4f5b-b71d-9487cfdc72ea",
+      "event": "task/progress",
+      "at": "2026-12-31T11:22:08.468671Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1e2f865f-c05f-44d3-a3e6-00eae13d4811",
+      "text": "Reviewing the span scan, urgent forecast tests and recorded checks."
+    },
+    {
+      "event_id": "6782012c-9744-4f56-a626-8b3dfa33bcff",
+      "event": "task/progress",
+      "at": "2026-12-31T11:22:18.747256Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1e2f865f-c05f-44d3-a3e6-00eae13d4811",
+      "text": "Checking Lean cell assumptions, horizon transitions and interval coverage against C."
+    },
+    {
+      "event_id": "443d61ed-a8a6-4381-a5a1-84deda7b8de2",
+      "event": "task/progress",
+      "at": "2026-12-31T11:22:34.692847Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1e2f865f-c05f-44d3-a3e6-00eae13d4811",
+      "text": "Lean spans_iff matches both final transitions under single-switch cells and fitting C arithmetic. The replay covers all 24 modules and their axioms, not compiled C or continuous sky visibility."
+    },
+    {
+      "event_id": "666714d5-6ef5-4aee-b5ed-c47013544594",
+      "event": "task/progress",
+      "at": "2026-12-31T11:22:34.926575Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1e2f865f-c05f-44d3-a3e6-00eae13d4811",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "d149a39b-b2c6-411a-9eb0-01bee321983b",
+      "event": "review/passed",
+      "at": "2026-12-31T11:22:34.927996Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1e2f865f-c05f-44d3-a3e6-00eae13d4811",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "10640fcd1d11e31ef9799e08411dddbe72523c90",
+      "returned": 0
+    },
+    {
+      "event_id": "41b5af78-885a-424f-b320-d6c83d4f52c3",
+      "event": "ticket/closed",
+      "at": "2026-12-31T11:22:46.781130Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-31T11:22:46.781075Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "39b1fe4eddae9b1d6763c2ddf3887e83dc28252c"
+  },
+  "origin": {
+    "ticket_id": "697b41d0-3304-4fd6-8fd9-56650dbd897a"
+  },
+  "reservation": {
+    "kind": "finding",
+    "step": "The owner decides whether it becomes a ticket",
+    "reason": "Outside the scope of Verify Planner Agent with Lean proofs across four areas"
+  },
+  "metrics": {
+    "duration_ms": 579827.618,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 49,
+    "sha256": "9c71f044aa15f82f76d52d0f1a200a6831217d17c09803265e55fc8e1c762097"
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-31T11:10:38.619287Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-31T11:12:38.915791Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "difficulty": "high",
+  "priority": "medium",
+  "severity": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "command-1",
+        "command": "LEAN=\"$HOME/.elan/toolchains/leanprover--lean4---v4.37.1/bin/lean\" python3 indigo_drivers/agent_planner/proofs/verify.py",
+        "commit": "10640fcd1d11e31ef9799e08411dddbe72523c90",
+        "tree": "0767ffa389dbdd6fb52dc7d4da4e8b6e60dac710",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T11:17:32.076894Z",
+        "duration_s": 14.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/67bd729b-91db-4b6f-abee-52cfb03680a9/0767ffa389db-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "10640fcd1d11e31ef9799e08411dddbe72523c90",
+        "tree": "0767ffa389dbdd6fb52dc7d4da4e8b6e60dac710",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T11:17:36.871527Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/67bd729b-91db-4b6f-abee-52cfb03680a9/0767ffa389db-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "10640fcd1d11e31ef9799e08411dddbe72523c90",
+        "tree": "0767ffa389dbdd6fb52dc7d4da4e8b6e60dac710",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T11:21:09.116346Z",
+        "duration_s": 212.2,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/67bd729b-91db-4b6f-abee-52cfb03680a9/0767ffa389db-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed all seven files at 10640fcd1d. Traced indigo_agent_planner_sky.c:921–974 through aligned and partial endpoints, both crossing directions, inclusive singleton spans, allocation and bounded bisection. Checked planner_urgent_next at indigo_agent_planner_exec.c:932–974, test_agent_planner_sky.c:1015 and test_agent_planner_exec.c:653, the version bump, design and proof documentation. Compared FeasibleSpans.lean:38–54, 133–166 and 225–249 with the C scan. The model assumes ordered samples, at most one predicate transition per cell and representable machine arithmetic. It does not certify compiled C or continuous sky visibility. Reused the recorded passing checks on tree 0767ffa389db including 1,018 native PASS lines, both regressions, whitespace and 24 Lean modules with axiom audit. No reruns, integration, hardware or cross-platform verification.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "10640fcd1d11e31ef9799e08411dddbe72523c90",
+        "tree": "0767ffa389dbdd6fb52dc7d4da4e8b6e60dac710",
+        "at": "2026-12-31T11:22:34.926340Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-31T11:16:09.698503Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Before the fix on macOS arm64, the original Planner sky and executor suites passed after make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -C indigo_test build/unit/test_agent_planner_sky build/unit/test_agent_planner_exec && (test_result=0; for suite in sky exec; do indigo_test/build/unit/test_agent_planner_$suite || test_result=$?; done; exit $test_result). Native build access resolved sandbox failures with bundled FTDI and libusb. The first test launch used a read-only zsh variable and was corrected before the baseline run. On that same driver, export INDIGO_TEST_CASE_FILTER=final_partial_interval; make -C indigo_test build/unit/test_agent_planner_sky build/unit/test_agent_planner_exec && (test_result=0; for suite in sky exec; do indigo_test/build/unit/test_agent_planner_$suite || test_result=$?; done; exit $test_result) failed both new cases. After rejecting [29,45] and accepting [30,45], span_opens_in_final_partial_interval returned 0 spans instead of 1. urgent_start_in_final_partial_interval missed the ten-second task at +30 before +35. The final horizon check only ran inside an already open span. Plan to handle either direction with the same bisection, recheck both cases, generalize the Lean proof and replay all Planner proofs and configured checks. These are hardware-free units, with no simulator or hardware validation planned.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T11:16:41.824033Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Independent C regression using absolute window bounds. For each horizon and each opening or closing second 0 through 180 on a 60-second grid, checked the reported span against the exact integer intersection. Baseline d1dd7bf02 missed 5310 openings in 65522 cases, with zero closing errors. Fixed code passed all 65522. Every changed output is exactly a formerly missing [opening,horizon] in the partial final cell, including one-point intervals. In 840 forecasts for a ten-second urgent task opening at +1 through +120 with deadlines from one second before through five seconds after opening, failures fell from 460 to zero. At +30 the original run check accepted [30,45], yet there was no span or forecast before +35. The fix returns [30,45] and forecasts +30.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T11:17:32.422905Z",
+        "actor": "human/Peter Polakovic",
+        "text": "The corrected executable Lean model and the C span collector agree on all 65522 opening and closing combinations in the integer sweep. The baseline C and Lean also agreed before correction, so the exact-window oracle independently establishes improvement. These generated inputs exercise absolute windows and synthetic in-memory urgent decisions, without hardware.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T11:21:35.010484Z",
+        "actor": "human/Peter Polakovic",
+        "text": "After the fix, the unchanged filtered cases passed against the rebuilt Planner (0x03000019 to 0x0300001A). The sky span is exactly [30,45]. The urgent task starts at +30 when the ordinary run ends at +35, and the exact +30 cutoff still allows that ordinary run to finish. Both checks passed again on tree 0767ffa389db in the configured native unit run on macOS arm64. All 60 suites reported success with 1,018 PASS lines including 154 Planner cases (38 task, 31 sky, 33 planning, 24 altitude, 28 executor), with no skips or failures. Whitespace passed. Lean 4.37.1 verify.py replayed all 24 Planner modules and their axiom dependencies. spans_iff now requires only ordered grid times and a constant or single-switch point predicate per cell, including the final partial cell. final_opening proves the exact inclusive interval from the opening through the horizon. The proof covers the discrete model, without establishing continuous sky visibility or checking compiled C. No hardware or integration runs.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "39b1fe4eddae9b1d6763c2ddf3887e83dc28252c",
+      "tree": "0767ffa389dbdd6fb52dc7d4da4e8b6e60dac710",
+      "base": "master",
+      "at": "2026-12-31T11:22:46.629200Z"
+    }
+  }
+}
