@@ -1,0 +1,739 @@
+{
+  "schema_version": 1,
+  "ticket_id": "ca1426c1-911a-4578-bd69-16cb75b8b80a",
+  "revision": 38,
+  "title": "indigo_agent_scheduler: run the shutdown hook once another client's sequence ends instead of giving it up",
+  "description": "Owner request: when the shutdown hook cannot start because another client's sequence is running, retry it once that sequence ends, as the unsafe hook already does. Today the scheduler reports 'could not run, another sequence is running' and stops, so the equipment may be left open.\n\nBEHAVIOUR\n- Applies to every stop that runs SHUTDOWN (GRACEFUL_STOP, ABORT, automatic stop, stop after a failed hook), both when the other sequence already runs at the stop and when the wrapper refuses the hook start (refuse_start() in indigo_agent_scheduler_exec.c). Both go through idle_stop_requested().\n- While waiting, the scheduler stays started in its stopping state (CURRENT_STATE STOPPING, AGENT_START_PROCESS Busy), starts nothing else, sets REASON 'another sequence is running' and sends one message, not one per check, that the shutdown hook waits for the other sequence. The other client's sequence is not aborted by the stop.\n- When the other sequence ends, SHUTDOWN runs once and the scheduler stops with the state and text of the original stop request.\n- Way out: ABORT given while the shutdown hook waits stops the scheduler at once without the hook, with Alert and the existing 'could not run, another sequence is running' message. The first ABORT, given before the wait, still waits.\n- START during the wait, and a new runnable task during an automatic stop, cancel the stop as they do today.\n- No hook named, hook disabled, Scripting Agent or Sequencer.js missing (also when they disappear during the wait): unchanged, the scheduler stops at once with today's message.\n- After a refused start the Busy update of the other sequence may still be on its way: idle_stop_requested() comes before idle_throttle(), so the retry must respect the regular check time and must not loop through refused starts.\n\nTESTS (integration, each must fail before the change where the behaviour changes)\nSequence already running at GRACEFUL_STOP and at ABORT; start refused by the wrapper; automatic stop; ABORT during the wait; START during the wait; Scripting Agent lost during the wait; one message only; unsafe report during the wait. Update the existing test that expects the hook to be given up.\n\nDOCUMENTATION\nindigo_drivers/agent_scheduler/doc/SCHEDULER.md, indigo_docs/INDIGO_SCHEDULER_GUIDE.md ('When SHUTDOWN does not run', the GRACEFUL_STOP and ABORT text, message and state tables) and any other place that describes the old behaviour. No README change. Set DRIVER_VERSION to 3.0.0.111 (3.0.0.110 is taken by ticket 6b198161).",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-31T00:00:22.227034Z",
+  "status": "closed",
+  "branch": "ticket/ca1426c1-911a-4578-bd69-16cb75b8b80a",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "1201945a-c9be-4428-b3de-bdd60beff515",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T00:00:43.038278Z",
+          "last_activity_at": "2026-12-31T00:55:12.930709Z",
+          "ended_at": "2026-12-31T00:55:12.930709Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3269892.431,
+          "tokens": null
+        },
+        {
+          "attempt_id": "d1779156-fced-411b-b0da-0662d3eff305",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-31T01:25:14.877637Z",
+          "last_activity_at": "2026-12-31T02:11:10.359867Z",
+          "ended_at": "2026-12-31T02:11:10.359867Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2755482.23,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T00:00:43.038278Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/ca1426c1-911a-4578-bd69-16cb75b8b80a"
+        },
+        {
+          "at": "2026-12-31T00:55:12.930709Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-31T01:25:14.877637Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-31T02:11:10.359867Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 6025374.661,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "f20de47a-49b0-43fc-b559-9fd2c136423f",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "bd92aeed-ad7f-4792-8e1b-c9c4cb190bce",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-31T00:55:12.930751Z",
+          "last_activity_at": "2026-12-31T01:25:14.877545Z",
+          "ended_at": "2026-12-31T01:25:14.877545Z",
+          "outcome": {
+            "summary": "1. (major) indigo_server/resource/scheduler.html:1628 (schedulerCanAbort), 1620, 586: the way out does not work from the scheduler web page. After an ABORT, AGENT_ABORT_PROCESS stays Busy with GRACEFUL_STOP off, so schedulerAborting() is true and the Abort button is disabled (test_scheduler_page.js:441 asserts it); Stop is disabled too, and Start as well (busy and not schedulerStopping()). When the shutdown hook of an ABORT waits for another sequence, which now has no time limit, the page can neither give the second ABORT nor START. The Abort button must be usable during the wait (STATE STOPPING with REASON 'another sequence is running'), with a page test.\n   Same page, 1873-1877 and the title at 586: the confirmation says 'then the shutdown hook runs and the scheduler stops'. During the wait ABORT does the opposite: the hook is given up and the equipment stays as it is. The operator confirms on a false text. The ticket asks to correct any other place that describes the old behaviour. The state text 'Stopping after the running task' (1666) is also wrong during the wait of a GRACEFUL_STOP.\n2. (major) indigo_agent_scheduler_exec.c:1120-1123 with indigo_agent_scheduler_hooks.c:335: an unsafe report that arrives while the shutdown hook is STARTING does not abort the other sequence when the wrapper then refuses the start. enter_hold() sets hand_abort_done = true because the phase is not RUN_IDLE and does not stop a SHUTDOWN hook, so abort_hand_sequence() never fires: the scheduler waits without limit in unsafe conditions with the equipment open. Reproduced with the remote stand-in (start of 'Close', other sequence Busy, safety Alert, result 'busy'): waits, 0 aborts in 6 s, hook not started again. It also applies to every repeated start during the wait. SCHEDULER.md:838 and the guide:1494 promise the abort; finish_refused_stop() already resets hand_abort_done for a run stopped by the hold. A hold that began before the start must keep leaving the sequence alone. Add a test",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1801946.794,
+          "tokens": null
+        },
+        {
+          "attempt_id": "8b7c9be3-cc8c-4f72-be7c-57bb8e3b4a6f",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T02:11:10.359892Z",
+          "last_activity_at": "2026-12-31T02:25:52.738622Z",
+          "ended_at": "2026-12-31T02:25:52.738622Z",
+          "outcome": {
+            "summary": "Tree fab6cc0f8. The three findings of the first review are fixed. Merge: both sides' diffs are kept unchanged except the version line and the test case count (415, counted). Scratch build: shutdown_hook 33, unsafe_hold_ 19, records 5 cases and 76 page tests passed; own probes of repeated ABORTs with STOP_TIMEOUT and with another sequence started during the hold passed. Mutations: 4 of 6 caught; not covered by a case: ABORT giving the hook up during a hold that is not aborting the sequence (checked by a probe), and the hand_abort_done assignment before the hook start. Not run: full integration suite, sanitizer build, browser, hardware. Accepted limits: an open Abort confirmation keeps its text; a sequence restarted between two passes while the hold aborts it is not seen as ended, so STOP_TIMEOUT stops the scheduler without the hook, as before this change.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 882378.73,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T00:55:12.930751Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T01:25:14.877545Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1. (major) indigo_server/resource/scheduler.html:1628 (schedulerCanAbort), 1620, 586: the way out does not work from the scheduler web page. After an ABORT, AGENT_ABORT_PROCESS stays Busy with GRACEFUL_STOP off, so schedulerAborting() is true and the Abort button is disabled (test_scheduler_page.js:441 asserts it); Stop is disabled too, and Start as well (busy and not schedulerStopping()). When the shutdown hook of an ABORT waits for another sequence, which now has no time limit, the page can neither give the second ABORT nor START. The Abort button must be usable during the wait (STATE STOPPING with REASON 'another sequence is running'), with a page test.\n   Same page, 1873-1877 and the title at 586: the confirmation says 'then the shutdown hook runs and the scheduler stops'. During the wait ABORT does the opposite: the hook is given up and the equipment stays as it is. The operator confirms on a false text. The ticket asks to correct any other place that describes the old behaviour. The state text 'Stopping after the running task' (1666) is also wrong during the wait of a GRACEFUL_STOP.\n2. (major) indigo_agent_scheduler_exec.c:1120-1123 with indigo_agent_scheduler_hooks.c:335: an unsafe report that arrives while the shutdown hook is STARTING does not abort the other sequence when the wrapper then refuses the start. enter_hold() sets hand_abort_done = true because the phase is not RUN_IDLE and does not stop a SHUTDOWN hook, so abort_hand_sequence() never fires: the scheduler waits without limit in unsafe conditions with the equipment open. Reproduced with the remote stand-in (start of 'Close', other sequence Busy, safety Alert, result 'busy'): waits, 0 aborts in 6 s, hook not started again. It also applies to every repeated start during the wait. SCHEDULER.md:838 and the guide:1494 promise the abort; finish_refused_stop() already resets hand_abort_done for a run stopped by the hold. A hold that began before the start must keep leaving the sequence alone. Add a test"
+        },
+        {
+          "at": "2026-12-31T02:11:10.359892Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T02:25:52.738622Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Tree fab6cc0f8. The three findings of the first review are fixed. Merge: both sides' diffs are kept unchanged except the version line and the test case count (415, counted). Scratch build: shutdown_hook 33, unsafe_hold_ 19, records 5 cases and 76 page tests passed; own probes of repeated ABORTs with STOP_TIMEOUT and with another sequence started during the hold passed. Mutations: 4 of 6 caught; not covered by a case: ABORT giving the hook up during a hold that is not aborting the sequence (checked by a probe), and the hand_abort_done assignment before the hook start. Not run: full integration suite, sanitizer build, browser, hardware. Accepted limits: an open Abort confirmation keeps its text; a sequence restarted between two passes while the hold aborts it is not seen as ended, so STOP_TIMEOUT stops the scheduler without the hook, as before this change."
+        }
+      ],
+      "result": {
+        "summary": "Tree fab6cc0f8. The three findings of the first review are fixed. Merge: both sides' diffs are kept unchanged except the version line and the test case count (415, counted). Scratch build: shutdown_hook 33, unsafe_hold_ 19, records 5 cases and 76 page tests passed; own probes of repeated ABORTs with STOP_TIMEOUT and with another sequence started during the hold passed. Mutations: 4 of 6 caught; not covered by a case: ABORT giving the hook up during a hold that is not aborting the sequence (checked by a probe), and the hand_abort_done assignment before the hook start. Not run: full integration suite, sanitizer build, browser, hardware. Accepted limits: an open Abort confirmation keeps its text; a sequence restarted between two passes while the hold aborts it is not seen as ended, so STOP_TIMEOUT stops the scheduler without the hook, as before this change.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 2684325.524,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "c4e8c5ce-1218-4f36-9cf5-0bb21bbfa5b5",
+      "event": "ticket/created",
+      "at": "2026-12-31T00:00:22.227906Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "b6412382-f3bb-4d81-a9b5-79ba60323a1b",
+      "event": "ticket/confirmed",
+      "at": "2026-12-31T00:00:22.379021Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "318fd517-2c0f-4271-9c43-69d0dc114d1e",
+      "event": "task/progress",
+      "at": "2026-12-31T00:00:43.038404Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Implementation started on branch ticket/ca1426c1-911a-4578-bd69-16cb75b8b80a"
+    },
+    {
+      "event_id": "7d96d1e5-13ee-4a4a-b483-188fb18764e9",
+      "event": "ticket/started",
+      "at": "2026-12-31T00:00:43.039235Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/ca1426c1-911a-4578-bd69-16cb75b8b80a",
+      "base": "scheduler_accounting"
+    },
+    {
+      "event_id": "f020efb8-0409-4b96-9932-ae650941394b",
+      "event": "task/progress",
+      "at": "2026-12-31T00:01:33.404924Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Reading the stop, hold and refused-start code of the scheduler",
+      "attempt_id": "1201945a-c9be-4428-b3de-bdd60beff515",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "93d9dc79-ba17-403b-bb6c-254573276cfb",
+      "event": "task/progress",
+      "at": "2026-12-31T00:03:55.935389Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Driver change made, building the worktree"
+    },
+    {
+      "event_id": "9491886b-898f-4806-bb1c-566da5711765",
+      "event": "task/progress",
+      "at": "2026-12-31T00:07:17.055109Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Running the new shutdown hook cases with and without the change"
+    },
+    {
+      "event_id": "68e0a4bc-65ea-4516-8720-99e8e0996f7d",
+      "event": "task/progress",
+      "at": "2026-12-31T00:12:51.927088Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Running the full scheduler integration suite, 2 cases at a time; updating the documentation meanwhile"
+    },
+    {
+      "event_id": "06be9fd7-2ef5-4099-98cf-11e9a6c2e249",
+      "event": "ticket/note",
+      "at": "2026-12-31T00:16:42.510828Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Before the change (scheduler sources of the branch base, 3.0.0.109, with the new test file) the 10 new shutdown hook cases fail: the hook is given up at once with 'could not run, another sequence is running', or after a refused start without a Busy update it is started again without the wait message. With the change all 10 pass. A build without the delay after a refused start fails refused_shutdown_hook_is_tried_again_at_the_regular_check. Choice where the ticket is silent: an unsafe hold that begins during the wait aborts the other sequence, as for a scheduler that is not stopping, then SHUTDOWN runs and UNSAFE does not.",
+      "tokens": null
+    },
+    {
+      "event_id": "02a54c76-eb1c-45f8-a084-790219d63662",
+      "event": "task/progress",
+      "at": "2026-12-31T00:46:33.437638Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "78ad2601-76fe-4d3d-8a9b-8f3815aac72b",
+      "event": "task/progress",
+      "at": "2026-12-31T00:46:33.557086Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "4bb63fa6-879d-463f-b0d6-7d625bb0c542",
+      "event": "check/passed",
+      "at": "2026-12-31T00:46:33.562232Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "af0fddf03dd35c86ba293f932e6594960b6e7c46",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "7867a855-6f03-407a-9a9c-f9b79a9cd6de",
+      "event": "task/progress",
+      "at": "2026-12-31T00:46:38.616408Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "fad9fad1-499b-4405-a004-b034c5678823",
+      "event": "task/progress",
+      "at": "2026-12-31T00:54:40.210650Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "fe4c2909-3d2d-42c9-8334-0ae9db322f94",
+      "event": "check/passed",
+      "at": "2026-12-31T00:54:40.217940Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "af0fddf03dd35c86ba293f932e6594960b6e7c46",
+      "checks": "unit passed"
+    },
+    {
+      "event_id": "f53d0846-f81b-4c14-92b8-5779717917fb",
+      "event": "task/progress",
+      "at": "2026-12-31T00:55:12.930827Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f20de47a-49b0-43fc-b559-9fd2c136423f",
+      "text": "Review started"
+    },
+    {
+      "event_id": "3ae32824-5ac9-4f99-a16d-a7596d9e44cd",
+      "event": "review/started",
+      "at": "2026-12-31T00:55:12.931430Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "7ecfa607-d200-4883-8e12-a282ee4d9981",
+      "event": "task/progress",
+      "at": "2026-12-31T00:55:13.104152Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f20de47a-49b0-43fc-b559-9fd2c136423f",
+      "text": "Reviewer launched; reading the diff",
+      "attempt_id": "bd92aeed-ad7f-4792-8e1b-c9c4cb190bce",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "b2c730dc-b3d8-45f3-91ff-f623b0d634f5",
+      "event": "task/progress",
+      "at": "2026-12-31T00:57:06.265249Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f20de47a-49b0-43fc-b559-9fd2c136423f",
+      "text": "Building a scratch copy; running shutdown cases and mutation probes"
+    },
+    {
+      "event_id": "fa57cf80-5c6f-419f-a513-7fc3da0032d9",
+      "event": "task/progress",
+      "at": "2026-12-31T01:25:14.877627Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f20de47a-49b0-43fc-b559-9fd2c136423f",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "c65a55db-90e1-4921-a7e6-2712331bbef6",
+      "event": "task/progress",
+      "at": "2026-12-31T01:25:14.877667Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "54d80699-f68a-4e6d-9d5f-2aa4e48b6e30",
+      "event": "review/changes_requested",
+      "at": "2026-12-31T01:25:14.878320Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f20de47a-49b0-43fc-b559-9fd2c136423f",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "af0fddf03dd35c86ba293f932e6594960b6e7c46",
+      "returned": 0
+    },
+    {
+      "event_id": "0bca28fc-b06d-46b6-a72b-7a60c1f073ef",
+      "event": "task/progress",
+      "at": "2026-12-31T01:25:51.820154Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Fixing the review findings: web page, unsafe report during a refused hook start, documentation"
+    },
+    {
+      "event_id": "94d17f28-b182-4615-9a86-959bdd75ae5f",
+      "event": "task/progress",
+      "at": "2026-12-31T01:30:39.050724Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Running flow check, the unit check and then the full integration suite, 3 cases at a time"
+    },
+    {
+      "event_id": "18628764-6e1b-40b5-b6e5-faa793100f2c",
+      "event": "task/progress",
+      "at": "2026-12-31T01:30:39.434212Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "2d1d9f30-9e09-4a08-8641-3a88633ecc6d",
+      "event": "task/progress",
+      "at": "2026-12-31T01:30:39.554951Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "1e50f3ff-63d3-4bcc-ae42-a3bcd22ebacf",
+      "event": "task/progress",
+      "at": "2026-12-31T01:30:39.560470Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "52c76e20-556f-48b7-bcba-9c19b3799bb2",
+      "event": "ticket/note",
+      "at": "2026-12-31T01:32:16.481607Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review fixes: against the first version of the change abort_while_the_unsafe_hold_aborts_keeps_the_shutdown_hook and unsafe_hold_during_a_refused_shutdown_hook fail, and the new page test fails on the old scheduler.html; all pass now. refused_shutdown_hook_during_the_unsafe_hold_aborts_nothing guards behaviour that was already right.",
+      "tokens": null
+    },
+    {
+      "event_id": "723aa0d1-af52-4268-b4a9-d90e485eefa6",
+      "event": "task/progress",
+      "at": "2026-12-31T01:34:22.840260Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Base merged; running flow check, the unit check, the page tests and the full integration suite, 3 cases at a time"
+    },
+    {
+      "event_id": "000ddb42-e8d6-4908-adc8-d5aea9d50f0f",
+      "event": "task/progress",
+      "at": "2026-12-31T01:34:23.033070Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "2a5606f2-a897-4d94-866b-ad55c77331ad",
+      "event": "task/progress",
+      "at": "2026-12-31T01:34:23.154290Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "17197c19-6819-427d-868c-a89190a42e3b",
+      "event": "task/progress",
+      "at": "2026-12-31T01:34:23.160721Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "e7a1603f-8c24-4476-95b2-ede0dd43ee64",
+      "event": "task/progress",
+      "at": "2026-12-31T01:41:40.582983Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "595859cf-f519-48d2-ae3a-2f82b8a6deb1",
+      "event": "check/passed",
+      "at": "2026-12-31T01:41:40.589373Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "fab6cc0f8da9b4111d3af05e3134c62acd9f404f",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "4eb00d38-1c99-42f3-82d9-0868a32b8db0",
+      "event": "task/progress",
+      "at": "2026-12-31T01:41:40.794801Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0bb8965b-32c0-4037-a1d1-68903ac13541",
+      "event": "task/progress",
+      "at": "2026-12-31T01:48:45.503217Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af0f9d1c-8be9-41b4-8c31-420d5bc36284",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "52b0de77-1a24-41bb-adf2-3e867281628a",
+      "event": "check/passed",
+      "at": "2026-12-31T01:48:45.510294Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "fab6cc0f8da9b4111d3af05e3134c62acd9f404f",
+      "checks": "unit passed"
+    },
+    {
+      "event_id": "4fdfb511-2e05-4f83-8ce7-694ed2d2203f",
+      "event": "task/progress",
+      "at": "2026-12-31T02:11:10.359977Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f20de47a-49b0-43fc-b559-9fd2c136423f",
+      "text": "Review started"
+    },
+    {
+      "event_id": "6b429c9a-0e99-4060-9cb1-391c6382d186",
+      "event": "review/started",
+      "at": "2026-12-31T02:11:10.360709Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "103434d9-18d2-4238-9876-2aa1a68d13cb",
+      "event": "task/progress",
+      "at": "2026-12-31T02:11:10.600931Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f20de47a-49b0-43fc-b559-9fd2c136423f",
+      "text": "Second review: reading the changes since af0fddf03",
+      "attempt_id": "8b7c9be3-cc8c-4f72-be7c-57bb8e3b4a6f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "997ebb94-fac0-4d02-a661-e3c1231ed908",
+      "event": "task/progress",
+      "at": "2026-12-31T02:25:52.738697Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f20de47a-49b0-43fc-b559-9fd2c136423f",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "cd7a0288-e42e-4766-ae59-4618288d722f",
+      "event": "review/passed",
+      "at": "2026-12-31T02:25:52.739421Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f20de47a-49b0-43fc-b559-9fd2c136423f",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "fab6cc0f8da9b4111d3af05e3134c62acd9f404f",
+      "returned": 0
+    },
+    {
+      "event_id": "c8c6902a-c5cd-4df5-a35e-ae03630d76ca",
+      "event": "ticket/closed",
+      "at": "2026-12-31T02:46:47.466548Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-31T02:46:47.466477Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "d3ac54f27719b51e440205b0ac2aeec4abb57315"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_accounting",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "af0fddf03dd35c86ba293f932e6594960b6e7c46",
+        "tree": "130a455fd3a7abb4a593b9a7a43f18d9042d990a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T00:46:33.556371Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/ca1426c1-911a-4578-bd69-16cb75b8b80a/130a455fd3a7-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "af0fddf03dd35c86ba293f932e6594960b6e7c46",
+        "tree": "130a455fd3a7abb4a593b9a7a43f18d9042d990a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T00:54:40.209653Z",
+        "duration_s": 481.6,
+        "log": "/tmp/factory-flow/ca1426c1-911a-4578-bd69-16cb75b8b80a/130a455fd3a7-unit.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "fab6cc0f8da9b4111d3af05e3134c62acd9f404f",
+        "tree": "35595f00d2d3be8397d0ccd30a600e620fa65d0f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T01:34:23.153350Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/ca1426c1-911a-4578-bd69-16cb75b8b80a/35595f00d2d3-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "fab6cc0f8da9b4111d3af05e3134c62acd9f404f",
+        "tree": "35595f00d2d3be8397d0ccd30a600e620fa65d0f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T01:48:45.502158Z",
+        "duration_s": 424.7,
+        "log": "/tmp/factory-flow/ca1426c1-911a-4578-bd69-16cb75b8b80a/35595f00d2d3-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. (major) indigo_server/resource/scheduler.html:1628 (schedulerCanAbort), 1620, 586: the way out does not work from the scheduler web page. After an ABORT, AGENT_ABORT_PROCESS stays Busy with GRACEFUL_STOP off, so schedulerAborting() is true and the Abort button is disabled (test_scheduler_page.js:441 asserts it); Stop is disabled too, and Start as well (busy and not schedulerStopping()). When the shutdown hook of an ABORT waits for another sequence, which now has no time limit, the page can neither give the second ABORT nor START. The Abort button must be usable during the wait (STATE STOPPING with REASON 'another sequence is running'), with a page test.\n   Same page, 1873-1877 and the title at 586: the confirmation says 'then the shutdown hook runs and the scheduler stops'. During the wait ABORT does the opposite: the hook is given up and the equipment stays as it is. The operator confirms on a false text. The ticket asks to correct any other place that describes the old behaviour. The state text 'Stopping after the running task' (1666) is also wrong during the wait of a GRACEFUL_STOP.\n2. (major) indigo_agent_scheduler_exec.c:1120-1123 with indigo_agent_scheduler_hooks.c:335: an unsafe report that arrives while the shutdown hook is STARTING does not abort the other sequence when the wrapper then refuses the start. enter_hold() sets hand_abort_done = true because the phase is not RUN_IDLE and does not stop a SHUTDOWN hook, so abort_hand_sequence() never fires: the scheduler waits without limit in unsafe conditions with the equipment open. Reproduced with the remote stand-in (start of 'Close', other sequence Busy, safety Alert, result 'busy'): waits, 0 aborts in 6 s, hook not started again. It also applies to every repeated start during the wait. SCHEDULER.md:838 and the guide:1494 promise the abort; finish_refused_stop() already resets hand_abort_done for a run stopped by the hold. A hold that began before the start must keep leaving the sequence alone. Add a test.\n3. (minor, documentation) SCHEDULER.md:837 and guide:1493 name only a runnable or new task as cancelling the automatic stop. Deleting the last ordinary task during the wait cancels it as well (all_tasks_finished() is false without tasks): the scheduler goes on in WAITING and the shutdown hook does not run. Reproduced. State it.",
+        "coverage": "Scratch build: shutdown_hook 30, unsafe_hold 19, sequence 20, hook_waits 8 and the other new cases passed; the new cases 6 times without a flake; 9 mutations, each caught by a case. Not run: full integration suite, sanitizer build, real hardware. The web page was read, not driven in a browser.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "af0fddf03dd35c86ba293f932e6594960b6e7c46",
+        "tree": "130a455fd3a7abb4a593b9a7a43f18d9042d990a",
+        "at": "2026-12-31T01:25:14.877515Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Tree fab6cc0f8. The three findings of the first review are fixed. Merge: both sides' diffs are kept unchanged except the version line and the test case count (415, counted). Scratch build: shutdown_hook 33, unsafe_hold_ 19, records 5 cases and 76 page tests passed; own probes of repeated ABORTs with STOP_TIMEOUT and with another sequence started during the hold passed. Mutations: 4 of 6 caught; not covered by a case: ABORT giving the hook up during a hold that is not aborting the sequence (checked by a probe), and the hand_abort_done assignment before the hook start. Not run: full integration suite, sanitizer build, browser, hardware. Accepted limits: an open Abort confirmation keeps its text; a sequence restarted between two passes while the hold aborts it is not seen as ended, so STOP_TIMEOUT stops the scheduler without the hook, as before this change.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "fab6cc0f8da9b4111d3af05e3134c62acd9f404f",
+        "tree": "35595f00d2d3be8397d0ccd30a600e620fa65d0f",
+        "at": "2026-12-31T02:25:52.738596Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-31T00:16:42.510289Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Before the change (scheduler sources of the branch base, 3.0.0.109, with the new test file) the 10 new shutdown hook cases fail: the hook is given up at once with 'could not run, another sequence is running', or after a refused start without a Busy update it is started again without the wait message. With the change all 10 pass. A build without the delay after a refused start fails refused_shutdown_hook_is_tried_again_at_the_regular_check. Choice where the ticket is silent: an unsafe hold that begins during the wait aborts the other sequence, as for a scheduler that is not stopping, then SHUTDOWN runs and UNSAFE does not.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T01:32:16.480982Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review fixes: against the first version of the change abort_while_the_unsafe_hold_aborts_keeps_the_shutdown_hook and unsafe_hold_during_a_refused_shutdown_hook fail, and the new page test fails on the old scheduler.html; all pass now. refused_shutdown_hook_during_the_unsafe_hold_aborts_nothing guards behaviour that was already right.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "d3ac54f27719b51e440205b0ac2aeec4abb57315",
+      "tree": "35595f00d2d3be8397d0ccd30a600e620fa65d0f",
+      "base": "scheduler_accounting",
+      "at": "2026-12-31T02:46:47.276269Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-31T00:00:22.227034Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-31T00:00:22.378934Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 8709700.185,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 51,
+    "sha256": "5b33a1d34a76c949f997f3556e8c7dcd281d8d9e87765a27ca44a39fcac83ac2"
+  }
+}
