@@ -6056,6 +6056,7 @@
 		C0DE20261128000000000005 /* test_ccd_sbig_ethsim.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_ccd_sbig_ethsim.c; sourceTree = "<group>"; };
 		C0DE20261128000000000007 /* original_reference_trace.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = original_reference_trace.txt; sourceTree = "<group>"; };
 		C0DE20261128000000000008 /* generated_reference_trace.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = generated_reference_trace.txt; sourceTree = "<group>"; };
+		C0DE20261231A00100000001 /* EarliestStart.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = EarliestStart.lean; sourceTree = "<group>"; };
 		C0DE20261226A00100000001 /* test_agent_planner_defaults.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_planner_defaults.c; sourceTree = "<group>"; };
 		C0DE20261129A00100000001 /* test_agent_planner_hooks.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_planner_hooks.c; sourceTree = "<group>"; };
 		C0DE20261129A00100000002 /* test_agent_planner_safety.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_planner_safety.c; sourceTree = "<group>"; };
@@ -17447,12 +17448,21 @@
 			path = doc;
 			sourceTree = "<group>";
 		};
+		C0DE20261231A00100000002 /* proofs */ = {
+			isa = PBXGroup;
+			children = (
+				C0DE20261231A00100000001 /* EarliestStart.lean */,
+			);
+			path = proofs;
+			sourceTree = "<group>";
+		};
 		DABDF674A8EAC4F064709D27 /* agent_planner */ = {
 			isa = PBXGroup;
 			children = (
 				E330CCB17B3F6F8B137DDDA5 /* Makefile.inc */,
 				8F1F808FB063879914B79216 /* README.md */,
 				1B98332FCCF39978AB47684C /* doc */,
+				C0DE20261231A00100000002 /* proofs */,
 				2A76D045CC89778FB6167222 /* indigo_agent_planner.h */,
 				3B30C09CBA517366CDCF1BA1 /* indigo_agent_planner.c */,
 				CDE11DF51CF198D4AF1124D3 /* indigo_agent_planner_internal.h */,
