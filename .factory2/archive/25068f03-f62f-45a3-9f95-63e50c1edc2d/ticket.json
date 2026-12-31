@@ -1,0 +1,500 @@
+{
+  "schema_version": 1,
+  "ticket_id": "25068f03-f62f-45a3-9f95-63e50c1edc2d",
+  "revision": 25,
+  "title": "Verify indigo_polynomial_min_x() with Lean 4",
+  "description": "Independently verify the existing ternary search in indigo_libs/indigo_polynomial_fit.c using Lean 4. Compare the public contract in indigo_libs/indigo/indigo_polynomial_fit.h with the actual guarantees. Keep the production implementation and API unchanged.\n\nModel indigo_polynomial_value in coefficient order and both interval updates, including equality taking the low = mid1 branch. State sufficient assumptions on the interval, positive tolerance, polynomial shape and comparisons. For exact arithmetic prove retention of a global minimizer under these assumptions, interval contraction by a factor of 2/3, termination and an absolute x error at most tolerance/2 for the returned midpoint. Include endpoint minima, ties, constant polynomials and initially short or degenerate intervals. Connect the result to the quadratic case in indigo_test/unit/test_polynomial_fit.c.\n\nCheck whether the documented guarantee holds for arbitrary polynomials, including multiple local minima. Investigate double arithmetic separately, including comparison errors, nonfinite intermediates, adjacent representable endpoints, failure to make progress and nonpositive tolerances. Identify what can actually be guaranteed. For false claims provide Lean counterexamples where applicable and verify concrete cases against the C implementation with a bounded diagnostic or timeout. Document all assumptions, counterexamples and remaining limitations without claiming an unconditional floating-point guarantee.\n\nAdd indigo_libs/proofs/PolynomialMin.lean, integrate it into indigo_libs/proofs/verify.py and PROOFS.md, and include the new file in the Xcode proofs group. Replay the entire library proof suite with warnings as errors and its axiom audit, without admitted goals or unjustified axioms. Run the configured Factory checks and obtain independent review of the proof and its correspondence to C.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-31T11:16:06.970703Z",
+  "status": "closed",
+  "branch": "ticket/25068f03-f62f-45a3-9f95-63e50c1edc2d",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "09297cc0-4d9a-4d0c-bd62-859c6bab4f9c",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "c18c6396-be0d-4628-9a51-f70e44ffae49",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T11:18:11.026281Z",
+          "last_activity_at": "2026-12-31T11:27:01.398442Z",
+          "ended_at": "2026-12-31T11:27:01.398442Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 530372.161,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T11:18:11.026281Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/25068f03-f62f-45a3-9f95-63e50c1edc2d"
+        },
+        {
+          "at": "2026-12-31T11:27:01.398442Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 530372.161,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "40b081d5-b1b0-4da2-8f30-375e6291485f",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "fa6c12b5-63f7-46b9-9529-6539785d10ca",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T11:27:01.398669Z",
+          "last_activity_at": "2026-12-31T11:27:46.142010Z",
+          "ended_at": "2026-12-31T11:27:46.142010Z",
+          "outcome": {
+            "summary": "Reviewed all four files at 544290481f against the header, C search and coefficient loop, and native quadratic test. Inspected both updates, ties, global minimizer retention, contraction, termination, midpoint bounds, endpoints, constant and short intervals, quartic counterexample, bounded double probes, Xcode group and full declaration audit integration. Relied on recorded whitespace, unit, Lean 4.37.1 audit of 13 modules, project lint and arm64 diagnostic results without repeating them. C correspondence is by inspection. The exact proofs and conditional rounding bound do not establish IEEE semantics, numerical error budgets, or cross-platform guarantees.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 44743.341,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T11:27:01.398669Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T11:27:46.142010Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed all four files at 544290481f against the header, C search and coefficient loop, and native quadratic test. Inspected both updates, ties, global minimizer retention, contraction, termination, midpoint bounds, endpoints, constant and short intervals, quartic counterexample, bounded double probes, Xcode group and full declaration audit integration. Relied on recorded whitespace, unit, Lean 4.37.1 audit of 13 modules, project lint and arm64 diagnostic results without repeating them. C correspondence is by inspection. The exact proofs and conditional rounding bound do not establish IEEE semantics, numerical error budgets, or cross-platform guarantees."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed all four files at 544290481f against the header, C search and coefficient loop, and native quadratic test. Inspected both updates, ties, global minimizer retention, contraction, termination, midpoint bounds, endpoints, constant and short intervals, quartic counterexample, bounded double probes, Xcode group and full declaration audit integration. Relied on recorded whitespace, unit, Lean 4.37.1 audit of 13 modules, project lint and arm64 diagnostic results without repeating them. C correspondence is by inspection. The exact proofs and conditional rounding bound do not establish IEEE semantics, numerical error budgets, or cross-platform guarantees.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 44743.341,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "7632be65-5005-4e6a-96cc-4e22b0fd3171",
+      "event": "ticket/created",
+      "at": "2026-12-31T11:16:06.971683Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "bcfcd1cf-786e-4cf0-af16-b25581313837",
+      "event": "ticket/confirmed",
+      "at": "2026-12-31T11:17:59.077865Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "d7f50bd0-b688-4ff8-9ffb-45a80fea3531",
+      "event": "task/progress",
+      "at": "2026-12-31T11:18:11.026565Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09297cc0-4d9a-4d0c-bd62-859c6bab4f9c",
+      "text": "Implementation started on branch ticket/25068f03-f62f-45a3-9f95-63e50c1edc2d"
+    },
+    {
+      "event_id": "2fb98b5c-4074-451c-867a-51877d9d154f",
+      "event": "ticket/started",
+      "at": "2026-12-31T11:18:11.028286Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/25068f03-f62f-45a3-9f95-63e50c1edc2d",
+      "base": "master"
+    },
+    {
+      "event_id": "9206ed81-01b2-49e2-b192-f44c8936447e",
+      "event": "task/progress",
+      "at": "2026-12-31T11:18:32.838078Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09297cc0-4d9a-4d0c-bd62-859c6bab4f9c",
+      "text": "Comparing the header, C search, test and Lean audit before designing verification cases.",
+      "attempt_id": "c18c6396-be0d-4628-9a51-f70e44ffae49",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f3b2a23a-8aac-4301-9e14-d1058465be0b",
+      "event": "task/progress",
+      "at": "2026-12-31T11:18:54.637661Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09297cc0-4d9a-4d0c-bd62-859c6bab4f9c",
+      "text": "Checking a synthetic fourth-degree fit and search with the Imager U-curve tolerance."
+    },
+    {
+      "event_id": "36fbb4d3-7ca9-4bf9-9528-5b25f1a33bb3",
+      "event": "task/progress",
+      "at": "2026-12-31T11:18:58.065226Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09297cc0-4d9a-4d0c-bd62-859c6bab4f9c",
+      "text": "Testing Lean ordered-field support for exact contraction and Archimedean termination."
+    },
+    {
+      "event_id": "a4aff44b-10f8-4b77-bc38-e855aa37ec27",
+      "event": "ticket/note",
+      "at": "2026-12-31T11:19:12.525339Z",
+      "actor": "human/Peter Polakovic",
+      "text": "A bounded temporary harness using the verbatim C fit, value and search functions on macOS arm64 (Clang -O2 with default contraction and with -ffp-contract=off) tested p(x) = 1 + (x-1)^2 ((x-6)^2+1), coefficients [38,-86,62,-14,1], over [0,9] at tolerance 1e-5. Direct and fitted coefficients (19 samples x=i/2, i=0..18) both returned x about 5.78077592432 with p(x) about 24.95425 while p(1) is about 1. The first comparison 41 > 26 discards x=1. The Imager U-curve caller uses degree four and this tolerance. The sample is synthetic and provides no hardware evidence. No changes to the caller or production code.",
+      "tokens": null
+    },
+    {
+      "event_id": "3c1543af-5105-40bd-a819-9bb0ef055aef",
+      "event": "task/progress",
+      "at": "2026-12-31T11:19:56.850342Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09297cc0-4d9a-4d0c-bd62-859c6bab4f9c",
+      "text": "Implementing and checking the loop relation, endpoint invariants and termination in Lean."
+    },
+    {
+      "event_id": "3a817c53-7154-4cdc-8909-ea9cc8f733c8",
+      "event": "task/progress",
+      "at": "2026-12-31T11:21:29.785384Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09297cc0-4d9a-4d0c-bd62-859c6bab4f9c",
+      "text": "Running timeout-bounded diagnostics on the unchanged polynomial C code with Clang."
+    },
+    {
+      "event_id": "a1b83f77-5fc5-48ce-99f8-5ff363df84cc",
+      "event": "task/progress",
+      "at": "2026-12-31T11:21:39.753933Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09297cc0-4d9a-4d0c-bd62-859c6bab4f9c",
+      "text": "Adding the conditional rounded-result bound and checking the Lean module again."
+    },
+    {
+      "event_id": "5da7b64c-a075-4b16-a216-8b2e87ff95a9",
+      "event": "task/progress",
+      "at": "2026-12-31T11:22:21.363359Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09297cc0-4d9a-4d0c-bd62-859c6bab4f9c",
+      "text": "Registering PolynomialMin in the suite and Xcode and documenting exact and binary64 limits."
+    },
+    {
+      "event_id": "e9a986d2-a2c4-4bfb-b828-024c2882392a",
+      "event": "task/progress",
+      "at": "2026-12-31T11:22:37.177424Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09297cc0-4d9a-4d0c-bd62-859c6bab4f9c",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "78825a88-0c93-4a47-8895-5c473986e402",
+      "event": "task/progress",
+      "at": "2026-12-31T11:22:37.201958Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09297cc0-4d9a-4d0c-bd62-859c6bab4f9c",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d4509560-9659-4083-bd91-955fcfc2104b",
+      "event": "task/progress",
+      "at": "2026-12-31T11:22:37.203945Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09297cc0-4d9a-4d0c-bd62-859c6bab4f9c",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "955320af-7d47-422b-a119-75f8af88988c",
+      "event": "task/progress",
+      "at": "2026-12-31T11:22:45.666274Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09297cc0-4d9a-4d0c-bd62-859c6bab4f9c",
+      "text": "Replaying all 13 Lean modules, the axiom audit and the documented bounded C diagnostic."
+    },
+    {
+      "event_id": "4e9a8bfc-dccf-44f9-ab96-8aa36aa076d2",
+      "event": "ticket/note",
+      "at": "2026-12-31T11:23:24.571487Z",
+      "actor": "human/Peter Polakovic",
+      "text": "On the four-file candidate 544290481, Lean 4.37.1 verified all 13 modules with warnings as errors, including the full declaration axiom audit. Xcode project plutil lint and git diff --check passed. Replayed the bounded snippet in PROOFS.md with Apple Clang 21.0.0 on arm64 at -O2 -ffp-contract=off. The native quadratic case gave x=3.0000000933994535. The Lean quartic [161,-372,265,-58,4] on [0,9] at tol=1e-5 gave x=5.9999989248764489 instead of the unique global minimizer 1, with first values 188 and 125. Rounded ties returned 2.9414723365340647 instead of 0, overflowed evaluations returned 3.9414723365340647 instead of 1, and width overflow produced NaN. On [1,1+2^-52] minimizing -x with tol=2^-52 the result was 1. The same interval at tol=2^-53 or 0 and [1,1] at tol=-1 repeated the initial state and each timed out after one second. These observations confirm limits of the unchanged implementation. Lean proves an exact ordered-field model, plus a conditional rounded-result inequality, not IEEE semantics or production equivalence.",
+      "tokens": null
+    },
+    {
+      "event_id": "0f4002b4-1ed9-457a-8cf5-f02e3a7a390a",
+      "event": "task/progress",
+      "at": "2026-12-31T11:26:52.476242Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09297cc0-4d9a-4d0c-bd62-859c6bab4f9c",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "5a6694d6-97b3-47e5-9733-1402c88d0b35",
+      "event": "check/passed",
+      "at": "2026-12-31T11:26:52.481798Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "544290481f2835b75d437a24a850374b0a7b897f",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "9ed012fa-5d1f-44b9-b3cf-a2f0dffcc649",
+      "event": "task/progress",
+      "at": "2026-12-31T11:27:01.398754Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "40b081d5-b1b0-4da2-8f30-375e6291485f",
+      "text": "Review started"
+    },
+    {
+      "event_id": "1359b664-1166-45f3-96d4-7c29da308066",
+      "event": "review/started",
+      "at": "2026-12-31T11:27:01.401809Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "f4c4e0d9-39f4-4366-91a6-24f31d60e3e6",
+      "event": "task/progress",
+      "at": "2026-12-31T11:27:22.246206Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "40b081d5-b1b0-4da2-8f30-375e6291485f",
+      "text": "Comparing Lean search semantics and assumptions with the C implementation and public header.",
+      "attempt_id": "fa6c12b5-63f7-46b9-9529-6539785d10ca",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9d45a2f0-a419-4291-8dc3-f62bbc386fde",
+      "event": "task/progress",
+      "at": "2026-12-31T11:27:32.120525Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "40b081d5-b1b0-4da2-8f30-375e6291485f",
+      "text": "Checking the proof audit, Xcode group, quadratic unit test and bounded C replay evidence."
+    },
+    {
+      "event_id": "96d17679-ec77-4bfb-b00b-e53f940cf685",
+      "event": "task/progress",
+      "at": "2026-12-31T11:27:45.917903Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "40b081d5-b1b0-4da2-8f30-375e6291485f",
+      "text": "The exact model matches C by inspection. Binary64 bounds remain conditional on explicit errors."
+    },
+    {
+      "event_id": "e13a3c1a-24b6-4dd7-b83b-d6be876b4292",
+      "event": "task/progress",
+      "at": "2026-12-31T11:27:46.142122Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "40b081d5-b1b0-4da2-8f30-375e6291485f",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "f5dc581c-e2f1-43a8-b59f-ce18aea54e10",
+      "event": "review/passed",
+      "at": "2026-12-31T11:27:46.143484Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "40b081d5-b1b0-4da2-8f30-375e6291485f",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "544290481f2835b75d437a24a850374b0a7b897f",
+      "returned": 0
+    },
+    {
+      "event_id": "0188ad17-79c5-47ee-a28e-b950ac9fcb6e",
+      "event": "ticket/closed",
+      "at": "2026-12-31T11:35:55.582862Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-31T11:35:55.582798Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "5e623e766ae8bf44f5c3d9667911b12f9a24de21"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "544290481f2835b75d437a24a850374b0a7b897f",
+        "tree": "10946f0271d1b3368de2d338000a3f2feb172096",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T11:22:37.201251Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/25068f03-f62f-45a3-9f95-63e50c1edc2d/10946f0271d1-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "544290481f2835b75d437a24a850374b0a7b897f",
+        "tree": "10946f0271d1b3368de2d338000a3f2feb172096",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T11:26:52.473696Z",
+        "duration_s": 255.3,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/25068f03-f62f-45a3-9f95-63e50c1edc2d/10946f0271d1-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed all four files at 544290481f against the header, C search and coefficient loop, and native quadratic test. Inspected both updates, ties, global minimizer retention, contraction, termination, midpoint bounds, endpoints, constant and short intervals, quartic counterexample, bounded double probes, Xcode group and full declaration audit integration. Relied on recorded whitespace, unit, Lean 4.37.1 audit of 13 modules, project lint and arm64 diagnostic results without repeating them. C correspondence is by inspection. The exact proofs and conditional rounding bound do not establish IEEE semantics, numerical error budgets, or cross-platform guarantees.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "544290481f2835b75d437a24a850374b0a7b897f",
+        "tree": "10946f0271d1b3368de2d338000a3f2feb172096",
+        "at": "2026-12-31T11:27:46.141900Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-31T11:19:12.523804Z",
+        "actor": "human/Peter Polakovic",
+        "text": "A bounded temporary harness using the verbatim C fit, value and search functions on macOS arm64 (Clang -O2 with default contraction and with -ffp-contract=off) tested p(x) = 1 + (x-1)^2 ((x-6)^2+1), coefficients [38,-86,62,-14,1], over [0,9] at tolerance 1e-5. Direct and fitted coefficients (19 samples x=i/2, i=0..18) both returned x about 5.78077592432 with p(x) about 24.95425 while p(1) is about 1. The first comparison 41 > 26 discards x=1. The Imager U-curve caller uses degree four and this tolerance. The sample is synthetic and provides no hardware evidence. No changes to the caller or production code.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T11:23:24.569632Z",
+        "actor": "human/Peter Polakovic",
+        "text": "On the four-file candidate 544290481, Lean 4.37.1 verified all 13 modules with warnings as errors, including the full declaration axiom audit. Xcode project plutil lint and git diff --check passed. Replayed the bounded snippet in PROOFS.md with Apple Clang 21.0.0 on arm64 at -O2 -ffp-contract=off. The native quadratic case gave x=3.0000000933994535. The Lean quartic [161,-372,265,-58,4] on [0,9] at tol=1e-5 gave x=5.9999989248764489 instead of the unique global minimizer 1, with first values 188 and 125. Rounded ties returned 2.9414723365340647 instead of 0, overflowed evaluations returned 3.9414723365340647 instead of 1, and width overflow produced NaN. On [1,1+2^-52] minimizing -x with tol=2^-52 the result was 1. The same interval at tol=2^-53 or 0 and [1,1] at tol=-1 repeated the initial state and each timed out after one second. These observations confirm limits of the unchanged implementation. Lean proves an exact ordered-field model, plus a conditional rounded-result inequality, not IEEE semantics or production equivalence.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "5e623e766ae8bf44f5c3d9667911b12f9a24de21",
+      "tree": "10946f0271d1b3368de2d338000a3f2feb172096",
+      "base": "master",
+      "at": "2026-12-31T11:35:55.450895Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-31T11:16:06.970703Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-31T11:17:59.077769Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 575115.502,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 31,
+    "sha256": "531c618622eeb66d04bcf1bd360e880e61cc9832d804e1631c36df4ac5acb4d1"
+  }
+}
