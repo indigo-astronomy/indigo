@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "25068f03-f62f-45a3-9f95-63e50c1edc2d",
+  "revision": 1,
+  "title": "Verify indigo_polynomial_min_x() with Lean 4",
+  "description": "Independently verify the existing ternary search in indigo_libs/indigo_polynomial_fit.c using Lean 4. Compare the public contract in indigo_libs/indigo/indigo_polynomial_fit.h with the actual guarantees. Keep the production implementation and API unchanged.\n\nModel indigo_polynomial_value in coefficient order and both interval updates, including equality taking the low = mid1 branch. State sufficient assumptions on the interval, positive tolerance, polynomial shape and comparisons. For exact arithmetic prove retention of a global minimizer under these assumptions, interval contraction by a factor of 2/3, termination and an absolute x error at most tolerance/2 for the returned midpoint. Include endpoint minima, ties, constant polynomials and initially short or degenerate intervals. Connect the result to the quadratic case in indigo_test/unit/test_polynomial_fit.c.\n\nCheck whether the documented guarantee holds for arbitrary polynomials, including multiple local minima. Investigate double arithmetic separately, including comparison errors, nonfinite intermediates, adjacent representable endpoints, failure to make progress and nonpositive tolerances. Identify what can actually be guaranteed. For false claims provide Lean counterexamples where applicable and verify concrete cases against the C implementation with a bounded diagnostic or timeout. Document all assumptions, counterexamples and remaining limitations without claiming an unconditional floating-point guarantee.\n\nAdd indigo_libs/proofs/PolynomialMin.lean, integrate it into indigo_libs/proofs/verify.py and PROOFS.md, and include the new file in the Xcode proofs group. Replay the entire library proof suite with warnings as errors and its axiom audit, without admitted goals or unjustified axioms. Run the configured Factory checks and obtain independent review of the proof and its correspondence to C.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-31T11:16:06.970703Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "7632be65-5005-4e6a-96cc-4e22b0fd3171",
+      "event": "ticket/created",
+      "at": "2026-12-31T11:16:06.971683Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-31T11:16:06.970703Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "c6c48d6ed1786b9f549733575a0d315b2ea7f1ee333b9c23ce80c002feae4baf"
+  }
+}
