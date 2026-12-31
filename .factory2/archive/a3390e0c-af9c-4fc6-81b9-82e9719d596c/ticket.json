@@ -1,0 +1,433 @@
+{
+  "schema_version": 1,
+  "ticket_id": "a3390e0c-af9c-4fc6-81b9-82e9719d596c",
+  "revision": 18,
+  "title": "Update AI Factory 2 in INDIGO",
+  "description": "Upgrade the existing INDIGO .factory2 installation using the local ai_factory_2 project's supported upgrade tool. Review the upgrade report, preserve project-specific configuration, rules and ticket history, and verify the upgraded installation.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-31T09:39:01.979556Z",
+  "status": "closed",
+  "branch": "ticket/a3390e0c-af9c-4fc6-81b9-82e9719d596c",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "a1039baf-c5d6-458d-af92-ab73231d0bf0",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "196dc6fa-512e-4714-bdc0-0b17ecb0b25b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T09:42:50.156260Z",
+          "last_activity_at": "2026-12-31T09:44:01.399961Z",
+          "ended_at": "2026-12-31T09:44:01.399961Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 71243.701,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T09:42:50.156260Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/a3390e0c-af9c-4fc6-81b9-82e9719d596c"
+        },
+        {
+          "at": "2026-12-31T09:44:01.399961Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 71243.701,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "e7869be4-1ab4-454c-bc76-b57c8f28f143",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "42f04743-e15c-4ca9-9518-aeee4b143f27",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T09:44:01.400103Z",
+          "last_activity_at": "2026-12-31T09:44:40.760667Z",
+          "ended_at": "2026-12-31T09:44:40.760667Z",
+          "outcome": {
+            "summary": "Reviewed the sole rules.json insertion at 67ffbf34d against local ai_factory_2 HEAD d32b8b0 and inspected the upgrader and its project-rule preservation test. Relied on recorded CLI verification, comparison of 754 ticket listings and project settings, repeat report and whitespace check. No test reruns, native builds or Lean proofs for this policy-only change.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 39360.564,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T09:44:01.400103Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T09:44:40.760667Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed the sole rules.json insertion at 67ffbf34d against local ai_factory_2 HEAD d32b8b0 and inspected the upgrader and its project-rule preservation test. Relied on recorded CLI verification, comparison of 754 ticket listings and project settings, repeat report and whitespace check. No test reruns, native builds or Lean proofs for this policy-only change."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed the sole rules.json insertion at 67ffbf34d against local ai_factory_2 HEAD d32b8b0 and inspected the upgrader and its project-rule preservation test. Relied on recorded CLI verification, comparison of 754 ticket listings and project settings, repeat report and whitespace check. No test reruns, native builds or Lean proofs for this policy-only change.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 39360.564,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "947cd327-519b-4b5c-be4a-a42d22fb97d7",
+      "event": "ticket/created",
+      "at": "2026-12-31T09:39:01.981276Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "44348377-4c45-4227-8556-b041ac54db42",
+      "event": "ticket/confirmed",
+      "at": "2026-12-31T09:42:35.312947Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "61060905-febe-4f24-a355-493f9f1f3f24",
+      "event": "task/progress",
+      "at": "2026-12-31T09:42:50.156792Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a1039baf-c5d6-458d-af92-ab73231d0bf0",
+      "text": "Implementation started on branch ticket/a3390e0c-af9c-4fc6-81b9-82e9719d596c"
+    },
+    {
+      "event_id": "ba3af112-946e-451b-a752-0cc8632c7b2e",
+      "event": "ticket/started",
+      "at": "2026-12-31T09:42:50.158905Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/a3390e0c-af9c-4fc6-81b9-82e9719d596c",
+      "base": "master"
+    },
+    {
+      "event_id": "a8f9a95b-e33e-413b-985f-75020ce6cdde",
+      "event": "task/progress",
+      "at": "2026-12-31T09:43:05.427549Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a1039baf-c5d6-458d-af92-ab73231d0bf0",
+      "text": "Launched implementer for the upgrade from the local ai_factory_2 checkout.",
+      "attempt_id": "196dc6fa-512e-4714-bdc0-0b17ecb0b25b",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0d7c7f66-0242-4297-8838-95ad11cd4841",
+      "event": "task/progress",
+      "at": "2026-12-31T09:43:15.238376Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a1039baf-c5d6-458d-af92-ab73231d0bf0",
+      "text": "Reviewing the upgrade report and planning checks for preserved settings, rules and tickets.",
+      "attempt_id": "196dc6fa-512e-4714-bdc0-0b17ecb0b25b",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "7941d45a-9be7-43ea-b119-55a0dfdf7d36",
+      "event": "task/progress",
+      "at": "2026-12-31T09:43:26.906690Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a1039baf-c5d6-458d-af92-ab73231d0bf0",
+      "text": "Applying the single reported rule update and checking all 754 tickets and project settings."
+    },
+    {
+      "event_id": "e4ff3d81-daae-46b4-9235-f07a3fd7d112",
+      "event": "task/progress",
+      "at": "2026-12-31T09:43:49.593536Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a1039baf-c5d6-458d-af92-ab73231d0bf0",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "8fee1292-c3f1-44fd-b6b3-e528eff8bcb3",
+      "event": "task/progress",
+      "at": "2026-12-31T09:43:49.616960Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a1039baf-c5d6-458d-af92-ab73231d0bf0",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "2f66353d-e4c0-4a83-9c4b-28dc463a8266",
+      "event": "check/passed",
+      "at": "2026-12-31T09:43:49.618637Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "67ffbf34d11eb985f5fad2f5f39c150b6254d2ff",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "583a3a26-16a4-4165-9c7d-827d687dc039",
+      "event": "task/progress",
+      "at": "2026-12-31T09:43:52.675149Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a1039baf-c5d6-458d-af92-ab73231d0bf0",
+      "text": "CLI checks passed, 754 ticket listings and project settings matched, second report was clean."
+    },
+    {
+      "event_id": "3a648565-90ea-4852-8fcb-0cacc9de49a4",
+      "event": "task/progress",
+      "at": "2026-12-31T09:44:01.400185Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e7869be4-1ab4-454c-bc76-b57c8f28f143",
+      "text": "Review started"
+    },
+    {
+      "event_id": "98fe6cdd-826e-4aaa-b2d1-bfed39af4369",
+      "event": "review/started",
+      "at": "2026-12-31T09:44:01.401948Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "111c427e-dd3b-40f2-aeed-e9d68831a70d",
+      "event": "task/progress",
+      "at": "2026-12-31T09:44:14.809715Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e7869be4-1ab4-454c-bc76-b57c8f28f143",
+      "text": "Launched independent reviewer for the Factory upgrade.",
+      "attempt_id": "42f04743-e15c-4ca9-9518-aeee4b143f27",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "4bbdb3eb-2cde-4da8-98c5-e69321d90909",
+      "event": "task/progress",
+      "at": "2026-12-31T09:44:21.857996Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e7869be4-1ab4-454c-bc76-b57c8f28f143",
+      "text": "Reviewing installed Factory changes against the local upgrade source and checking the recorded verification evidence.",
+      "attempt_id": "42f04743-e15c-4ca9-9518-aeee4b143f27",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2520443e-0172-43d5-99c1-968423724e95",
+      "event": "task/progress",
+      "at": "2026-12-31T09:44:40.760772Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e7869be4-1ab4-454c-bc76-b57c8f28f143",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "362cc150-2261-4156-9d14-946865fd458d",
+      "event": "review/passed",
+      "at": "2026-12-31T09:44:40.762310Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e7869be4-1ab4-454c-bc76-b57c8f28f143",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "67ffbf34d11eb985f5fad2f5f39c150b6254d2ff",
+      "returned": 0
+    },
+    {
+      "event_id": "2a1b3616-f363-4a00-ba21-a90b4a419f82",
+      "event": "question/asked",
+      "at": "2026-12-31T09:45:03.057676Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Automatic approval review blocked flow close because it merges into master and pushes to origin. Do you authorize closing this ticket, merging the reviewed upgrade into master and pushing the resulting commits to origin/master?"
+    },
+    {
+      "event_id": "55911d0a-22ff-4a5d-abff-dff289675dcb",
+      "event": "question/answered",
+      "at": "2026-12-31T09:56:56.743728Z",
+      "actor": "human/Peter Polakovic",
+      "text": "The owner explicitly authorized closing this ticket, merging the reviewed upgrade into master and pushing the resulting commits to origin/master."
+    },
+    {
+      "event_id": "5ff477b7-e055-4bdc-a358-0563e07389b9",
+      "event": "ticket/closed",
+      "at": "2026-12-31T09:57:03.361912Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-31T09:57:03.361883Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "eede5528ba75701804d691c80b4c53587f587a40"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "67ffbf34d11eb985f5fad2f5f39c150b6254d2ff",
+        "tree": "9c9183e081f042311b2ff94dc77b31ede269c07e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T09:43:49.616308Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a3390e0c-af9c-4fc6-81b9-82e9719d596c/9c9183e081f0-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed the sole rules.json insertion at 67ffbf34d against local ai_factory_2 HEAD d32b8b0 and inspected the upgrader and its project-rule preservation test. Relied on recorded CLI verification, comparison of 754 ticket listings and project settings, repeat report and whitespace check. No test reruns, native builds or Lean proofs for this policy-only change.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "67ffbf34d11eb985f5fad2f5f39c150b6254d2ff",
+        "tree": "9c9183e081f042311b2ff94dc77b31ede269c07e",
+        "at": "2026-12-31T09:44:40.760538Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [
+      {
+        "text": "Automatic approval review blocked flow close because it merges into master and pushes to origin. Do you authorize closing this ticket, merging the reviewed upgrade into master and pushing the resulting commits to origin/master?",
+        "at": "2026-12-31T09:45:03.055478Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "The owner explicitly authorized closing this ticket, merging the reviewed upgrade into master and pushing the resulting commits to origin/master.",
+        "answered_at": "2026-12-31T09:56:56.741700Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "eede5528ba75701804d691c80b4c53587f587a40",
+      "tree": "9c9183e081f042311b2ff94dc77b31ede269c07e",
+      "base": "master",
+      "at": "2026-12-31T09:57:03.245336Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-31T09:39:01.979556Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-31T09:42:35.312776Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 110604.265,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 24,
+    "sha256": "35573001dce2718a023e9abe9ec4708105b417b520e79691f8556d1f79150013"
+  }
+}
