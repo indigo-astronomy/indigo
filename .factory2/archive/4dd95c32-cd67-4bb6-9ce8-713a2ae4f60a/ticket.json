@@ -1,0 +1,807 @@
+{
+  "schema_version": 1,
+  "ticket_id": "4dd95c32-cd67-4bb6-9ce8-713a2ae4f60a",
+  "revision": 30,
+  "title": "indigo_docs: INDIGO_SCHEDULER_GUIDE explains the basic concepts of the scheduler, and what projects and semesters are and how they affect scheduling",
+  "description": "Owner feedback: the 'Projects, semesters and hours' section of indigo_docs/INDIGO_SCHEDULER_GUIDE.md (Concepts, ~line 1107) jumps straight into properties (AGENT_SCHEDULER_ADD_SEMESTER, ...) without explaining the concepts.\n\nRewrite/extend it so that a user who has never worked with time allocation understands, before any property names:\n- What a project is (a body of observing work with an ID given by a time allocation committee or the observatory, a title, hours per semester) and why one would use it; that the accounting is optional and off by default, and what nothing changes while it is off.\n- What a semester is (a period of time allocation, from local noon to local noon so no night is split; current / future / ended; gaps between semesters; open end).\n- How tasks relate to projects: @project in the task header, one project per task, many tasks per project; what happens to a task without a project or with an unknown project while the accounting is on.\n- How the accounting affects scheduling: when a task of a project may start (known project, current semester, hours with time left), that the duration need not fit, DEFERRED vs UNPLANNED and their reasons, the night plan at the end of a semester, what is charged (successful run time without pauses, to the semester it started in), planned vs used vs remaining, exhausted projects, whether the accounting changes priorities or the choice among tasks (verify in the agent source indigo_drivers/agent_scheduler and in SCHEDULER.md / SCHEDULER_DATA_MODEL.md, do not guess), and the shutdown interaction.\n- A short overview picture (text/diagram) of semester -> project hours -> tasks -> runs -> charges, then the existing step-by-step setup, worked example, corrections, next semester, end of semester, deleting.\n- How the web page (Projects tab) and Ain show it, briefly, if the guide covers the web page elsewhere.\n\nEvery statement must be verified against the agent source and its tests. Keep the Reference 'Accounting rules' section consistent. English, the guide's existing style. Do not edit README.md or PDFs.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2027-01-01T23:08:32.234260Z",
+  "status": "closed",
+  "branch": "ticket/4dd95c32-cd67-4bb6-9ce8-713a2ae4f60a",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "52f14961-de27-4c48-8f66-7de31b43a6d4",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ba8470ae-0b58-4f31-9d73-8d9ad8049339",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2027-01-01T23:10:57.377047Z",
+          "last_activity_at": "2027-01-01T23:16:51.841581Z",
+          "ended_at": "2027-01-01T23:16:51.841581Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 354464.534,
+          "tokens": null
+        },
+        {
+          "attempt_id": "425b22ec-83c6-4856-bc30-8a4be086d30c",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2027-01-01T23:20:21.453909Z",
+          "last_activity_at": "2027-01-01T23:21:57.109642Z",
+          "ended_at": "2027-01-01T23:21:57.109642Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 95655.733,
+          "tokens": null
+        },
+        {
+          "attempt_id": "e957b206-2cd2-4f4b-ba0a-efc8eb601db7",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2027-01-01T23:27:39.203443Z",
+          "last_activity_at": "2027-01-01T23:28:13.801226Z",
+          "ended_at": "2027-01-01T23:28:13.801226Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 34597.783,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T23:10:57.377047Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/4dd95c32-cd67-4bb6-9ce8-713a2ae4f60a"
+        },
+        {
+          "at": "2027-01-01T23:16:51.841581Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2027-01-01T23:20:21.453909Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2027-01-01T23:21:57.109642Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2027-01-01T23:27:39.203443Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2027-01-01T23:28:13.801226Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 484718.05,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    },
+    {
+      "task_id": "c9e87800-6309-4452-84a2-5190c4423388",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "962e49f5-f0b4-4800-aeba-de3f7bc3c5cf",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2027-01-01T23:16:51.841621Z",
+          "last_activity_at": "2027-01-01T23:20:21.453828Z",
+          "ended_at": "2027-01-01T23:20:21.453828Z",
+          "outcome": {
+            "summary": "1. Accounting vs the strategy (indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1224, :311 and Reference row :1800 'Choice among tasks'). These lines say the accounting does not change the strategy and that among the tasks that may start the scheduler chooses as always. That holds for COMPACT only. With VISIBILITY the scheduler starts the plan's first run at its planned time (indigo_agent_scheduler_select.c:279-281, SELECTION_PLANNED), and the plan is budget-aware: it plans a project's runs only while its balance lasts, VISIBILITY only sets of runs whose total less the shortest stays below the balance, and no run starts after END (SCHEDULER.md 'Plans', line 1511; indigo_agent_scheduler_select.c:128-134). SCHEDULER.md states that the plans equal those without the accounting only 'with budgets that never run out and a semester that lasts longer than the plan'. So under VISIBILITY the accounting can change which runs are planned, and therefore which task starts and when. Fix: qualify these three places, e.g. 'the priorities, levels and score are unchanged; the night plan, which VISIBILITY follows, fits the runs of a project into its remaining time and before the END of the semester'.\n2. The life of a task, interruptions (:336). 'A run interrupted by an urgent task, by unsafe weather or by ABORT of the scheduler becomes RETRY without using a retry. With @preempted fail an interrupted task becomes FAILED instead.' ABORT of the scheduler always gives RETRY and ignores @preempted (indigo_agent_scheduler_task.c STOP_ABORT, around line 313; guide :1285). The task's own @conditions abort is also missing from the list, although :297 names it as something that stops a run early and it also gives RETRY without using a retry, or FAILED with @preempted fail (task.c scheduler_task_finish_conditions). Fix: list urgent task, unsafe hold and @conditions abort as the cases @preempted decides, and state ABORT separately (always RETRY, a one-off urgent task is discarded).\n3. One-off urgent tasks (:",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 209612.207,
+          "tokens": null
+        },
+        {
+          "attempt_id": "766787ba-5af6-4532-8f60-38f92a442bf3",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2027-01-01T23:21:57.109654Z",
+          "last_activity_at": "2027-01-01T23:21:57.109679Z",
+          "ended_at": "2027-01-01T23:21:57.109679Z",
+          "outcome": {
+            "summary": "Re-review of d7adf8ab7 against abfed4fa2. All five earlier findings are fixed and were checked against the source. (1) VISIBILITY starts the planned run (select.c:279-281), the plan is budget- and END-aware, and it is equal without the accounting only when no budget runs out and the semester outlasts the plan (SCHEDULER.md Plans); the guide now says this at :311, :1224-1226 and :1802. (2) Urgent, unsafe and @conditions abort interruptions follow @preempted, ABORT always gives RETRY (task.c). (3) One-off urgent removal is deferred to Urgent task rules. (4) The defaults steps are charged with the run (SCHEDULER.md Charge). (5) The night now times the night hooks and the SAFE hook and can extend the plan past sunrise, and the 'starts later' claim is qualified for the default limit. The new link to #the-life-of-a-task and all other anchors resolve (scripted), and git diff --check is clean. No tests were run: the change is documentation only. Minor pre-existing note, not in this diff: Urgent task rules ('removed when it ends: succeeded, failed, aborted or expired') does not mention that ABORT_TASK and an unsafe or @conditions retry keep a one-off urgent task, as :1286, :1679 and :1697 say.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.025,
+          "tokens": null
+        },
+        {
+          "attempt_id": "20bdd2e4-1d01-4310-ae84-60ee17e86a11",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "failed",
+          "started_at": "2027-01-01T23:27:39.203345Z",
+          "last_activity_at": "2027-01-01T23:27:39.203371Z",
+          "ended_at": "2027-01-01T23:27:39.203371Z",
+          "outcome": {
+            "summary": "indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1731 (Urgent task rules, One-off urgent tasks) lists 'preempted by another urgent task' as a way a one-off urgent task's run ends. That cannot happen. Preemption by an urgent task is only started while the running task is not urgent (indigo_agent_scheduler_exec.c:1240, '!is_urgent(task)' before begin_stop(STOP_PREEMPT) at :1250), and a one-off urgent task is always urgent (guide :1099). The guide itself says 'Urgent tasks never interrupt each other' (:529). The only STOP_PREEMPT of an urgent run is its own @conditions abort, which the same paragraph already treats as keeping it with @preempted retry. Fix: drop 'preempted by another urgent task' from the list. Everything else in d7adf8ab7..1c8f98d1b is correct. One-off removal follows task.c: finish_run removes it when not stored; ABORT gives TASK_REMOVE; ABORT_TASK keeps it as ABORTED; an unsafe or @conditions retry gives TASK_KEEP, while @preempted fail removes it; expiry applies only to a task that is not running and removes it. The no defaults flag matches scheduler_task_flags() (it is never on a hook) and is added to the Flags bullet and the table. 'unplanned' is set only when the accounting block is ACCOUNT_OK, and shown_block() yields at most one of the five accounting flags, only while the accounting is on, so the reworded exclusivity sentence is accurate. Anchors resolve (scripted check) and git diff --check is clean.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.026,
+          "tokens": null
+        },
+        {
+          "attempt_id": "cff47598-469d-4c20-910a-886dadced51e",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2027-01-01T23:28:13.801238Z",
+          "last_activity_at": "2027-01-01T23:28:13.801262Z",
+          "ended_at": "2027-01-01T23:28:13.801262Z",
+          "outcome": {
+            "summary": "Re-review of 1c8f98d1b..31e60c08b. It removes the impossible 'preempted by another urgent task' case from One-off urgent tasks (Urgent task rules), as my previous finding asked. The remaining statements match task.c and exec.c as verified in the previous round. The one-line change adds no new link, and git diff --check is clean. No tests were run: the change is documentation only.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.024,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T23:16:51.841621Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-01T23:20:21.453828Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1. Accounting vs the strategy (indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1224, :311 and Reference row :1800 'Choice among tasks'). These lines say the accounting does not change the strategy and that among the tasks that may start the scheduler chooses as always. That holds for COMPACT only. With VISIBILITY the scheduler starts the plan's first run at its planned time (indigo_agent_scheduler_select.c:279-281, SELECTION_PLANNED), and the plan is budget-aware: it plans a project's runs only while its balance lasts, VISIBILITY only sets of runs whose total less the shortest stays below the balance, and no run starts after END (SCHEDULER.md 'Plans', line 1511; indigo_agent_scheduler_select.c:128-134). SCHEDULER.md states that the plans equal those without the accounting only 'with budgets that never run out and a semester that lasts longer than the plan'. So under VISIBILITY the accounting can change which runs are planned, and therefore which task starts and when. Fix: qualify these three places, e.g. 'the priorities, levels and score are unchanged; the night plan, which VISIBILITY follows, fits the runs of a project into its remaining time and before the END of the semester'.\n2. The life of a task, interruptions (:336). 'A run interrupted by an urgent task, by unsafe weather or by ABORT of the scheduler becomes RETRY without using a retry. With @preempted fail an interrupted task becomes FAILED instead.' ABORT of the scheduler always gives RETRY and ignores @preempted (indigo_agent_scheduler_task.c STOP_ABORT, around line 313; guide :1285). The task's own @conditions abort is also missing from the list, although :297 names it as something that stops a run early and it also gives RETRY without using a retry, or FAILED with @preempted fail (task.c scheduler_task_finish_conditions). Fix: list urgent task, unsafe hold and @conditions abort as the cases @preempted decides, and state ABORT separately (always RETRY, a one-off urgent task is discarded).\n3. One-off urgent tasks (:"
+        },
+        {
+          "at": "2027-01-01T23:21:57.109654Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-01T23:21:57.109679Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of d7adf8ab7 against abfed4fa2. All five earlier findings are fixed and were checked against the source. (1) VISIBILITY starts the planned run (select.c:279-281), the plan is budget- and END-aware, and it is equal without the accounting only when no budget runs out and the semester outlasts the plan (SCHEDULER.md Plans); the guide now says this at :311, :1224-1226 and :1802. (2) Urgent, unsafe and @conditions abort interruptions follow @preempted, ABORT always gives RETRY (task.c). (3) One-off urgent removal is deferred to Urgent task rules. (4) The defaults steps are charged with the run (SCHEDULER.md Charge). (5) The night now times the night hooks and the SAFE hook and can extend the plan past sunrise, and the 'starts later' claim is qualified for the default limit. The new link to #the-life-of-a-task and all other anchors resolve (scripted), and git diff --check is clean. No tests were run: the change is documentation only. Minor pre-existing note, not in this diff: Urgent task rules ('removed when it ends: succeeded, failed, aborted or expired') does not mention that ABORT_TASK and an unsafe or @conditions retry keep a one-off urgent task, as :1286, :1679 and :1697 say."
+        },
+        {
+          "at": "2027-01-01T23:27:39.203345Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-01T23:27:39.203371Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1731 (Urgent task rules, One-off urgent tasks) lists 'preempted by another urgent task' as a way a one-off urgent task's run ends. That cannot happen. Preemption by an urgent task is only started while the running task is not urgent (indigo_agent_scheduler_exec.c:1240, '!is_urgent(task)' before begin_stop(STOP_PREEMPT) at :1250), and a one-off urgent task is always urgent (guide :1099). The guide itself says 'Urgent tasks never interrupt each other' (:529). The only STOP_PREEMPT of an urgent run is its own @conditions abort, which the same paragraph already treats as keeping it with @preempted retry. Fix: drop 'preempted by another urgent task' from the list. Everything else in d7adf8ab7..1c8f98d1b is correct. One-off removal follows task.c: finish_run removes it when not stored; ABORT gives TASK_REMOVE; ABORT_TASK keeps it as ABORTED; an unsafe or @conditions retry gives TASK_KEEP, while @preempted fail removes it; expiry applies only to a task that is not running and removes it. The no defaults flag matches scheduler_task_flags() (it is never on a hook) and is added to the Flags bullet and the table. 'unplanned' is set only when the accounting block is ACCOUNT_OK, and shown_block() yields at most one of the five accounting flags, only while the accounting is on, so the reworded exclusivity sentence is accurate. Anchors resolve (scripted check) and git diff --check is clean."
+        },
+        {
+          "at": "2027-01-01T23:28:13.801238Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-01T23:28:13.801262Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of 1c8f98d1b..31e60c08b. It removes the impossible 'preempted by another urgent task' case from One-off urgent tasks (Urgent task rules), as my previous finding asked. The remaining statements match task.c and exec.c as verified in the previous round. The one-line change adds no new link, and git diff --check is clean. No tests were run: the change is documentation only."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of 1c8f98d1b..31e60c08b. It removes the impossible 'preempted by another urgent task' case from One-off urgent tasks (Urgent task rules), as my previous finding asked. The remaining statements match task.c and exec.c as verified in the previous round. The one-line change adds no new link, and git diff --check is clean. No tests were run: the change is documentation only.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 209612.282,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 4
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "620a62b9-9216-4295-a84b-2b00de2274fc",
+      "event": "ticket/created",
+      "at": "2027-01-01T23:08:32.235043Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "362924ca-27e4-41d3-8eb6-41458a8b8172",
+      "event": "ticket/title_changed",
+      "at": "2027-01-01T23:10:06.985730Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_docs: INDIGO_SCHEDULER_GUIDE explains what projects and semesters are, how tasks belong to projects and how the accounting affects scheduling",
+      "title": "indigo_docs: INDIGO_SCHEDULER_GUIDE explains the basic concepts of the scheduler, and what projects and semesters are and how they affect scheduling"
+    },
+    {
+      "event_id": "a3199f99-8eee-497f-aaa8-871527886570",
+      "event": "ticket/note",
+      "at": "2027-01-01T23:10:07.108142Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner extended the scope: also explain the basic concepts of this scheduler. The guide has a Quick start (Introduction, Features as a reference-like list) and a Concepts part that starts directly with a complete task example; there is no plain-language overview of how the scheduler works. Add, near the start of Concepts (or as an overview section right after the Introduction), an explanation for a newcomer of: what a task is and its life cycle (states: PLANNED, UNPLANNED, RUNNING, DONE, FAILED, DEFERRED, UNREACHABLE, disabled...), a run and a run ID, the scheduler night (dusk/dawn by the night limit vs a task's @twilight) and the night date, constraints vs priorities vs score, how the next task is chosen (a decision at each pass, not a fixed timetable), the night plan as a forecast vs what actually runs, the two strategies in one paragraph, hooks (what they are for), urgent tasks, repeats/retries/history, and the accounting layer on top (projects/semesters, as in the description). Keep it short, conceptual, linking to the detailed sections; no property names needed for the ideas. Verify every statement against the agent source (indigo_drivers/agent_scheduler) and SCHEDULER.md; do not duplicate the detailed sections, link to them.",
+      "tokens": null
+    },
+    {
+      "event_id": "4090db45-31d0-49d3-9e48-95a1c12de16d",
+      "event": "ticket/confirmed",
+      "at": "2027-01-01T23:10:47.115131Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "848db0d0-a24f-4227-9a02-54d4aec4ba78",
+      "event": "task/progress",
+      "at": "2027-01-01T23:10:57.377138Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "52f14961-de27-4c48-8f66-7de31b43a6d4",
+      "text": "Implementation started on branch ticket/4dd95c32-cd67-4bb6-9ce8-713a2ae4f60a"
+    },
+    {
+      "event_id": "9c7d5031-bc8d-46cf-99e4-7ae62d071dc0",
+      "event": "ticket/started",
+      "at": "2027-01-01T23:10:57.377685Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/4dd95c32-cd67-4bb6-9ce8-713a2ae4f60a",
+      "base": "master"
+    },
+    {
+      "event_id": "7eb5cbd8-0bd9-4e41-9faa-06ea78b4877a",
+      "event": "task/progress",
+      "at": "2027-01-01T23:11:15.179117Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "52f14961-de27-4c48-8f66-7de31b43a6d4",
+      "text": "Implementer launched: scheduler guide concepts and accounting",
+      "attempt_id": "ba8470ae-0b58-4f31-9d73-8d9ad8049339",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "94d5eaef-4e02-42b3-9d13-d90f57327799",
+      "event": "task/progress",
+      "at": "2027-01-01T23:13:51.724439Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "52f14961-de27-4c48-8f66-7de31b43a6d4",
+      "text": "Code verified; writing the overview and the accounting concept sections"
+    },
+    {
+      "event_id": "95c7ddc2-f436-4613-9448-f163d19588ac",
+      "event": "task/progress",
+      "at": "2027-01-01T23:16:29.463980Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "52f14961-de27-4c48-8f66-7de31b43a6d4",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c90b7c8e-4749-46b5-974c-cb4652521e5c",
+      "event": "task/progress",
+      "at": "2027-01-01T23:16:29.477106Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "52f14961-de27-4c48-8f66-7de31b43a6d4",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d0f0af4d-b326-4057-8191-c1d1d672483a",
+      "event": "check/passed",
+      "at": "2027-01-01T23:16:29.482241Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "abfed4fa29c9c7b2e6a64c649663044ab39c8f05",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "6918cce8-650b-4e9a-b6b5-019d8bb4408b",
+      "event": "task/progress",
+      "at": "2027-01-01T23:16:51.841688Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9e87800-6309-4452-84a2-5190c4423388",
+      "text": "Review started"
+    },
+    {
+      "event_id": "b319b001-49a4-478b-85ef-71e9593b697c",
+      "event": "review/started",
+      "at": "2027-01-01T23:16:51.842278Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "4fa8226c-20ca-401e-940b-09243229a469",
+      "event": "task/progress",
+      "at": "2027-01-01T23:17:06.717553Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9e87800-6309-4452-84a2-5190c4423388",
+      "text": "Reviewer launched",
+      "attempt_id": "962e49f5-f0b4-4800-aeba-de3f7bc3c5cf",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "639e06a4-c787-4ba9-b4fa-6a4e0b57dc7c",
+      "event": "ticket/note",
+      "at": "2027-01-01T23:20:01.981163Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision: keep 'The life of a task' as a separate section.",
+      "tokens": null
+    },
+    {
+      "event_id": "8b8bfcb9-e96b-4f8a-b37e-e97d8a126ea6",
+      "event": "task/progress",
+      "at": "2027-01-01T23:20:21.453900Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9e87800-6309-4452-84a2-5190c4423388",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "d0012d88-0d13-4868-b194-b726914f3ed0",
+      "event": "task/progress",
+      "at": "2027-01-01T23:20:21.453938Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "52f14961-de27-4c48-8f66-7de31b43a6d4",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "273abdec-76de-4189-8161-d0075457824f",
+      "event": "review/changes_requested",
+      "at": "2027-01-01T23:20:21.454545Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9e87800-6309-4452-84a2-5190c4423388",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "abfed4fa29c9c7b2e6a64c649663044ab39c8f05",
+      "returned": 0
+    },
+    {
+      "event_id": "035df0e7-e88f-46d8-9742-fe0adae6e9cd",
+      "event": "ticket/note",
+      "at": "2027-01-01T23:20:32.038347Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision: update the guide's revision date (02.01.2027).",
+      "tokens": null
+    },
+    {
+      "event_id": "28615e83-e931-40f3-96e2-3a5bec6557c5",
+      "event": "task/progress",
+      "at": "2027-01-01T23:21:18.228330Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "52f14961-de27-4c48-8f66-7de31b43a6d4",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f1531c66-70df-4f12-91cc-72a161671dcb",
+      "event": "task/progress",
+      "at": "2027-01-01T23:21:18.242148Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "52f14961-de27-4c48-8f66-7de31b43a6d4",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "fe73cb8d-4d68-440f-92c0-b8983107710b",
+      "event": "check/passed",
+      "at": "2027-01-01T23:21:18.247877Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "d7adf8ab72ad7328ee5dc9570edae49f76cd2c15",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "bff30b59-02e1-4e24-8256-1fbd320b8483",
+      "event": "task/progress",
+      "at": "2027-01-01T23:21:57.109745Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9e87800-6309-4452-84a2-5190c4423388",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "4f8488ef-f53d-4174-8d84-88bd60f3891f",
+      "event": "review/passed",
+      "at": "2027-01-01T23:21:57.110429Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9e87800-6309-4452-84a2-5190c4423388",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "d7adf8ab72ad7328ee5dc9570edae49f76cd2c15",
+      "returned": 0
+    },
+    {
+      "event_id": "39948278-6da9-4479-98f5-06eaafb9c0ec",
+      "event": "ticket/note",
+      "at": "2027-01-01T23:26:26.847236Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner extended the scope: also fix (a) Urgent task rules: 'a one-off urgent task is removed when it ends: succeeded, failed, aborted or expired' omits that ABORT_TASK, or a retry after the unsafe hold or @conditions abort (@preempted retry), keeps it in the list (as the guide says elsewhere); (b) the Reference 'The task list' flags list omits 'no defaults' (set by scheduler_task_flags()).",
+      "tokens": null
+    },
+    {
+      "event_id": "09c4fd3d-2bfe-42a4-9667-33cf2a645bb8",
+      "event": "task/progress",
+      "at": "2027-01-01T23:26:56.434612Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d8187538-b83a-487a-801a-ff51b77f1645",
+      "event": "task/progress",
+      "at": "2027-01-01T23:26:56.449215Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "8d1bcf95-23e6-4680-a345-2b132d8d1c86",
+      "event": "check/passed",
+      "at": "2027-01-01T23:26:56.454931Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "1c8f98d1b29ccd1f0781df7bac2c2a7f27eb7395",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "993bac37-6127-4163-8d1a-a51cb9986eee",
+      "event": "task/progress",
+      "at": "2027-01-01T23:27:39.203435Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9e87800-6309-4452-84a2-5190c4423388",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "74bc9720-862a-4d7d-ba10-2d3594495254",
+      "event": "task/progress",
+      "at": "2027-01-01T23:27:39.203470Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "52f14961-de27-4c48-8f66-7de31b43a6d4",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "7efb7b14-f752-4bb2-babd-1307e7196a17",
+      "event": "review/changes_requested",
+      "at": "2027-01-01T23:27:39.204170Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9e87800-6309-4452-84a2-5190c4423388",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "1c8f98d1b29ccd1f0781df7bac2c2a7f27eb7395",
+      "returned": 0
+    },
+    {
+      "event_id": "526f3886-014c-4dbb-9e76-d226be4801ef",
+      "event": "task/progress",
+      "at": "2027-01-01T23:27:56.361128Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "52f14961-de27-4c48-8f66-7de31b43a6d4",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d79c64a3-4af7-4c5b-8f61-c3eaf1cc1d85",
+      "event": "task/progress",
+      "at": "2027-01-01T23:27:56.375337Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "52f14961-de27-4c48-8f66-7de31b43a6d4",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "7b4f59dd-0ae1-4d3c-9b0a-ae8c346ff290",
+      "event": "check/passed",
+      "at": "2027-01-01T23:27:56.381209Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "31e60c08ba07c6c526fe0c0a0a7f501b9b2705e4",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "6865d137-002b-4fb8-9a25-22e70f01d893",
+      "event": "task/progress",
+      "at": "2027-01-01T23:28:13.801324Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9e87800-6309-4452-84a2-5190c4423388",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "d37c24f1-efb8-4e02-a604-2dc64fe0635b",
+      "event": "review/passed",
+      "at": "2027-01-01T23:28:13.802065Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9e87800-6309-4452-84a2-5190c4423388",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "31e60c08ba07c6c526fe0c0a0a7f501b9b2705e4",
+      "returned": 0
+    },
+    {
+      "event_id": "1aca62e4-1446-4b93-9f74-530ab46218ad",
+      "event": "ticket/closed",
+      "at": "2027-01-01T23:29:14.547344Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2027-01-01T23:29:14.547311Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "41b9de1d74b2cf93f9b5536a27b4c05c496c755b"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "abfed4fa29c9c7b2e6a64c649663044ab39c8f05",
+        "tree": "fff435c77f92caa2708f114761127461a0741f52",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-01T23:16:29.476377Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/4dd95c32-cd67-4bb6-9ce8-713a2ae4f60a/fff435c77f92-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d7adf8ab72ad7328ee5dc9570edae49f76cd2c15",
+        "tree": "4c74da02c8ced60fdc22c5f5aa2a2956ae49aec4",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-01T23:21:18.241286Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/4dd95c32-cd67-4bb6-9ce8-713a2ae4f60a/4c74da02c8ce-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "1c8f98d1b29ccd1f0781df7bac2c2a7f27eb7395",
+        "tree": "9ef483eb168cf3ef687068429c92edb62ef20177",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-01T23:26:56.448261Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/4dd95c32-cd67-4bb6-9ce8-713a2ae4f60a/9ef483eb168c-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "31e60c08ba07c6c526fe0c0a0a7f501b9b2705e4",
+        "tree": "8ab48e78c19da752e531bc2384633653e7a1d03f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-01T23:27:56.374280Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/4dd95c32-cd67-4bb6-9ce8-713a2ae4f60a/8ab48e78c19d-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. Accounting vs the strategy (indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1224, :311 and Reference row :1800 'Choice among tasks'). These lines say the accounting does not change the strategy and that among the tasks that may start the scheduler chooses as always. That holds for COMPACT only. With VISIBILITY the scheduler starts the plan's first run at its planned time (indigo_agent_scheduler_select.c:279-281, SELECTION_PLANNED), and the plan is budget-aware: it plans a project's runs only while its balance lasts, VISIBILITY only sets of runs whose total less the shortest stays below the balance, and no run starts after END (SCHEDULER.md 'Plans', line 1511; indigo_agent_scheduler_select.c:128-134). SCHEDULER.md states that the plans equal those without the accounting only 'with budgets that never run out and a semester that lasts longer than the plan'. So under VISIBILITY the accounting can change which runs are planned, and therefore which task starts and when. Fix: qualify these three places, e.g. 'the priorities, levels and score are unchanged; the night plan, which VISIBILITY follows, fits the runs of a project into its remaining time and before the END of the semester'.\n2. The life of a task, interruptions (:336). 'A run interrupted by an urgent task, by unsafe weather or by ABORT of the scheduler becomes RETRY without using a retry. With @preempted fail an interrupted task becomes FAILED instead.' ABORT of the scheduler always gives RETRY and ignores @preempted (indigo_agent_scheduler_task.c STOP_ABORT, around line 313; guide :1285). The task's own @conditions abort is also missing from the list, although :297 names it as something that stops a run early and it also gives RETRY without using a retry, or FAILED with @preempted fail (task.c scheduler_task_finish_conditions). Fix: list urgent task, unsafe hold and @conditions abort as the cases @preempted decides, and state ABORT separately (always RETRY, a one-off urgent task is discarded).\n3. One-off urgent tasks (:338). 'Nothing is deleted by itself, except a one-off urgent task, which leaves the list after its run unless ABORT_TASK stopped it.' This is wrong in both directions. A one-off urgent task interrupted by the unsafe hold or by @conditions abort with @preempted retry stays in the list and runs again (task.c STOP_UNSAFE removal TASK_KEEP, conditions KEEP; guide :1679, :1697). It also leaves the list without a run, when its @window expires (task.c scheduler_task_tick, TASK_REMOVE_FAILED), and when ABORT or a preemption discards it. Fix: say it leaves the list when it ends, and link to Urgent task rules for the exceptions.\n4. The restore defaults task is 'never charged' (:1209). This is misleading. The restore defaults task never runs by itself (guide :1609). Its steps run first in every task run and are charged with that run to the task's project ('the steps of the task defaults included', SCHEDULER.md 'Charge', line 1503). Fix: say that hooks need no project and are never held back or charged, and that the defaults steps count as part of the run of the task they precede.\n5. The night (:299). 'It decides when the night hooks run and nothing else' overstates it. The scheduler night also bounds when the SAFE hook runs, and the plan runs until it ends when it ends after sunrise (guide :1608, :2112; SCHEDULER.md lines 895 and 1224). The existing note at :744 says it more accurately: it does not limit the tasks. 'Such a task therefore starts later than the scheduler night begins' is true only with the default nautical limit; with ASTRONOMICAL or a NIGHT_START_OFFSET it need not be. Fix: 'it times the night hooks and does not limit the tasks', and 'with the default limit'.",
+        "coverage": "Checked every new or changed statement against indigo_agent_scheduler_{select,task,accounting,accounting_props,exec}.c, SCHEDULER.md (accounting, night, plans, charge) and the existing guide sections. Verified as correct: the DEFERRED checks and their order, flags and reasons; urgent tasks gated; hooks and defaults exempt from gating; the charge on success only, without pauses, to the semester the run started in, with accounting on at start and end; planned/used/remaining; no carry-over; local-noon boundaries and night date; the shutdown rule with scheduler_accounting_waits; the UNPLANNED reasons; an edit reviving only ABORTED tasks; IDLE_CHECK_INTERVAL default of 30; the run ID and SCHRUN; case-insensitive project match. All internal anchors resolve (scripted check) and the contents list matches the headings. No tests were run, as this is a documentation-only change.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "abfed4fa29c9c7b2e6a64c649663044ab39c8f05",
+        "tree": "fff435c77f92caa2708f114761127461a0741f52",
+        "at": "2027-01-01T23:20:21.453802Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Re-review of d7adf8ab7 against abfed4fa2. All five earlier findings are fixed and were checked against the source. (1) VISIBILITY starts the planned run (select.c:279-281), the plan is budget- and END-aware, and it is equal without the accounting only when no budget runs out and the semester outlasts the plan (SCHEDULER.md Plans); the guide now says this at :311, :1224-1226 and :1802. (2) Urgent, unsafe and @conditions abort interruptions follow @preempted, ABORT always gives RETRY (task.c). (3) One-off urgent removal is deferred to Urgent task rules. (4) The defaults steps are charged with the run (SCHEDULER.md Charge). (5) The night now times the night hooks and the SAFE hook and can extend the plan past sunrise, and the 'starts later' claim is qualified for the default limit. The new link to #the-life-of-a-task and all other anchors resolve (scripted), and git diff --check is clean. No tests were run: the change is documentation only. Minor pre-existing note, not in this diff: Urgent task rules ('removed when it ends: succeeded, failed, aborted or expired') does not mention that ABORT_TASK and an unsafe or @conditions retry keep a one-off urgent task, as :1286, :1679 and :1697 say.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "d7adf8ab72ad7328ee5dc9570edae49f76cd2c15",
+        "tree": "4c74da02c8ced60fdc22c5f5aa2a2956ae49aec4",
+        "at": "2027-01-01T23:21:57.109617Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1731 (Urgent task rules, One-off urgent tasks) lists 'preempted by another urgent task' as a way a one-off urgent task's run ends. That cannot happen. Preemption by an urgent task is only started while the running task is not urgent (indigo_agent_scheduler_exec.c:1240, '!is_urgent(task)' before begin_stop(STOP_PREEMPT) at :1250), and a one-off urgent task is always urgent (guide :1099). The guide itself says 'Urgent tasks never interrupt each other' (:529). The only STOP_PREEMPT of an urgent run is its own @conditions abort, which the same paragraph already treats as keeping it with @preempted retry. Fix: drop 'preempted by another urgent task' from the list. Everything else in d7adf8ab7..1c8f98d1b is correct. One-off removal follows task.c: finish_run removes it when not stored; ABORT gives TASK_REMOVE; ABORT_TASK keeps it as ABORTED; an unsafe or @conditions retry gives TASK_KEEP, while @preempted fail removes it; expiry applies only to a task that is not running and removes it. The no defaults flag matches scheduler_task_flags() (it is never on a hook) and is added to the Flags bullet and the table. 'unplanned' is set only when the accounting block is ACCOUNT_OK, and shown_block() yields at most one of the five accounting flags, only while the accounting is on, so the reworded exclusivity sentence is accurate. Anchors resolve (scripted check) and git diff --check is clean.",
+        "coverage": "Documentation-only diff d7adf8ab7..1c8f98d1b, checked against indigo_agent_scheduler_task.c transitions, exec.c stop handling and select.c scheduler_task_flags()/shown_block(). No tests run.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "1c8f98d1b29ccd1f0781df7bac2c2a7f27eb7395",
+        "tree": "9ef483eb168cf3ef687068429c92edb62ef20177",
+        "at": "2027-01-01T23:27:39.203321Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Re-review of 1c8f98d1b..31e60c08b. It removes the impossible 'preempted by another urgent task' case from One-off urgent tasks (Urgent task rules), as my previous finding asked. The remaining statements match task.c and exec.c as verified in the previous round. The one-line change adds no new link, and git diff --check is clean. No tests were run: the change is documentation only.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "31e60c08ba07c6c526fe0c0a0a7f501b9b2705e4",
+        "tree": "8ab48e78c19da752e531bc2384633653e7a1d03f",
+        "at": "2027-01-01T23:28:13.801206Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2027-01-01T23:10:07.107657Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner extended the scope: also explain the basic concepts of this scheduler. The guide has a Quick start (Introduction, Features as a reference-like list) and a Concepts part that starts directly with a complete task example; there is no plain-language overview of how the scheduler works. Add, near the start of Concepts (or as an overview section right after the Introduction), an explanation for a newcomer of: what a task is and its life cycle (states: PLANNED, UNPLANNED, RUNNING, DONE, FAILED, DEFERRED, UNREACHABLE, disabled...), a run and a run ID, the scheduler night (dusk/dawn by the night limit vs a task's @twilight) and the night date, constraints vs priorities vs score, how the next task is chosen (a decision at each pass, not a fixed timetable), the night plan as a forecast vs what actually runs, the two strategies in one paragraph, hooks (what they are for), urgent tasks, repeats/retries/history, and the accounting layer on top (projects/semesters, as in the description). Keep it short, conceptual, linking to the detailed sections; no property names needed for the ideas. Verify every statement against the agent source (indigo_drivers/agent_scheduler) and SCHEDULER.md; do not duplicate the detailed sections, link to them.",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-01T23:20:01.980578Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision: keep 'The life of a task' as a separate section.",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-01T23:20:32.037738Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision: update the guide's revision date (02.01.2027).",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-01T23:26:26.846585Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner extended the scope: also fix (a) Urgent task rules: 'a one-off urgent task is removed when it ends: succeeded, failed, aborted or expired' omits that ABORT_TASK, or a retry after the unsafe hold or @conditions abort (@preempted retry), keeps it in the list (as the guide says elsewhere); (b) the Reference 'The task list' flags list omits 'no defaults' (set by scheduler_task_flags()).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "41b9de1d74b2cf93f9b5536a27b4c05c496c755b",
+      "tree": "8ab48e78c19da752e531bc2384633653e7a1d03f",
+      "base": "master",
+      "at": "2027-01-01T23:29:14.455372Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2027-01-01T23:08:32.234260Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2027-01-01T23:10:47.115071Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 694330.332,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 7
+    }
+  },
+  "journal": {
+    "entries": 48,
+    "sha256": "d5753286907c610b90164d4333d67c35b7c36ecf2188e718fd2153ce03a9a5b9"
+  }
+}
