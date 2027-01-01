@@ -251,7 +251,7 @@ def main():
 		hours = (time.time() % 86400) / 3600
 		longitude = round(((0 - hours) * 15 + 720) % 360, 4)
 		if longitude > 180:
-			longitude -= 360
+			longitude = round(longitude - 360, 4)
 		client.change_number("Mount Agent", "GEOGRAPHIC_COORDINATES", {"LATITUDE": 0, "LONGITUDE": longitude, "ELEVATION": 140})
 		client.wait(lambda: client.value("Mount Agent", "GEOGRAPHIC_COORDINATES", "LONGITUDE") == longitude, 20, "site")
 		# the Mount Agent writes the mount position into the frames of a related Imager Agent
