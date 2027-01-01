@@ -1,0 +1,380 @@
+{
+  "schema_version": 1,
+  "ticket_id": "443b8f55-0949-4e97-a4a0-dbafb25fe05a",
+  "revision": 13,
+  "title": "User-set device name suffix and Bluetooth name are used as a printf format in the ZWO, Player One and Astroasis drivers",
+  "description": "The attach code of six drivers passes text read from the device to indigo_init_text_item as the printf format: X_CUSTOM_SUFFIX of wheel_asi, focuser_asi (EAF), rotator_asi (CAA), wheel_playerone, wheel_astroasis and focuser_astroasis, and the Bluetooth name of focuser_astroasis. A client can set these texts and the device stores them, so a percent sign garbles the value and %s or %n can crash the driver at every attach. Same defect as in e13e584a-5b19-42f8-8a0a-00b1c63e5f6a; found by its review, reservation a6a932de-a823-413d-8dc1-389372a40d7f.\n\nDone means: the .driver sources pass the text as a value, the generated files are regenerated, the driver versions are raised, SDK tests cover a stored text with a percent sign, the six drivers build. Do not close (commit, merge, push) without the owner's instruction.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2027-01-01T12:33:12.818933Z",
+  "status": "closed",
+  "branch": "ticket/443b8f55-0949-4e97-a4a0-dbafb25fe05a",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "f6e30a9c-95a7-4412-8961-ebae2ae04e7a",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "af3e7678-c103-41a6-9fa5-8bca3c1b42de",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2027-01-01T12:33:18.781105Z",
+          "last_activity_at": "2027-01-01T12:46:33.539228Z",
+          "ended_at": "2027-01-01T12:46:33.539228Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 794758.123,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T12:33:18.781105Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/443b8f55-0949-4e97-a4a0-dbafb25fe05a"
+        },
+        {
+          "at": "2027-01-01T12:46:33.539228Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 794758.123,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "2c93c806-de1a-4da1-8bf0-517da45fc82b",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "52127a72-dfae-41c9-ba3e-67f295221c14",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2027-01-01T12:46:33.539387Z",
+          "last_activity_at": "2027-01-01T12:47:26.942057Z",
+          "ended_at": "2027-01-01T12:47:26.942057Z",
+          "outcome": {
+            "summary": "Static review of the whole diff at f2cee6fcec. A probe ran the worktree's indigo_generator on all six .driver files; its .c, .h and _main.c output is byte-identical to the tree. The SDK tests and driver builds were not rerun: their results come from the implementer's ticket note, only the whitespace check is a recorded flow check. Linux, Windows and real hardware are not covered. The %n cases rely on the macOS libc abort; other C libraries may show the old defect differently.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 53402.67,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T12:46:33.539387Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-01T12:47:26.942057Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Static review of the whole diff at f2cee6fcec. A probe ran the worktree's indigo_generator on all six .driver files; its .c, .h and _main.c output is byte-identical to the tree. The SDK tests and driver builds were not rerun: their results come from the implementer's ticket note, only the whitespace check is a recorded flow check. Linux, Windows and real hardware are not covered. The %n cases rely on the macOS libc abort; other C libraries may show the old defect differently."
+        }
+      ],
+      "result": {
+        "summary": "Static review of the whole diff at f2cee6fcec. A probe ran the worktree's indigo_generator on all six .driver files; its .c, .h and _main.c output is byte-identical to the tree. The SDK tests and driver builds were not rerun: their results come from the implementer's ticket note, only the whitespace check is a recorded flow check. Linux, Windows and real hardware are not covered. The %n cases rely on the macOS libc abort; other C libraries may show the old defect differently.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 53402.67,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "b363ea77-0252-4683-92d3-e4b0c197bbb2",
+      "event": "ticket/created",
+      "at": "2027-01-01T12:33:12.819921Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple"
+    },
+    {
+      "event_id": "559916f7-5a56-4f5f-ad9a-f87b33fed294",
+      "event": "ticket/confirmed",
+      "at": "2027-01-01T12:33:12.986290Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "fb8fa4a8-8ba0-48a0-bad3-68611e9b3a93",
+      "event": "task/progress",
+      "at": "2027-01-01T12:33:18.781484Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f6e30a9c-95a7-4412-8961-ebae2ae04e7a",
+      "text": "Implementation started on branch ticket/443b8f55-0949-4e97-a4a0-dbafb25fe05a"
+    },
+    {
+      "event_id": "78c558d3-8aa4-47ab-916c-ecadcf09a4df",
+      "event": "ticket/started",
+      "at": "2027-01-01T12:33:18.783192Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/443b8f55-0949-4e97-a4a0-dbafb25fe05a",
+      "base": "master"
+    },
+    {
+      "event_id": "1c8cfe62-8948-4049-beff-38ac761b7930",
+      "event": "task/progress",
+      "at": "2027-01-01T12:46:32.902552Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f6e30a9c-95a7-4412-8961-ebae2ae04e7a",
+      "text": "Implemented the fix and ran the six SDK suites",
+      "attempt_id": "af3e7678-c103-41a6-9fa5-8bca3c1b42de",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "6614562b-6e33-4e3a-8f4b-514d25193159",
+      "event": "ticket/note",
+      "at": "2027-01-01T12:46:32.993017Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction with the new SDK tests against the unfixed driver code: rotator_asi and focuser_asi showed '50 2ark' for the stored suffix '50% dark'; wheel_asi, wheel_playerone and wheel_astroasis aborted (exit 134) on attach with the stored suffix '%n%n%n%n'; focuser_astroasis aborted the same way with only the suffix call unfixed and with only the Bluetooth name call unfixed. The wheels and focuser_astroasis reload the text when connecting, so a garbled value is not visible there and only the abort shows the defect. After the fix, run in a separate copy with identical files: wheel_asi 7, focuser_asi 25, rotator_asi 18, wheel_playerone 14, wheel_astroasis 16, focuser_astroasis 42 cases, all passed. The generated files come from indigo_generator. The six drivers build on macOS; Linux, Windows and real hardware were not tried.",
+      "tokens": null
+    },
+    {
+      "event_id": "91872d18-4cdc-46cc-a1e3-e1c606c4ac0b",
+      "event": "task/progress",
+      "at": "2027-01-01T12:46:33.398220Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f6e30a9c-95a7-4412-8961-ebae2ae04e7a",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a6ef6725-de69-47bf-b65c-89ba1dde05ba",
+      "event": "task/progress",
+      "at": "2027-01-01T12:46:33.424823Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f6e30a9c-95a7-4412-8961-ebae2ae04e7a",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d500fa11-1c29-41ab-a1c2-f312729efb8b",
+      "event": "check/passed",
+      "at": "2027-01-01T12:46:33.426382Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f2cee6fcecb5febc1afb9eb11f34d3f249c49375",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "aeff66e9-eed1-4688-81c0-2c41282b0437",
+      "event": "task/progress",
+      "at": "2027-01-01T12:46:33.539450Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2c93c806-de1a-4da1-8bf0-517da45fc82b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "37d595d0-c361-43c1-b795-2b0206438a56",
+      "event": "review/started",
+      "at": "2027-01-01T12:46:33.540525Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "ccb3f06a-22e2-4c6a-bf2a-fcbe1b4cdaba",
+      "event": "task/progress",
+      "at": "2027-01-01T12:46:47.481188Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2c93c806-de1a-4da1-8bf0-517da45fc82b",
+      "text": "Reviewing the diff, generated files and tests",
+      "attempt_id": "52127a72-dfae-41c9-ba3e-67f295221c14",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "dc43cc4d-15ca-48d6-b168-fd72a55bf431",
+      "event": "task/progress",
+      "at": "2027-01-01T12:47:26.942149Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2c93c806-de1a-4da1-8bf0-517da45fc82b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "94506a77-c260-4a51-a2a6-65d3c7705557",
+      "event": "review/passed",
+      "at": "2027-01-01T12:47:26.943368Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2c93c806-de1a-4da1-8bf0-517da45fc82b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "f2cee6fcecb5febc1afb9eb11f34d3f249c49375",
+      "returned": 0
+    },
+    {
+      "event_id": "b3edb727-74ac-4c7d-b745-d965eae92e99",
+      "event": "ticket/closed",
+      "at": "2027-01-01T16:11:45.019527Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2027-01-01T16:11:45.019494Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "cfa654467d48fe9f18bff0baf0f0702fbf2b67a3"
+  },
+  "priority": "high",
+  "severity": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f2cee6fcecb5febc1afb9eb11f34d3f249c49375",
+        "tree": "de4bbe5820396b727494a9064160a94eb029e93a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-01T12:46:33.424215Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/443b8f55-0949-4e97-a4a0-dbafb25fe05a/de4bbe582039-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Static review of the whole diff at f2cee6fcec. A probe ran the worktree's indigo_generator on all six .driver files; its .c, .h and _main.c output is byte-identical to the tree. The SDK tests and driver builds were not rerun: their results come from the implementer's ticket note, only the whitespace check is a recorded flow check. Linux, Windows and real hardware are not covered. The %n cases rely on the macOS libc abort; other C libraries may show the old defect differently.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "f2cee6fcecb5febc1afb9eb11f34d3f249c49375",
+        "tree": "de4bbe5820396b727494a9064160a94eb029e93a",
+        "at": "2027-01-01T12:47:26.941898Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2027-01-01T12:46:32.991743Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction with the new SDK tests against the unfixed driver code: rotator_asi and focuser_asi showed '50 2ark' for the stored suffix '50% dark'; wheel_asi, wheel_playerone and wheel_astroasis aborted (exit 134) on attach with the stored suffix '%n%n%n%n'; focuser_astroasis aborted the same way with only the suffix call unfixed and with only the Bluetooth name call unfixed. The wheels and focuser_astroasis reload the text when connecting, so a garbled value is not visible there and only the abort shows the defect. After the fix, run in a separate copy with identical files: wheel_asi 7, focuser_asi 25, rotator_asi 18, wheel_playerone 14, wheel_astroasis 16, focuser_astroasis 42 cases, all passed. The generated files come from indigo_generator. The six drivers build on macOS; Linux, Windows and real hardware were not tried.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "cfa654467d48fe9f18bff0baf0f0702fbf2b67a3",
+      "tree": "de4bbe5820396b727494a9064160a94eb029e93a",
+      "base": "master",
+      "at": "2027-01-01T16:11:44.895591Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2027-01-01T12:33:12.818933Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2027-01-01T12:33:12.986180Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 848160.793,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 19,
+    "sha256": "6e19f2a5e7dfb404f04a9d5a8a251ce6dd9d77db7a1f6dfa18fb381e82139717"
+  }
+}
