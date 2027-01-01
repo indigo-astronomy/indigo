@@ -409,6 +409,8 @@ static bool setup(mount_setup mount) {
 	imager_started = true;
 	REQUIRE(indigo_agent_guider(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
 	guider_started = true;
+	// the agent seeds its random dithers from the clock when it starts, draw the same offsets in every run
+	seed48((unsigned short[3]){ 0 });
 	REQUIRE(select_device(IMAGER, FILTER_CCD_LIST_PROPERTY_NAME, IMAGER_CAMERA));
 	REQUIRE(select_device(GUIDER, FILTER_CCD_LIST_PROPERTY_NAME, GUIDER_CAMERA));
 	REQUIRE(select_device(GUIDER, FILTER_GUIDER_LIST_PROPERTY_NAME, GUIDER_OUTPUT));

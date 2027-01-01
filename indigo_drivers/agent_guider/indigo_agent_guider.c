@@ -25,7 +25,7 @@
  \file indigo_agent_guider.c
  */
 
-#define DRIVER_VERSION 0x0300004B
+#define DRIVER_VERSION 0x0300004C
 #define DRIVER_NAME	"indigo_agent_guider"
 
 #include <stdlib.h>
@@ -359,8 +359,16 @@
 #define GRID	32
 
 #if defined(INDIGO_WINDOWS)
-double drand48() {
-	return (double)rand() / (RAND_MAX + 1.0);
+/* rand() is seeded per thread on Windows and the dithers run in other threads than the seeding, so keep one process wide state, as drand48() does elsewhere */
+static uint64_t drand48_state = 0x330E;
+
+static void srand48(long seed) {
+	drand48_state = ((uint64_t)(uint32_t)seed << 16) | 0x330E;
+}
+
+static double drand48(void) {
+	drand48_state = (drand48_state * 0x5DEECE66DULL + 0xB) & 0xFFFFFFFFFFFFULL;
+	return (double)drand48_state / 281474976710656.0;
 }
 #endif
 
@@ -875,11 +883,20 @@ static inline double get_dec_speed(indigo_device *device) {
 	return AGENT_GUIDER_SETTINGS_SPEED_DEC_ITEM->number.value;
 }
 
+/* The fraction of the second gives two starts within the same second different random dithers */
+static void seed_dithering(void) {
+	struct timeval now;
+	gettimeofday(&now, NULL);
+	srand48((long)((uint32_t)now.tv_sec * 1000000U + (uint32_t)now.tv_usec));
+}
+
 static void random_dither_values(double amount, double *dither_x, double *dither_y) {
 	*dither_x = fabs(amount) * (drand48() - 0.5);
 	*dither_y = fabs(amount) * (drand48() - 0.5);
 }
 
+/* Four corners per ring, at equal X and Y distance from the centre: the X shape spreads the dithers evenly over rows and columns.
+   The randomized variant shifts each coordinate inward independently, never out of its quarter: less than 1/1.1 px on ring 1 and 1.5 px on the others. */
 static void spiral_dither_values(unsigned int dither_number, double amount, bool randomize, double *dither_x, double *dither_y) {
 	int dx = -1;
 	int dy = -1;
@@ -907,8 +924,9 @@ static void spiral_dither_values(unsigned int dither_number, double amount, bool
 		*dither_y = (double)(dy * dither_num % amount2 + dy);
 	}
 	if (randomize && amount2 != 0) {
-		*dither_x = *dither_x - dx * (drand48()/1.1);
-		*dither_y = *dither_y - dy * (drand48()/1.1);
+		bool first_ring = dither_num % amount2 == 0;
+		*dither_x = *dither_x - dx * (first_ring ? drand48() / 1.1 : 1.5 * drand48());
+		*dither_y = *dither_y - dy * (first_ring ? drand48() / 1.1 : 1.5 * drand48());
 	}
 }
 
@@ -5962,7 +5980,7 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 // -------------------------------------------------------------------------------- AGENT_DITHERING_STRATEGY
 		indigo_property_copy_values(AGENT_GUIDER_DITHERING_STRATEGY_PROPERTY, property, false);
 		AGENT_GUIDER_DITHERING_STRATEGY_PROPERTY->state = INDIGO_OK_STATE;
-		srand((unsigned int)time(NULL));
+		seed_dithering();
 		DEVICE_PRIVATE_DATA->dither_num = 0;
 		save_config(device);
 		indigo_update_property(device, AGENT_GUIDER_DITHERING_STRATEGY_PROPERTY, NULL);
@@ -5977,7 +5995,7 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 				indigo_update_property(device, AGENT_GUIDER_DITHER_PROPERTY, NULL);
 				indigo_set_timer(device, 0, do_dither, NULL);
 			} else if (AGENT_GUIDER_DITHER_RESET_ITEM->sw.value) {
-				srand((unsigned int)time(NULL));
+				seed_dithering();
 				DEVICE_PRIVATE_DATA->dither_num = 0;
 				AGENT_GUIDER_DITHER_TRIGGER_ITEM->sw.value = false;
 				AGENT_GUIDER_DITHER_RESET_ITEM->sw.value = false;
@@ -6293,6 +6311,7 @@ indigo_result indigo_agent_guider(indigo_driver_action action, indigo_driver_inf
 	switch(action) {
 		case INDIGO_DRIVER_INIT:
 			last_action = action;
+			seed_dithering();
 			private_data = indigo_safe_malloc(sizeof(guider_agent_private_data));
 			agent_device = indigo_safe_malloc_copy(sizeof(indigo_device), &agent_device_template);
 			agent_device->private_data = private_data;

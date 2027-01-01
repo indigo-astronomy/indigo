@@ -45,8 +45,8 @@
 | agent_auxiliary | 2026-12-07 10:35 | 3.0.0.8 | linux x64 | simulator | 18 / 18 | ✅ OK |
 | agent_config | 2026-09-24 12:56 | 3.0.0.28 | linux x64 | simulator | 56 / 56 | ✅ OK |
 |  | 2026-09-27 19:42 | 3.0.0.28 | mac arm64 | simulator | 56 / 56 | ✅ OK |
-| agent_guider | 2026-10-25 17:30 | 3.0.0.54 | linux x64 | simulator | 95 / 95 | ✅ OK |
-|  | 2026-12-31 13:32 | 3.0.0.75 | mac arm64 | simulator | 243 / 243 | ✅ OK |
+| agent_guider | 2026-12-31 13:32 | 3.0.0.75 | mac arm64 | simulator | 243 / 243 | ✅ OK |
+|  | 2027-01-01 06:08 | 3.0.0.76 | linux x64 | simulator | 247 / 247 | ✅ OK |
 | agent_imager | 2026-09-24 12:56 | 3.0.0.61 | linux x64 | simulator | 53 / 53 | ✅ OK |
 |  | 2026-12-27 00:40 | 3.0.0.75 | mac arm64 | simulator | 78 / 78 | ✅ OK |
 | agent_mcp | 2026-11-04 15:51 | 3.0.0.0 | mac arm64 | Codex CLI 0.166.0-alpha.5.1 (simulators) | 8 / 8 | ✅ OK |
