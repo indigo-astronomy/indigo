@@ -59,4 +59,16 @@ theorem older (h : valid b) (i : Nat) (hi : i + 1 < (push b z).size) :
   split <;> simp_all only [ite_true, ite_false, Nat.mod_add_mod] <;>
     split <;> first | omega | congr 1 <;> omega
 
+/-- Public reset always pushes an initial control record. -/
+theorem reset : valid (push (clear b) z) ∧ (push (clear b) z).size = 1 ∧
+    read (push (clear b) z) 0 = z := by
+  simp [valid, push, clear, read, slot, cap]
+
+/-- Every accessor used by the GP update loop is inside the live range. -/
+theorem update (h : valid b) (enough : 2 ≤ b.size) (i : Nat) (loop : i < b.size-1) :
+    i < b.size ∧ b.size-1 < b.size ∧ b.size-2 < b.size ∧
+    slot b i < cap ∧ slot b (b.size-1) < cap ∧ slot b (b.size-2) < cap := by
+  exact ⟨by omega, by omega, by omega, (address b h i (by omega)).2,
+    (address b h _ (by omega)).2, (address b h _ (by omega)).2⟩
+
 end GPBuffer

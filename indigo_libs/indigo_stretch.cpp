@@ -23,6 +23,7 @@
 // and https://github.com/indigo-astronomy/indigo_imager/blob/master/common_src/stretcher.cpp
 
 #include <indigo/indigo_stretch.h>
+#include "indigo_bayer.h"
 
 #include <vector>
 #include <thread>
@@ -182,7 +183,7 @@ template <typename T> static inline void debayer(T *raw, int index, int row, int
 template <typename T> void indigo_compute_stretch_params(const T *buffer, int width, int height, int column_offset, int row_offset, int sample_columns_by, int sample_rows_by, double *shadows, double *midtones, double *highlights, unsigned long *histogram, unsigned long *totals, double B = 0.25, double C = -2.8) {
 	const int columns = width - column_offset;
 	const int rows = height - row_offset;
-	if (columns <= 0 || rows <= 0) {
+	if (columns <= 0 || rows <= 0 || !histogram) {
 		// the plane is empty, return the same result as for the black frame
 		*shadows = 0.0;
 		*midtones = 0.0;
@@ -207,14 +208,13 @@ template <typename T> void indigo_compute_stretch_params(const T *buffer, int wi
 		}
 	} else {
 		int i = 0;
-		const T *line = buffer + row_offset * width + column_offset;
 		for (int line_index = 0; line_index < rows; line_index += sample_rows_by) {
-			for (int column_index = 0; column_index < columns; column_index += sample_columns_by) {
+			const T *line = buffer + (line_index + row_offset) * width + column_offset;
+			for (size_t column_index = 0; column_index < (size_t)columns; column_index += sample_columns_by) {
 				T value = line[column_index];
 				histogram[(samples[i++] = value) / histo_divider]++;
 				total += value;
 			}
-			line += width * sample_rows_by;
 		}
 	}
 	if (totals) {
@@ -323,6 +323,9 @@ template <typename T> void indigo_stretch(T *input_buffer, int step, int width, 
 // totals - sum of all pixels in subsample to compute coeficients for AWB
 
 template <typename T> void indigo_debayer_stretch(T *input_buffer, int width, int height, int offsets, uint8_t *output_buffer, double *shadows, double *midtones, double *highlights, unsigned long *totals) {
+	if (!input_buffer || !output_buffer || !bayer_geometry(width, height)) {
+		return;
+	}
 	const int size = width * height;
 	const double max_input = (sizeof(T) == 1) ? 0xFF : 0xFFFF;
 	int reference = 0;
@@ -363,11 +366,9 @@ template <typename T> void indigo_debayer_stretch(T *input_buffer, int width, in
 	} else {
 		std::vector<std::thread> threads(max_threads);
 		for (int rank = 0; rank < max_threads; rank++) {
-			const int chunk = ceil((double)height / max_threads);
 			threads[rank] = std::thread([=]() {
-				const int start = chunk * rank;
-				int end = start + chunk;
-				end = (end > height) ? height : end;
+				const int start = (int64_t)height * rank / max_threads;
+				const int end = (int64_t)height * (rank + 1) / max_threads;
 				int input_index = start * width;
 				for (int row_index = start; row_index < end; row_index++) {
 					for (int column_index = 0; column_index < width; column_index++) {
@@ -398,6 +399,9 @@ template <typename T> void indigo_debayer_stretch(T *input_buffer, int width, in
 // totals - unused
 
 template <typename T> void indigo_debayer_stretch(T *input_buffer, int width, int height, int offsets, uint8_t *output_buffer, double *shadows, double *midtones, double *highlights, unsigned long *totals) {
+	if (!input_buffer || !output_buffer || !bayer_geometry(width, height)) {
+		return;
+	}
 	const int size = width * height;
 	const double max_input = (sizeof(T) == 1) ? 0xFF : 0xFFFF;
 	const double red_hs_range_factor = highlights[0] == shadows[0] ? 1.0f : 1.0f / (highlights[0] - shadows[0]);
@@ -431,11 +435,9 @@ template <typename T> void indigo_debayer_stretch(T *input_buffer, int width, in
 	} else {
 		std::vector<std::thread> threads(max_threads);
 		for (int rank = 0; rank < max_threads; rank++) {
-			const int chunk = (int)ceil((double)height / max_threads);
 			threads[rank] = std::thread([=]() {
-				const int start = chunk * rank;
-				int end = start + chunk;
-				end = (end > height) ? height : end;
+				const int start = (int64_t)height * rank / max_threads;
+				const int end = (int64_t)height * (rank + 1) / max_threads;
 				int input_index = start * width;
 				for (int row_index = start; row_index < end; row_index++) {
 					for (int column_index = 0; column_index < width; column_index++) {
@@ -460,6 +462,9 @@ template <typename T> void indigo_debayer_stretch(T *input_buffer, int width, in
 
 // uint8_t input
 void indigo_debayer(const uint8_t *input_buffer, int width, int height, int offsets, uint8_t *output_buffer) {
+	if (!input_buffer || !output_buffer || !bayer_geometry(width, height)) {
+		return;
+	}
 	const int size = width * height;
 	if (size < MIN_SIZE_TO_PARALLELIZE) {
 		int input_index = 0;
@@ -477,11 +482,9 @@ void indigo_debayer(const uint8_t *input_buffer, int width, int height, int offs
 	} else {
 		std::vector<std::thread> threads(max_threads);
 		for (int rank = 0; rank < max_threads; rank++) {
-			const int chunk = (int)ceil((double)height / max_threads);
 			threads[rank] = std::thread([=]() {
-				const int start = chunk * rank;
-				int end = start + chunk;
-				end = (end > height) ? height : end;
+				const int start = (int64_t)height * rank / max_threads;
+				const int end = (int64_t)height * (rank + 1) / max_threads;
 				int input_index = start * width;
 				for (int row_index = start; row_index < end; row_index++) {
 					for (int column_index = 0; column_index < width; column_index++) {
@@ -504,6 +507,9 @@ void indigo_debayer(const uint8_t *input_buffer, int width, int height, int offs
 
 // uint16_t input with scaling
 void indigo_debayer(const uint16_t *input_buffer, int width, int height, int offsets, uint8_t *output_buffer) {
+	if (!input_buffer || !output_buffer || !bayer_geometry(width, height)) {
+		return;
+	}
 	const int size = width * height;
 	if (size < MIN_SIZE_TO_PARALLELIZE) {
 		int input_index = 0;
@@ -521,11 +527,9 @@ void indigo_debayer(const uint16_t *input_buffer, int width, int height, int off
 	} else {
 		std::vector<std::thread> threads(max_threads);
 		for (int rank = 0; rank < max_threads; rank++) {
-			const int chunk = (int)ceil((double)height / max_threads);
 			threads[rank] = std::thread([=]() {
-				const int start = chunk * rank;
-				int end = start + chunk;
-				end = (end > height) ? height : end;
+				const int start = (int64_t)height * rank / max_threads;
+				const int end = (int64_t)height * (rank + 1) / max_threads;
 				int input_index = start * width;
 				for (int row_index = start; row_index < end; row_index++) {
 					for (int column_index = 0; column_index < width; column_index++) {
@@ -567,48 +571,72 @@ void indigo_compute_stretch_params_48(const uint16_t *buffer, int width, int hei
 }
 
 void indigo_compute_stretch_params_8_rggb(const uint8_t *buffer, int width, int height, int sample_by, double *shadows, double *midtones, double *highlights, unsigned long **histogram, unsigned long *totals, double B, double C) {
+	if (!buffer || !bayer_sampling(width, height, sample_by)) {
+		return;
+	}
 	indigo_compute_stretch_params(buffer, width, height, 0, 0, sample_by * 2, 2, &shadows[0], &midtones[0], &highlights[0], histogram[0] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[0], B, C);
 	indigo_compute_stretch_params(buffer, width, height, 1, 0, sample_by * 2, 2, &shadows[1], &midtones[1], &highlights[1], histogram[1] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[1], B, C);
 	indigo_compute_stretch_params(buffer, width, height, 1, 1, sample_by * 2, 2, &shadows[2], &midtones[2], &highlights[2], histogram[2] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[2], B, C);
 }
 
 void indigo_compute_stretch_params_8_gbrg(const uint8_t *buffer, int width, int height, int sample_by, double *shadows, double *midtones, double *highlights, unsigned long **histogram, unsigned long *totals, double B, double C) {
+	if (!buffer || !bayer_sampling(width, height, sample_by)) {
+		return;
+	}
 	indigo_compute_stretch_params(buffer, width, height, 0, 1, sample_by * 2, 2, &shadows[0], &midtones[0], &highlights[0], histogram[0] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[0], B, C);
 	indigo_compute_stretch_params(buffer, width, height, 0, 0, sample_by * 2, 2, &shadows[1], &midtones[1], &highlights[1], histogram[1] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[1], B, C);
 	indigo_compute_stretch_params(buffer, width, height, 1, 0, sample_by * 2, 2, &shadows[2], &midtones[2], &highlights[2], histogram[2] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[2], B, C);
 }
 
 void indigo_compute_stretch_params_8_grbg(const uint8_t *buffer, int width, int height, int sample_by, double *shadows, double *midtones, double *highlights, unsigned long **histogram, unsigned long *totals, double B, double C) {
+	if (!buffer || !bayer_sampling(width, height, sample_by)) {
+		return;
+	}
 	indigo_compute_stretch_params(buffer, width, height, 1, 0, sample_by * 2, 2, &shadows[0], &midtones[0], &highlights[0], histogram[0] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[0], B, C);
 	indigo_compute_stretch_params(buffer, width, height, 0, 0, sample_by * 2, 2, &shadows[1], &midtones[1], &highlights[1], histogram[1] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[1], B, C);
 	indigo_compute_stretch_params(buffer, width, height, 0, 1, sample_by * 2, 2, &shadows[2], &midtones[2], &highlights[2], histogram[2] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[2], B, C);
 }
 
 void indigo_compute_stretch_params_8_bggr(const uint8_t *buffer, int width, int height, int sample_by, double *shadows, double *midtones, double *highlights, unsigned long **histogram, unsigned long *totals, double B, double C) {
+	if (!buffer || !bayer_sampling(width, height, sample_by)) {
+		return;
+	}
 	indigo_compute_stretch_params(buffer, width, height, 1, 1, sample_by * 2, 2, &shadows[0], &midtones[0], &highlights[0], histogram[0] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[0], B, C);
 	indigo_compute_stretch_params(buffer, width, height, 1, 0, sample_by * 2, 2, &shadows[1], &midtones[1], &highlights[1], histogram[1] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[1], B, C);
 	indigo_compute_stretch_params(buffer, width, height, 0, 0, sample_by * 2, 2, &shadows[2], &midtones[2], &highlights[2], histogram[2] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[2], B, C);
 }
 
 void indigo_compute_stretch_params_16_rggb(const uint16_t *buffer, int width, int height, int sample_by, double *shadows, double *midtones, double *highlights, unsigned long **histogram, unsigned long *totals, double B, double C) {
+	if (!buffer || !bayer_sampling(width, height, sample_by)) {
+		return;
+	}
 	indigo_compute_stretch_params(buffer, width, height, 0, 0, sample_by * 2, 2, &shadows[0], &midtones[0], &highlights[0], histogram[0] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[0], B, C);
 	indigo_compute_stretch_params(buffer, width, height, 1, 0, sample_by * 2, 2, &shadows[1], &midtones[1], &highlights[1], histogram[1] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[1], B, C);
 	indigo_compute_stretch_params(buffer, width, height, 1, 1, sample_by * 2, 2, &shadows[2], &midtones[2], &highlights[2], histogram[2] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[2], B, C);
 }
 
 void indigo_compute_stretch_params_16_gbrg(const uint16_t *buffer, int width, int height, int sample_by, double *shadows, double *midtones, double *highlights, unsigned long **histogram, unsigned long *totals, double B, double C) {
+	if (!buffer || !bayer_sampling(width, height, sample_by)) {
+		return;
+	}
 	indigo_compute_stretch_params(buffer, width, height, 0, 1, sample_by * 2, 2, &shadows[0], &midtones[0], &highlights[0], histogram[0] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[0], B, C);
 	indigo_compute_stretch_params(buffer, width, height, 0, 0, sample_by * 2, 2, &shadows[1], &midtones[1], &highlights[1], histogram[1] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[1], B, C);
 	indigo_compute_stretch_params(buffer, width, height, 1, 0, sample_by * 2, 2, &shadows[2], &midtones[2], &highlights[2], histogram[2] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[2], B, C);
 }
 
 void indigo_compute_stretch_params_16_grbg(const uint16_t *buffer, int width, int height, int sample_by, double *shadows, double *midtones, double *highlights, unsigned long **histogram, unsigned long *totals, double B, double C) {
+	if (!buffer || !bayer_sampling(width, height, sample_by)) {
+		return;
+	}
 	indigo_compute_stretch_params(buffer, width, height, 1, 0, sample_by * 2, 2, &shadows[0], &midtones[0], &highlights[0], histogram[0] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[0], B, C);
 	indigo_compute_stretch_params(buffer, width, height, 0, 0, sample_by * 2, 2, &shadows[1], &midtones[1], &highlights[1], histogram[1] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[1], B, C);
 	indigo_compute_stretch_params(buffer, width, height, 0, 1, sample_by * 2, 2, &shadows[2], &midtones[2], &highlights[2], histogram[2] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[2], B, C);
 }
 
 void indigo_compute_stretch_params_16_bggr(const uint16_t *buffer, int width, int height, int sample_by, double *shadows, double *midtones, double *highlights, unsigned long **histogram, unsigned long *totals, double B, double C) {
+	if (!buffer || !bayer_sampling(width, height, sample_by)) {
+		return;
+	}
 	indigo_compute_stretch_params(buffer, width, height, 1, 1, sample_by * 2, 2, &shadows[0], &midtones[0], &highlights[0], histogram[0] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[0], B, C);
 	indigo_compute_stretch_params(buffer, width, height, 1, 0, sample_by * 2, 2, &shadows[1], &midtones[1], &highlights[1], histogram[1] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[1], B, C);
 	indigo_compute_stretch_params(buffer, width, height, 0, 0, sample_by * 2, 2, &shadows[2], &midtones[2], &highlights[2], histogram[2] = (unsigned long *)calloc(256, sizeof(unsigned long)), &totals[2], B, C);

@@ -154,11 +154,19 @@ INDIGO_EXTERN bool indigo_reschedule_timer_with_callback(indigo_device *device, 
  */
 INDIGO_EXTERN bool indigo_cancel_timer(indigo_device *device, indigo_timer **timer);
 
-/** Cancel timer and wait to cancel.
+/** Cancel and wait for an already dispatched callback. Self-cancellation
+ * detaches immediately. If waiting from a timer callback would form a
+ * cycle (including its timer mutex), cancellation still prevents requeue
+ * but this returns false without waiting. The target can still run.
+ * Do not hold other locks required by the callback while waiting.
  */
 INDIGO_EXTERN bool indigo_cancel_timer_sync(indigo_device *device, indigo_timer **timer);
 
-/** Cancel all timers for given device.
+/** Cancel a snapshot of the device timers. Wait for running callbacks
+ * except the caller itself and cyclic dependencies as described above.
+ * Even an external caller does not wait for callbacks already detached
+ * or for timers added after the snapshot. Before freeing resources, stop
+ * new submissions and separately ensure detached callbacks have finished.
  */
 INDIGO_EXTERN void indigo_cancel_all_timers(indigo_device *device);
 

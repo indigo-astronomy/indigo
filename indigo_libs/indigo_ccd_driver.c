@@ -44,6 +44,7 @@
 #include <indigo/indigo_dslr_raw.h>
 #include <indigo/indigo_md5.h>
 #include <indigo/indigo_stretch.h>
+#include "indigo_bayer.h"
 #include <indigo/indigo_server_tcp.h>
 
 #define OBJECT_LENGTH 41
@@ -1196,35 +1197,40 @@ static void render_histogram(unsigned long **histo, uint8_t *raw) {
 	}
 }
 
+static bool jpeg_geometry(int width, int height, int bpp, const char *bayerpat) {
+	if (width <= 0 || height <= 0 || width > JPEG_MAX_DIMENSION || height > JPEG_MAX_DIMENSION || width > INT_MAX / height) {
+		return false;
+	}
+	if (bpp != 8 && bpp != 16 && bpp != 24 && bpp != 48) {
+		return false;
+	}
+	if (bayerpat && bpp <= 16 && strcmp(bayerpat, "RGGB") && strcmp(bayerpat, "GBRG") && strcmp(bayerpat, "GRBG") && strcmp(bayerpat, "BGGR")) {
+		return false;
+	}
+	if ((bayerpat || bpp > 16) && !bayer_geometry(width, height)) {
+		return false;
+	}
+	return (size_t)width * height <= SIZE_MAX / (bpp / 8);
+}
+
 void indigo_raw_to_jpeg_with_quality(indigo_device *device, void *data_in, int frame_width, int frame_height, int bpp, const char *bayerpat, void **data_out, unsigned long *size_out, void **histogram_data, unsigned long *histogram_size, double B, double C, int reference_channel, int quality) {
 	INDIGO_DEBUG(double start = get_time_hd());
-	size_t size_in = frame_width * frame_height;
+	if (!data_in || !data_out || !size_out || (histogram_data && !histogram_size) || !jpeg_geometry(frame_width, frame_height, bpp, bayerpat)) {
+		return;
+	}
+	bool rgb = bayerpat || bpp > 16;
+	size_t size_in = (size_t)frame_width * frame_height;
 	int sample_by = frame_width < STRECH_SAMPLE_SIZE ? 1 : frame_width / STRECH_SAMPLE_SIZE;
-	void *copy = indigo_safe_malloc(3 * size_in * bpp / 8);
+	// Compression always reads 8-bit components, including for 16-bit input.
+	void *copy = malloc(size_in * (rgb ? 3 : 1));
+	if (!copy) {
+		return;
+	}
 	unsigned char *mem = NULL;
 	unsigned long mem_size = 0;
 	unsigned long *histo[3] = { NULL, NULL, NULL }, totals[3] = { 0, 0, 0 };
 	double shadows[3], midtones[3], highlights[3];
-	struct indigo_jpeg_compress_struct cinfo;
-	struct jpeg_error_mgr jerr;
-	cinfo.pub.err = jpeg_std_error(&jerr);
-	/* override default exit() and return 2 lines below */
-	jerr.error_exit = jpeg_compress_error_callback;
-	/* Jump here in case of a decmpression error */
-	if (setjmp(cinfo.jpeg_error)) {
-		jpeg_destroy_compress(&cinfo.pub);
-		indigo_safe_free(copy);
-		indigo_safe_free(histo[0]);
-		indigo_safe_free(histo[1]);
-		indigo_safe_free(histo[2]);
-		INDIGO_ERROR(indigo_error("JPEG compression failed"));
-		return;
-	}
-	jpeg_create_compress(&cinfo.pub);
-	jpeg_mem_dest(&cinfo.pub, &mem, &mem_size);
-	cinfo.pub.image_width = frame_width;
-	cinfo.pub.image_height = frame_height;
-	cinfo.pub.input_components = 3;
+	int components = 3;
 	if (bpp == 8) {
 		if (bayerpat) {
 			if (!strcmp(bayerpat, "RGGB")) {
@@ -1269,7 +1275,7 @@ void indigo_raw_to_jpeg_with_quality(indigo_device *device, void *data_in, int f
 			} else {
 				memcpy(copy, (uint8_t *)(data_in), size_in);
 			}
-			cinfo.pub.input_components = 1;
+			components = 1;
 		}
 	} else if (bpp == 16) {
 		if (bayerpat) {
@@ -1317,7 +1323,7 @@ void indigo_raw_to_jpeg_with_quality(indigo_device *device, void *data_in, int f
 					((uint8_t *)copy)[i] = ((uint16_t *)data_in)[i] >> 8;
 				}
 			}
-			cinfo.pub.input_components = 1;
+			components = 1;
 		}
 	} else if (bpp == 24) {
 		if (B != 0 && C != 0) {
@@ -1340,6 +1346,26 @@ void indigo_raw_to_jpeg_with_quality(indigo_device *device, void *data_in, int f
 	} else {
 		assert(false);
 	}
+	struct indigo_jpeg_compress_struct cinfo;
+	struct jpeg_error_mgr jerr;
+	cinfo.pub.err = jpeg_std_error(&jerr);
+	/* override default exit() and return 2 lines below */
+	jerr.error_exit = jpeg_compress_error_callback;
+	/* Both compression passes share this cleanup. */
+	if (setjmp(cinfo.jpeg_error)) {
+		jpeg_destroy_compress(&cinfo.pub);
+		indigo_safe_free(copy);
+		indigo_safe_free(histo[0]);
+		indigo_safe_free(histo[1]);
+		indigo_safe_free(histo[2]);
+		INDIGO_ERROR(indigo_error("JPEG compression failed"));
+		return;
+	}
+	jpeg_create_compress(&cinfo.pub);
+	jpeg_mem_dest(&cinfo.pub, &mem, &mem_size);
+	cinfo.pub.image_width = frame_width;
+	cinfo.pub.image_height = frame_height;
+	cinfo.pub.input_components = components;
 	if (cinfo.pub.input_components == 1) {
 		cinfo.pub.in_color_space = JCS_GRAYSCALE;
 	} else {
@@ -1357,7 +1383,6 @@ void indigo_raw_to_jpeg_with_quality(indigo_device *device, void *data_in, int f
 	jpeg_destroy_compress(&cinfo.pub);
 	*data_out = mem;
 	*size_out = mem_size;
-	indigo_safe_free(copy);
 	if (histogram_data != NULL) {
 		uint8_t raw[128 * 256 * 3];
 		render_histogram(histo, raw);
@@ -1381,6 +1406,7 @@ void indigo_raw_to_jpeg_with_quality(indigo_device *device, void *data_in, int f
 		*histogram_data = mem;
 		*histogram_size = mem_size;
 	}
+	indigo_safe_free(copy);
 	indigo_safe_free(histo[0]);
 	indigo_safe_free(histo[1]);
 	indigo_safe_free(histo[2]);
@@ -1558,7 +1584,7 @@ static void raw_to_tiff(indigo_device *device, void *data_in, int frame_width, i
 	TIFFSetField(tiff, TIFFTAG_PLANARCONFIG, PLANARCONFIG_CONTIG);
 	TIFFSetField(tiff, TIFFTAG_ROWSPERSTRIP, frame_height);
 	TIFFSetField(tiff, TIFFTAG_SOFTWARE, "INDIGO");
-	TIFFWriteEncodedStrip(tiff, 0, (char *)data_in + FITS_HEADER_SIZE, frame_width * frame_height * bpp / 8);
+	TIFFWriteEncodedStrip(tiff, 0, (char *)data_in + FITS_HEADER_SIZE, (tmsize_t)frame_width * frame_height * (bpp / 8));
 	TIFFWriteDirectory(tiff);
 	indigo_tiff_close(tiff);
 	*data_out = memory_handle->data;
@@ -1922,6 +1948,47 @@ static void publish_preview(indigo_device *device, indigo_property *property, vo
 	indigo_safe_free(replaced);
 }
 
+// Keep the signed pixel range used by the converters. The payload plus header
+// and final FITS padding must fit both the buffer size and the signed BLOB size.
+static bool frame_size(int width, int height, int bpp, unsigned long *pixels, unsigned long *bytes) {
+	if (width <= 0 || height <= 0 || width > INT_MAX / height || (bpp != 8 && bpp != 16 && bpp != 24 && bpp != 48)) {
+		return false;
+	}
+	const unsigned long count = (unsigned long)width * height;
+	const unsigned long limit = LONG_MAX < SIZE_MAX ? LONG_MAX : SIZE_MAX;
+	const unsigned long stride = bpp / 8;
+	if (count > (limit - FITS_HEADER_SIZE - (FITS_LOGICAL_RECORD_LENGTH - 1)) / stride) {
+		return false;
+	}
+	*pixels = count;
+	*bytes = count * stride;
+	return true;
+}
+
+static void reject_frame(indigo_device *device, const char *message) {
+	device->dont_update = false;
+	if (CCD_UPLOAD_MODE_CLIENT_ITEM->sw.value || CCD_UPLOAD_MODE_BOTH_ITEM->sw.value) {
+		CCD_IMAGE_ITEM->blob.value = NULL;
+		CCD_IMAGE_ITEM->blob.size = 0;
+		*CCD_IMAGE_ITEM->blob.url = 0;
+		*CCD_IMAGE_ITEM->blob.format = 0;
+		CCD_IMAGE_PROPERTY->state = INDIGO_ALERT_STATE;
+		indigo_update_property(device, CCD_IMAGE_PROPERTY, "%s", message);
+	}
+	if (CCD_UPLOAD_MODE_LOCAL_ITEM->sw.value || CCD_UPLOAD_MODE_BOTH_ITEM->sw.value) {
+		CCD_IMAGE_FILE_PROPERTY->state = INDIGO_ALERT_STATE;
+		indigo_update_property(device, CCD_IMAGE_FILE_PROPERTY, "%s", message);
+	}
+	if (CCD_PREVIEW_ENABLED_ITEM->sw.value || CCD_PREVIEW_ENABLED_WITH_HISTOGRAM_ITEM->sw.value) {
+		CCD_PREVIEW_IMAGE_PROPERTY->state = INDIGO_ALERT_STATE;
+		indigo_update_property(device, CCD_PREVIEW_IMAGE_PROPERTY, "%s", message);
+	}
+	if (CCD_PREVIEW_ENABLED_WITH_HISTOGRAM_ITEM->sw.value) {
+		CCD_PREVIEW_HISTOGRAM_PROPERTY->state = INDIGO_ALERT_STATE;
+		indigo_update_property(device, CCD_PREVIEW_HISTOGRAM_PROPERTY, "%s", message);
+	}
+}
+
 void indigo_process_image(indigo_device *device, void *data, int frame_width, int frame_height, int bpp, bool little_endian, bool byte_order_rgb, indigo_fits_keyword *keywords, bool streaming) {
 	indigo_process_image_with_binning(device, data, frame_width, frame_height, bpp, (int)CCD_BIN_HORIZONTAL_ITEM->number.value, (int)CCD_BIN_VERTICAL_ITEM->number.value, little_endian, byte_order_rgb, keywords, streaming);
 }
@@ -1947,10 +2014,31 @@ void indigo_process_image_with_binning(indigo_device *device, void *data, int fr
 			CCD_CONTEXT->last_report = start;
 		}
 	}
+	unsigned long size, blobsize;
+	if (!frame_size(frame_width, frame_height, bpp, &size, &blobsize)) {
+		reject_frame(device, "Invalid CCD frame size or pixel format");
+		return;
+	}
+	const char *bayerpat = NULL;
+	if (keywords) {
+		for (int i = 0;; i++) {
+			indigo_fits_keyword *keyword = keywords + i;
+			if (keyword->type == 0) {
+				break;
+			}
+			if (keyword->type == INDIGO_FITS_STRING && !strcmp(keyword->name, "BAYERPAT")) {
+				bayerpat = keyword->string;
+				break;
+			}
+		}
+	}
+	bool jpeg_output = CCD_IMAGE_FORMAT_JPEG_ITEM->sw.value || CCD_IMAGE_FORMAT_JPEG_AVI_ITEM->sw.value;
+	if (jpeg_output && !jpeg_geometry(frame_width, frame_height, bpp, bayerpat)) {
+		reject_frame(device, "Unsupported JPEG frame or Bayer pattern");
+		return;
+	}
 	int byte_per_pixel = bpp / 8;
 	int naxis = 2;
-	unsigned long size = frame_width * frame_height;
-	unsigned long blobsize = byte_per_pixel * size;
 	if (byte_per_pixel == 3) {
 		byte_per_pixel = 1;
 		naxis = 3;
@@ -1991,29 +2079,22 @@ void indigo_process_image_with_binning(indigo_device *device, void *data, int fr
 	unsigned long jpeg_size = 0;
 	void *histogram_data = NULL;
 	unsigned long histogram_size = 0;
-	const char *bayerpat = NULL;
-	if (keywords) {
-		for (int i = 0;; i++) {
-			indigo_fits_keyword *keyword = keywords + i;
-			if (keyword->type == 0) {
-				break;
-			}
-			if (keyword->type == INDIGO_FITS_STRING && !strcmp(keyword->name, "BAYERPAT")) {
-				bayerpat = keyword->string;
-				break;
-			}
-		}
-	}
-	if (CCD_IMAGE_FORMAT_JPEG_ITEM->sw.value || CCD_IMAGE_FORMAT_JPEG_AVI_ITEM->sw.value || CCD_PREVIEW_ENABLED_ITEM->sw.value || CCD_PREVIEW_ENABLED_WITH_HISTOGRAM_ITEM->sw.value) {
+	if (jpeg_output || CCD_PREVIEW_ENABLED_ITEM->sw.value || CCD_PREVIEW_ENABLED_WITH_HISTOGRAM_ITEM->sw.value) {
 		double B = CCD_JPEG_SETTINGS_TARGET_BACKGROUND_ITEM->number.target;
 		double C = CCD_JPEG_SETTINGS_CLIPPING_POINT_ITEM->number.target;
 		int reference_channel = (int)CCD_JPEG_SETTINGS_REF_CHANNEL_ITEM->number.target;
 		indigo_raw_to_jpeg_with_quality(device, (char*)data + FITS_HEADER_SIZE, frame_width, frame_height, bpp, bayerpat, &jpeg_data, &jpeg_size,  CCD_PREVIEW_ENABLED_WITH_HISTOGRAM_ITEM->sw.value ? &histogram_data : NULL, CCD_PREVIEW_ENABLED_WITH_HISTOGRAM_ITEM->sw.value ? &histogram_size : NULL, B, C, reference_channel, (int)CCD_JPEG_SETTINGS_QUALITY_ITEM->number.target);
+		if (jpeg_output && (!jpeg_data || !jpeg_size || jpeg_size > blobsize + FITS_HEADER_SIZE)) {
+			free(jpeg_data);
+			free(histogram_data);
+			reject_frame(device, "JPEG conversion failed or output exceeds the image buffer");
+			return;
+		}
 		// a frame suppressed by the update limit doesn't replace the published preview
 		if (!device->dont_update && (CCD_PREVIEW_ENABLED_ITEM->sw.value || CCD_PREVIEW_ENABLED_WITH_HISTOGRAM_ITEM->sw.value)) {
 			CCD_PREVIEW_IMAGE_PROPERTY->state = INDIGO_BUSY_STATE;
 			indigo_update_property(device, CCD_PREVIEW_IMAGE_PROPERTY, NULL);
-			if (jpeg_data) {
+			if (jpeg_data && jpeg_size && jpeg_size <= LONG_MAX) {
 				publish_preview(device, CCD_PREVIEW_IMAGE_PROPERTY, &CCD_CONTEXT->preview_image, &CCD_CONTEXT->preview_image_size, jpeg_data, jpeg_size);
 			} else {
 				CCD_PREVIEW_IMAGE_PROPERTY->state = INDIGO_ALERT_STATE;
@@ -2022,7 +2103,7 @@ void indigo_process_image_with_binning(indigo_device *device, void *data, int fr
 			if (CCD_PREVIEW_ENABLED_WITH_HISTOGRAM_ITEM->sw.value) {
 				CCD_PREVIEW_HISTOGRAM_PROPERTY->state = INDIGO_BUSY_STATE;
 				indigo_update_property(device, CCD_PREVIEW_HISTOGRAM_PROPERTY, NULL);
-				if (histogram_data) {
+				if (histogram_data && histogram_size && histogram_size <= LONG_MAX) {
 					publish_preview(device, CCD_PREVIEW_HISTOGRAM_PROPERTY, &CCD_CONTEXT->preview_histogram, &CCD_CONTEXT->preview_histogram_size, histogram_data, histogram_size);
 				} else {
 					CCD_PREVIEW_HISTOGRAM_PROPERTY->state = INDIGO_ALERT_STATE;
@@ -2372,13 +2453,9 @@ void indigo_process_image_with_binning(indigo_device *device, void *data, int fr
 			blobsize += sprintf(appendix, "SIMPLE=T;BAYERPAT='%s';", bayerpat);
 		}
 		// use semicolon as separator to append other items later
-	} else if (CCD_IMAGE_FORMAT_JPEG_ITEM->sw.value || CCD_IMAGE_FORMAT_JPEG_AVI_ITEM->sw.value) {
-		if (jpeg_data && jpeg_size < blobsize + FITS_HEADER_SIZE) {
-			memcpy(data, jpeg_data, jpeg_size);
-			blobsize = jpeg_size;
-		} else {
-			indigo_error("JPEG Size > BLOB Size");
-		}
+	} else if (jpeg_output) {
+		memcpy(data, jpeg_data, jpeg_size);
+		blobsize = jpeg_size;
 	} else if (CCD_IMAGE_FORMAT_TIFF_ITEM->sw.value) {
 		void *tiff_data = NULL;
 		unsigned long tiff_size = 0;
@@ -2404,7 +2481,7 @@ void indigo_process_image_with_binning(indigo_device *device, void *data, int fr
 	} else if (CCD_IMAGE_FORMAT_RAW_ITEM->sw.value || CCD_IMAGE_FORMAT_RAW_SER_ITEM->sw.value) {
 		blob_value = (char*)data + FITS_HEADER_SIZE - sizeof(indigo_raw_header);
 		blob_size = blobsize + sizeof(indigo_raw_header);
-	} else if (CCD_IMAGE_FORMAT_JPEG_ITEM->sw.value || CCD_IMAGE_FORMAT_JPEG_AVI_ITEM->sw.value) {
+	} else if (jpeg_output) {
 		blob_value = data;
 		blob_size = blobsize;
 	} else if (CCD_IMAGE_FORMAT_TIFF_ITEM->sw.value) {
@@ -2507,14 +2584,15 @@ void indigo_process_image_with_binning(indigo_device *device, void *data, int fr
 		CCD_IMAGE_ITEM->blob.size = blob_size;
 		if (CCD_IMAGE_FORMAT_FITS_ITEM->sw.value) {
 			strcpy(CCD_IMAGE_ITEM->blob.format, ".fits");
-		} else if (CCD_IMAGE_FORMAT_XISF_ITEM->sw.value)
+		} else if (CCD_IMAGE_FORMAT_XISF_ITEM->sw.value) {
 			strcpy(CCD_IMAGE_ITEM->blob.format, ".xisf");
-		else if (CCD_IMAGE_FORMAT_RAW_ITEM->sw.value || CCD_IMAGE_FORMAT_RAW_SER_ITEM->sw.value)
+		} else if (CCD_IMAGE_FORMAT_RAW_ITEM->sw.value || CCD_IMAGE_FORMAT_RAW_SER_ITEM->sw.value) {
 			strcpy(CCD_IMAGE_ITEM->blob.format, ".raw");
-		else if (CCD_IMAGE_FORMAT_JPEG_ITEM->sw.value || CCD_IMAGE_FORMAT_JPEG_AVI_ITEM->sw.value)
+		} else if (jpeg_output) {
 			strcpy(CCD_IMAGE_ITEM->blob.format, ".jpeg");
-		else if (CCD_IMAGE_FORMAT_TIFF_ITEM->sw.value)
+		} else if (CCD_IMAGE_FORMAT_TIFF_ITEM->sw.value) {
 			strcpy(CCD_IMAGE_ITEM->blob.format, ".tiff");
+		}
 		CCD_IMAGE_PROPERTY->state = INDIGO_OK_STATE;
 		indigo_update_property(device, CCD_IMAGE_PROPERTY, NULL);
 		INDIGO_DEBUG(indigo_debug("Client upload in %gs", get_time_hd() - start));

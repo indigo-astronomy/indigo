@@ -27,6 +27,16 @@ MODULES = {
 KEPLER_WITNESSES = ("historical_overshoot", "tiny_exit", "midpoint", "proposed", "retry_safe", "retry_failed", "computed_run", "bounded")
 POLYNOMIAL_WITNESSES = ("wrong_well", "repaired_well", "half_bound", "carry_bound", "span_bound")
 
+BOUNDARY_WITNESSES = {
+	"Fits": ("Fits.escaped", "Fits.extension"),
+	"Cells": ("Cells.saturated", "Cells.fallback"),
+	"Bayer": ("Bayer.geometry", "Bayer.payload", "Bayer.partition"),
+	"Buffer": ("GPBuffer.reset", "GPBuffer.update"),
+	"Geometry": ("Geometry.lookup",),
+	"Resist": ("Resist.trend_signs", "Resist.immediate"),
+	"Timer": ("Timer.deferred", "Timer.wait_acyclic"),
+}
+
 # Ask Lean about all compiled declarations, including private helpers. Inspect
 # dependencies directly instead of parsing #print output or scanning comments.
 AUDIT = """
@@ -72,6 +82,7 @@ def main():
 		witnesses = list(MODULES.items())
 		witnesses.extend(("Kepler", f"Kepler.{name}") for name in KEPLER_WITNESSES)
 		witnesses.extend(("PolynomialMin", f"PolynomialMin.{name}") for name in POLYNOMIAL_WITNESSES)
+		witnesses.extend((mod, name) for mod, names in BOUNDARY_WITNESSES.items() for name in names)
 		required = ", ".join(f"(`{mod}, `{name})" for mod, name in witnesses)
 		audit = out / "Audit.lean"
 		audit.write_text("import Lean\n" + imports + AUDIT.replace("REQUIRED", required), encoding="utf-8")

@@ -92,6 +92,7 @@ UNIT_TESTS = \
 	$(UNIT_BUILD)/test_primalucelib \
 	$(UNIT_BUILD)/test_system_alpaca_json \
 	$(UNIT_BUILD)/test_raw_image \
+	$(UNIT_BUILD)/test_raw_numerics \
 	$(UNIT_BUILD)/test_star_detection \
 	$(UNIT_BUILD)/test_gp_guider_alloc \
 	$(UNIT_BUILD)/test_raw_to_fits \
@@ -546,8 +547,18 @@ $(UNIT_BUILD)/test_driver_loader: unit/test_driver_loader.c test_runner.h $(UNIT
 $(UNIT_BUILD)/test_token: unit/test_token.c test_runner.h | $(UNIT_BUILD)
 	$(CC) $(TEST_CFLAGS) -o $@ $< $(TEST_LDFLAGS)
 
-$(UNIT_BUILD)/test_raw_to_fits: unit/test_raw_to_fits.c test_runner.h | $(UNIT_BUILD)
-	$(CC) $(TEST_CFLAGS) -o $@ $< $(TEST_LDFLAGS)
+# Only the fault-injection calls use this alternate object. All other FITS cases use libindigo.
+$(UNIT_BUILD)/fits_fault.o: ../indigo_libs/indigo_fits.c ../indigo_libs/indigo/indigo_fits.h unit/fits_fault.h Makefile | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -include unit/fits_fault.h -c $< -o $@
+
+$(UNIT_BUILD)/test_raw_to_fits: unit/test_raw_to_fits.c $(UNIT_BUILD)/fits_fault.o test_runner.h | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(UNIT_BUILD)/fits_fault.o $(TEST_LDFLAGS)
+
+$(UNIT_BUILD)/raw_numerics.o: ../indigo_libs/indigo_raw_utils.c ../indigo_libs/indigo/indigo_raw_utils.h Makefile | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -DINDIGO_RAW_LOCAL= -Dcalloc=count_calloc -c $< -o $@
+
+$(UNIT_BUILD)/test_raw_numerics: unit/test_raw_numerics.c $(UNIT_BUILD)/raw_numerics.o test_runner.h | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(UNIT_BUILD)/raw_numerics.o $(TEST_LDFLAGS)
 
 # Compile the implementation directly so sanitizer flags instrument the detector bodies.
 $(UNIT_BUILD)/test_star_detection: unit/test_star_detection.c ../indigo_libs/indigo_raw_utils.c ../indigo_libs/indigo/indigo_raw_utils.h test_runner.h | $(UNIT_BUILD)
@@ -4254,7 +4265,7 @@ test-gps-compliance-script:
 test-omnisim-startup:
 	python3 -B unit/test_omnisim_startup.py
 
-$(UNIT_BUILD)/test_image_math: unit/test_image_math.c test_runner.h $(BUILD_LIB)/libindigo.a | $(UNIT_BUILD)
+$(UNIT_BUILD)/test_image_math: unit/test_image_math.c ../indigo_libs/indigo_bayer.h test_runner.h $(BUILD_LIB)/libindigo.a | $(UNIT_BUILD)
 	$(CC) $(TEST_CFLAGS) $< -o $@ $(TEST_LDFLAGS)
 
 ifeq ($(OS_DETECTED),Darwin)

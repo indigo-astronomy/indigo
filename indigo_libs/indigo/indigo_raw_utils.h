@@ -123,6 +123,7 @@ INDIGO_EXTERN indigo_result indigo_find_stars(indigo_raw_type raw_type, const vo
    geometry exceeding the internal int pixel/channel/grid index range returns INDIGO_FAILED.
    Positive images without an interior scan area return zero stars. */
 INDIGO_EXTERN indigo_result indigo_find_stars_precise(indigo_raw_type raw_type, const void *data, const int radius, const int width, const int height, const int stars_max, indigo_star_detection star_list[], int *stars_found);
+/* Both threshold factors must be finite and nonnegative. */
 INDIGO_EXTERN indigo_result indigo_find_stars_precise_threshold(indigo_raw_type raw_type, const void *data, const int radius, const double stddev_threshold_factor, const int width, const int height, const int stars_max, indigo_star_detection star_list[], int *stars_found);
 INDIGO_EXTERN indigo_result indigo_find_stars_fast_threshold(indigo_raw_type raw_type, const void *data, const int radius, const double stddev_threshold_factor, const int width, const int height, const int stars_max, indigo_star_detection star_list[], int *stars_found);
 INDIGO_EXTERN indigo_result indigo_find_stars_precise_filtered(indigo_raw_type raw_type, const void *data, const int radius, const int width, const int height, const int stars_max, indigo_star_detection star_list[], int *stars_found);
@@ -157,6 +158,11 @@ INDIGO_EXTERN double indigo_guider_linear_trend_response(double aggressiveness, 
 
 // Resist Switch guiding algorithm.
 INDIGO_EXTERN void indigo_guider_resist_switch_push(double drift, indigo_resist_switch_history *history);
+/* Finite pixel drifts, gain in [0,1] and nonnegative min_move. Equality permits
+ * correction but casts no vote. A strictly exceeded positive fast threshold
+ * immediately reverses an established opposite side for any eligible drift.
+ * Otherwise a new side requires three net votes and a strictly worsening trend.
+ */
 INDIGO_EXTERN double indigo_guider_resist_switch_response(double aggressiveness, double fast_switch_threshold, double min_move, indigo_resist_switch_history *history);
 
 // Correction response (robust lag-1 autocorrelation of the guiding residual).

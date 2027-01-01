@@ -2722,12 +2722,123 @@ static void queue_drain_wakes_all_waiters_when_pending_tasks_are_removed(void) {
 }
 
 
+#if !defined(INDIGO_WINDOWS)
+static indigo_timer *cycle_timers[3];
+static atomic_int cycle_entered, cycle_finished, cycle_deferred, cycle_failed;
+static bool cycle_all;
+
+static void cycle_callback(indigo_device *device, void *data) {
+	int index = *(int *)data;
+	if (!indigo_reschedule_timer(device, 60, cycle_timers + index)) {
+		atomic_fetch_add(&cycle_failed, 1);
+	}
+	atomic_fetch_add(&cycle_entered, 1);
+	if (!drain_test_wait(&cycle_entered, 3)) {
+		atomic_fetch_add(&cycle_failed, 1);
+	}
+	if (!indigo_cancel_timer_sync(device, cycle_timers + (index + 1) % 3)) {
+		atomic_fetch_add(&cycle_deferred, 1);
+	}
+	atomic_fetch_add(&cycle_finished, 1);
+}
+
+static void child_timer_cycle(void) {
+	indigo_device_context context = { 0 };
+	indigo_device device = make_test_device(&context);
+	int indexes[] = { 0, 1, 2 };
+	for (int i = 0; i < 3; i++) {
+		ASSERT_TRUE(indigo_set_timer_with_data(&device, 0, cycle_callback, cycle_timers + i, indexes + i));
+	}
+	ASSERT_TRUE(drain_test_wait(&cycle_finished, 3));
+	ASSERT_EQ_INT(0, atomic_load(&cycle_failed));
+	ASSERT_EQ_INT(1, atomic_load(&cycle_deferred));
+	indigo_cancel_all_timers(&device);
+	for (int i = 0; i < 3; i++) {
+		ASSERT_TRUE(cycle_timers[i] == NULL);
+	}
+	ASSERT_TRUE(context.timers == NULL);
+	destroy_test_device(&context);
+}
+
+static void cycle_mutex_holder(indigo_device *device) {
+	atomic_store(&cycle_entered, 1);
+	if (!drain_test_wait(&cycle_entered, 2)) {
+		atomic_fetch_add(&cycle_failed, 1);
+	}
+	if (cycle_all) {
+		indigo_cancel_all_timers(device);
+	} else if (indigo_cancel_timer_sync(device, cycle_timers + 1)) {
+		atomic_fetch_add(&cycle_failed, 1);
+	}
+	atomic_fetch_add(&cycle_finished, 1);
+}
+
+static void cycle_mutex_waiter(indigo_device *device) {
+	atomic_fetch_add(&cycle_finished, 1);
+}
+
+static void cycle_marker(indigo_device *device) {
+	atomic_store(&cycle_entered, 2);
+}
+
+static void child_timer_mutex(void) {
+	indigo_device_context context = { 0 };
+	indigo_device device = make_test_device(&context);
+	ASSERT_TRUE(indigo_set_timer_with_mutex(&device, 0, cycle_mutex_holder, cycle_timers, &context.device_mutex));
+	ASSERT_TRUE(drain_test_wait(&cycle_entered, 1));
+	ASSERT_TRUE(indigo_set_timer_with_mutex(&device, 0, cycle_mutex_waiter, cycle_timers + 1, &context.device_mutex));
+	// A later deadline proves the scheduler has dispatched the blocked worker.
+	ASSERT_TRUE(indigo_set_timer(&device, 0, cycle_marker, cycle_timers + 2));
+	ASSERT_TRUE(drain_test_wait(&cycle_finished, 2));
+	indigo_cancel_all_timers(&device);
+	ASSERT_EQ_INT(0, atomic_load(&cycle_failed));
+	ASSERT_TRUE(context.timers == NULL);
+	destroy_test_device(&context);
+}
+
+static void child_priority_progress(void) {
+	reset_state();
+	indigo_device_context context = { 0 };
+	indigo_device device = make_test_device(&context);
+	indigo_queue *queue = indigo_queue_create(&device);
+	int indexes[65];
+	indigo_queue_add(queue, &device, 0, 0, queue_barrier_callback, NULL);
+	ASSERT_TRUE(wait_for_flag(&state.callback_started));
+	for (int i = 0; i <= 64; i++) {
+		indexes[i] = i;
+		indigo_queue_add_with_data(queue, &device, i ? 1 : -1, 0, queue_data_callback, indexes + i, NULL);
+	}
+	pthread_mutex_lock(&state.mutex);
+	state.callback_finished = true;
+	pthread_cond_broadcast(&state.cond);
+	pthread_mutex_unlock(&state.mutex);
+	ASSERT_TRUE(indigo_queue_drain(queue));
+	ASSERT_EQ_INT(65, state.sequence_count);
+	for (int i = 0; i < 65; i++) {
+		ASSERT_EQ_INT((i + 1) % 65, state.sequence[i]);
+	}
+	indigo_queue_delete(&queue);
+	destroy_test_device(&context);
+	destroy_state();
+}
+
+static void timer_dependency_progress(void) {
+	assert_child_exits_without_deadlock(child_timer_cycle);
+	cycle_all = false;
+	assert_child_exits_without_deadlock(child_timer_mutex);
+	cycle_all = true;
+	assert_child_exits_without_deadlock(child_timer_mutex);
+	assert_child_exits_without_deadlock(child_priority_progress);
+}
+#endif
+
 int main(void) {
 	indigo_set_log_level(INDIGO_LOG_PLAIN);
 	const indigo_test_case tests[] = {
 		{ "queue_drain_waits_for_running_pending_and_followup_tasks", queue_drain_waits_for_running_pending_and_followup_tasks },
 		{ "queue_drain_wakes_all_waiters_when_pending_tasks_are_removed", queue_drain_wakes_all_waiters_when_pending_tasks_are_removed },
 #if !defined(INDIGO_WINDOWS)
+		{ "timer_dependency_progress", timer_dependency_progress },
 		{ "monotonic_clock_is_not_the_time_of_day", monotonic_clock_is_not_the_time_of_day },
 #endif
 		{ "delay_to_time_handles_zero_and_orders_positive_delays", delay_to_time_handles_zero_and_orders_positive_delays },

@@ -1,7 +1,7 @@
 import Std
 
 /-! indigo_guider_resist_switch_push and ..._response. Rat models exact
-finite inputs and arithmetic, including the two opposite sum orders.
+finite inputs and arithmetic, assuming exact signs of the two expansions.
 Side is encoded as -1, 0 or 1. -/
 namespace Resist
 abbrev History := List Rat
@@ -54,7 +54,7 @@ def respond (h : History) (s : Int) (m t gain : Rat) : History × Int × Rat :=
   | none => (h,s,0)
   | some d =>
     if mag d < m then (h,s,0)
-    else if fast s d t then (reset h.length d, decideSide (reset h.length d) 0 m d gain)
+    else if fast s d t then (reset h.length d, sign d, -gain*d)
     else (h,decideSide h s m d gain)
 
 theorem invariant (h : History) (s : Int) (m t gain : Rat) (ok : valid h s) :
@@ -62,7 +62,7 @@ theorem invariant (h : History) (s : Int) (m t gain : Rat) (ok : valid h s) :
     valid r.1 r.2.1 ∧ r.1.length = h.length := by
   have len : ∀ n d, (reset n d).length = n := by simp [reset]; intros; omega
   unfold valid respond at *
-  split <;> grind [decideSide]
+  split <;> grind [decideSide, sign]
 
 theorem below_min (h : History) (s : Int) (m t gain d : Rat) (last : h.getLast? = some d)
     (small : mag d < m) : respond h s m t gain = (h,s,0) := by
@@ -90,18 +90,18 @@ theorem change_side (h : History) (s : Int) (m d gain : Rat) (change : reconside
   unfold decideSide
   grind
 
-theorem short_fast (d m gain : Rat) (n : Nat) (short : n ≤ 3) :
-    decideSide (reset n d) 0 m d gain = (0,0) := by
-  apply veto _ _ _ _ _ (.inl rfl)
-  left
-  simp [reset]; omega
+/-- The C comparison avoids both rounded magnitudes and multiplication. -/
+theorem trend_signs (new old : Rat) :
+    (sign (new-old) ≠ 0 ∧ sign (new-old) = sign (new+old)) ↔ mag old < mag new := by
+  unfold sign mag
+  grind
 
-theorem long_fast (d m gain : Rat) (hm : 0 ≤ m) (strong : m < mag d)
-    (n : Nat) (len : 4 ≤ n ∧ n ≤ 10) :
-    decideSide (reset n d) 0 m d gain = (sign d, -gain*d) := by
-  have lens : n = 4 ∨ n = 5 ∨ n = 6 ∨ n = 7 ∨ n = 8 ∨ n = 9 ∨ n = 10 := by omega
-  rcases lens with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    simp [decideSide, reconsider, reset, votes, vote, worsening, sign, mag, List.replicate_succ] at * <;> grind
+/-- A fast reversal overrides voting and trend at every history length,
+including the drift exactly at min_move. -/
+theorem immediate (h : History) (s : Int) (m t gain d : Rat)
+    (last : h.getLast? = some d) (eligible : m ≤ mag d) (override : fast s d t) :
+    respond h s m t gain = (reset h.length d, sign d, -gain*d) := by
+  simp [respond, last, override, Rat.not_lt.mpr eligible]
 
 theorem direction (h : History) (s : Int) (m t gain d : Rat) (last : h.getLast? = some d)
     (hg : 0 ≤ gain) :
@@ -125,24 +125,5 @@ theorem equal_established (h : History) (s : Int) (m t gain d : Rat)
     (side : s ≠ 0) (tie : votes h m = 0) :
     respond h s m t gain = (h,s,-gain*d) := by
   simp [respond,last,fast,same,eq,decideSide,reconsider,tie,side]
-
-theorem fast_equal_min (d m gain : Rat) (hm : 0 ≤ m) (eq : mag d = m) (n : Nat) :
-    decideSide (reset n d) 0 m d gain = (0,0) := by
-  have none (x : Rat) (h : mag x ≤ m) (i : Nat) :
-      votes (List.replicate i x) m = 0 := by
-    induction i with
-    | zero => simp [votes]
-    | succ i ih =>
-      unfold votes at *
-      rw [List.replicate_succ,List.map_cons,List.sum_cons,ih]
-      unfold vote
-      grind
-  have z := none 0 (by simp [mag]; grind) (n-min 3 n)
-  have f := none d (by grind) (min 3 n)
-  apply veto _ _ _ _ _ (.inl rfl)
-  right; left
-  unfold votes at *
-  rw [reset, List.map_append, List.sum_append, z, f]
-  decide
 
 end Resist
