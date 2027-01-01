@@ -629,7 +629,7 @@
 											<b class="text-truncate">{{row.name}}</b><span class="scheduler-muted">{{row.run}}</span>
 										</div>
 										<div v-else :class="row.detail != '' ? 'text-truncate' : 'scheduler-status-text scheduler-muted'" :title="row.text">{{row.text}}</div>
-										<div v-if="row.detail != ''" class="scheduler-status-detail scheduler-muted text-truncate" :title="row.detail">{{row.detail}}</div>
+										<div v-if="row.detail != ''" class="scheduler-status-detail scheduler-muted text-truncate" :title="row.detailTip || row.detail">{{row.detail}}</div>
 									</div>
 								</div>
 								<div class="d-flex flex-wrap gap-1 p-1 scheduler-buttons scheduler-commands">
@@ -1848,12 +1848,34 @@
 			return { name: row.NAME, run: row.ID, text: "", detail: detail };
 		}
 
+		/* The parts of a minute or more between start and end that no run takes, the runs [ start, end ] in any order */
+		function schedulerFreeTime(start, end, runs) {
+			var gaps = [];
+			runs = runs.slice().sort(function(a, b) { return a[0] - b[0] || a[1] - b[1]; });
+			runs.push([ end, end ]);
+			runs.forEach(function(run) {
+				var gapEnd = Math.min(run[0], end);
+				if (gapEnd - start >= 60) {
+					gaps.push([ start, gapEnd ]);
+				}
+				start = Math.max(start, run[1]);
+			});
+			return gaps;
+		}
+
+		/* The planned runs left, the night of the scheduler and the time in it that no run takes; the tip has the free parts, the sunset and the sunrise and the Moon */
 		function schedulerTonight() {
+			var tip = [ "The runs of the tasks and of the hooks left in the night plan and their time,\nthe night of the scheduler and the time left in it without a planned run" ];
 			if (schedulerProperty("AGENT_SCHEDULER_STATE") == null || schedulerProperty("AGENT_SCHEDULER_PLAN") == null) {
-				return { name: "", run: "", text: "–", detail: "" };
+				return { name: "", run: "", text: "–", detail: "", tip: tip[0] };
 			}
-			var runs = 0, hooks = 0, seconds = 0;
+			var runs = 0, hooks = 0, seconds = 0, taken = [];
 			schedulerRows("AGENT_SCHEDULER_PLAN").forEach(function(row) {
+				var start = schedulerSeconds(row.START), end = schedulerSeconds(row.END);
+				/* every run takes its time, also a running one and a hook */
+				if (start != null && end != null && end > start) {
+					taken.push([ start, end ]);
+				}
 				if (row.STATE != "PLANNED") {
 					return;
 				}
@@ -1862,7 +1884,6 @@
 				} else {
 					runs++;
 				}
-				var start = schedulerSeconds(row.START), end = schedulerSeconds(row.END);
 				if (start != null && end != null) {
 					seconds += end - start;
 				}
@@ -1874,16 +1895,61 @@
 			if (hooks > 0) {
 				counts.push(hooks + (hooks == 1 ? " hook" : " hooks"));
 			}
-			var sun = schedulerSunTimes();
 			var hm = function(t) { return new Date(t * 1000).toISOString().substring(11, 16); };
-			return { name: "", run: "", text: counts.length > 0 ? counts.join(", ") + " planned, " + schedulerDuration(Math.round(seconds / 60)) : "no runs planned", detail: sun != null ? "sunset " + hm(sun.sunset) + ", sunrise " + hm(sun.sunrise) + " UTC" : "–" };
+			/* in the far north and south the next night can be days away, or end after days */
+			var now = schedulerView.minute * 60, far = now + 24 * 3600;
+			var when = function(t) { return (t > far ? new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) + " " : "") + hm(t); };
+			/* the agent gives its night with the night limit and the offsets of the night hooks in it */
+			var night = schedulerNight();
+			var dusk = night != null ? schedulerSeconds(night.dusk) || 0 : 0, dawn = night != null ? schedulerSeconds(night.dawn) || 0 : 0;
+			var detail = "";
+			if (dusk > far) {
+				detail = "no night until " + when(dusk) + " UTC";
+			} else if (dusk && dawn) {
+				detail = "night " + hm(dusk) + " – " + when(dawn) + " UTC";
+			} else if (dusk) {
+				detail = "night from " + hm(dusk) + " UTC";
+			} else if (dawn) {
+				detail = "night until " + when(dawn) + " UTC";
+			}
+			if (dawn > now && dusk <= far) {
+				var free = 0, gaps = [];
+				schedulerFreeTime(Math.max(now, dusk), dawn, taken).forEach(function(gap) {
+					free += gap[1] - gap[0];
+					gaps.push(hm(gap[0]) + " – " + hm(gap[1]) + " (" + schedulerDuration(Math.round((gap[1] - gap[0]) / 60)) + ")");
+				});
+				detail += free > 0 ? ", " + schedulerDuration(Math.round(free / 60)) + " free" : ", no free time";
+				if (free > 0) {
+					tip.push("Free: " + gaps.join(", ") + " UTC");
+				}
+			}
+			var site = schedulerSite();
+			if (site != null) {
+				if (night != null && !dusk && !dawn) {
+					/* the Sun does not cross the night limit */
+					var on = function(item) {
+						var found = schedulerItem("AGENT_SCHEDULER_NIGHT", item);
+						return found != null && found.value == true;
+					};
+					var civil = on("CIVIL"), astronomical = on("ASTRONOMICAL");
+					detail = schedulerSunAltitude(now, site) < (civil ? -6 : astronomical ? -18 : -12) ? "night all day" : "no night at the " + (civil ? "civil" : astronomical ? "astronomical" : "nautical") + " limit";
+				}
+				/* with the Sun down or up all day the window of the chart has no sunset and no sunrise in it */
+				var sun = schedulerSunTimes();
+				if (sun != null) {
+					tip.push("Sunset " + hm(sun.sunset) + ", sunrise " + hm(sun.sunrise) + " UTC");
+				}
+				tip.push("Moon " + schedulerMoonIllumination(now).toFixed(0) + "% illuminated");
+			}
+			detail = detail != "" ? detail : "–";
+			return { name: "", run: "", text: counts.length > 0 ? counts.join(", ") + " planned, " + schedulerDuration(Math.round(seconds / 60)) : "no runs planned", detail: detail, tip: tip.join("\n"), detailTip: detail + "\n" + tip.join("\n") };
 		}
 
 		function schedulerStatus() {
 			return [
 				Object.assign({ label: "Now", tip: "The running run, its times in UTC and the time left, or why nothing runs" }, schedulerNow()),
 				Object.assign({ label: "Next", tip: "The next run of the night plan, its times in UTC and when it starts" }, schedulerNext()),
-				Object.assign({ label: "Tonight", tip: "The runs of the tasks and of the hooks left in the night plan and their time, the sunset and the sunrise at the site" }, schedulerTonight())
+				Object.assign({ label: "Tonight" }, schedulerTonight())
 			];
 		}
 
@@ -4230,6 +4296,13 @@
 			var moon = schedulerMoon(t);
 			var geocentric = schedulerAltitude(moon.ra, moon.dec, t, site);
 			return geocentric - moon.parallax * Math.cos(geocentric * schedulerDeg);
+		}
+
+		/* The illuminated part of the disk of the Moon in percent */
+		function schedulerMoonIllumination(t) {
+			var sun = schedulerSun(t), moon = schedulerMoon(t);
+			var cosElongation = Math.sin(sun.dec * schedulerDeg) * Math.sin(moon.dec * schedulerDeg) + Math.cos(sun.dec * schedulerDeg) * Math.cos(moon.dec * schedulerDeg) * Math.cos((sun.ra - moon.ra) * 15 * schedulerDeg);
+			return 50 * (1 - cosElongation);
 		}
 
 		/* From an hour before sunset to an hour after sunrise, in whole hours */

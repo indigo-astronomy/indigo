@@ -741,6 +741,7 @@ function panelFixture(plan, current = '', reason = '', state = 'Busy') {
 		assert.ok(row.tip);
 		return [ row.name, row.run, row.text, row.detail ];
 	};
+	f.tip = label => f.js.schedulerStatus().find(row => row.label === label).tip;
 	return f;
 }
 
@@ -781,7 +782,7 @@ test('Next is the first planned run, also of a hook, with the date when it is no
 	assert.equal(f.row('Next')[3], '17 Dec 05:00 – 06:00 UTC, in 9h 51m');
 });
 
-test('Tonight counts the runs of the tasks and of the hooks left in the plan apart and gives the sunset and the sunrise', () => {
+test('Tonight counts the runs of the tasks and of the hooks left in the plan apart, the sunset, the sunrise and the Moon are in its tip', () => {
 	const run = planRow('#86.1', 'NGC1647', '2026-12-16T20:04:00Z', '2026-12-16T22:12:00Z');
 	const urgent = planRow('#7.1', 'SN', '2026-12-16T23:00:00Z', '2026-12-16T23:30:00Z', 'PLANNED', 'urgent');
 	const hook = planRow('#6.4', 'Morning', '2026-12-17T05:10:00Z', '2026-12-17T05:12:00Z', 'PLANNED', 'hook');
@@ -791,15 +792,86 @@ test('Tonight counts the runs of the tasks and of the hooks left in the plan apa
 	assert.equal(planned(hook, hook), '2 hooks planned, 4m');
 	assert.equal(planned(M74), 'no runs planned');
 	const f = panelFixture([ run ]);
-	const [ , sunset, sunrise ] = /^sunset (\d\d:\d\d), sunrise (\d\d:\d\d) UTC$/.exec(f.row('Tonight')[3]);
+	// without the night of the agent the second line is not known
+	assert.equal(f.row('Tonight')[3], '–');
+	const [ , sunset, sunrise ] = /\nSunset (\d\d:\d\d), sunrise (\d\d:\d\d) UTC\n/.exec(f.tip('Tonight'));
 	// Bratislava, 16 and 17 December: 14:58 and 06:37 UTC by the NOAA equations, the upper limb at the refracted horizon
 	assert.ok(Math.abs(Date.parse(`2026-12-16T${sunset}:00Z`) - Date.parse('2026-12-16T14:58:00Z')) <= 2 * 60000, sunset);
 	assert.ok(Math.abs(Date.parse(`2026-12-17T${sunrise}:00Z`) - Date.parse('2026-12-17T06:37:00Z')) <= 2 * 60000, sunrise);
-	// the polar night has neither, as an unknown site
+	assert.match(f.tip('Tonight'), /^The runs of the tasks and of the hooks left in the night plan and their time,\nthe night of the scheduler and the time left in it without a planned run\n/);
+	assert.match(f.tip('Tonight'), /\nMoon \d+% illuminated$/);
+	// the polar night has neither
 	f.publish('Mount Agent', 'GEOGRAPHIC_COORDINATES', { LATITUDE: 80, LONGITUDE: 17.1, ELEVATION: 0 });
-	assert.equal(f.row('Tonight')[3], '–');
+	assert.doesNotMatch(f.tip('Tonight'), /Sunset/);
+	assert.match(f.tip('Tonight'), /\nMoon \d+% illuminated$/);
+	// nor the Moon without a site
 	delete f.devices['Mount Agent'];
 	assert.deepEqual(f.row('Tonight'), [ '', '', '1 run planned, 2h 08m', '–' ]);
+	assert.doesNotMatch(f.tip('Tonight'), /Sunset|Moon/);
+});
+
+test('Tonight gives the night of the scheduler and the time in it that no run takes', () => {
+	const f = panelFixture([]);
+	const now = Date.parse(NOW) / 1000, hour = 3600, day = 24 * hour;
+	const iso = t => t ? new Date(t * 1000).toISOString().replace('.000Z', 'Z') : '-';
+	const hm = t => new Date(t * 1000).toISOString().substring(11, 16);
+	const at = (start, end, state = 'PLANNED', kind = 'task') => planRow('#1.1', 'M31', iso(start), iso(end), state, kind);
+	const night = (dusk, dawn) => `2026-12-16 | dusk ${iso(dusk)} | dawn ${iso(dawn)} | plan end ${iso(now + day)}`;
+	const shown = (text, rows = []) => {
+		f.agent('AGENT_SCHEDULER_PLAN', { HEADER: ROW, NIGHT: text, ENTRIES: rows.join('\n') });
+		return f.row('Tonight')[3];
+	};
+	const detailTip = () => f.js.schedulerStatus().find(row => row.label === 'Tonight').detailTip;
+	assert.equal(shown(''), '–');
+	// before the night all of it is free
+	let dusk = now + 2 * hour;
+	const dawn = now + 12 * hour;
+	assert.equal(shown(night(dusk, dawn)), `night ${hm(dusk)} – ${hm(dawn)} UTC, 10h 00m free`);
+	// a run before the dusk and one over the dawn take only their part of the night, runs over each other take it once
+	assert.equal(shown(night(dusk, dawn), [ at(now + hour, now + 3 * hour), at(now + 5 * hour, now + 7 * hour), at(now + 6 * hour, now + 8 * hour, 'PLANNED', 'hook'), at(now + 11 * hour, now + 13 * hour) ]), `night ${hm(dusk)} – ${hm(dawn)} UTC, 5h 00m free`);
+	assert.ok(f.tip('Tonight').includes(`\nFree: ${hm(now + 3 * hour)} – ${hm(now + 5 * hour)} (2h 00m), ${hm(now + 8 * hour)} – ${hm(now + 11 * hour)} (3h 00m) UTC\n`), f.tip('Tonight'));
+	assert.equal(f.row('Tonight')[2], '3 runs, 1 hook planned, 8h 00m');
+	// the tip is also on the second line, after its text
+	assert.equal(detailTip(), f.row('Tonight')[3] + '\n' + f.tip('Tonight'));
+	// in the night the time before now is gone, the running run takes its time; gaps under a minute are not free
+	dusk = now - 3 * hour;
+	assert.equal(shown(night(dusk, dawn), [ at(now - hour, now + hour, 'RUNNING'), at(now + hour + 30, now + 10 * hour) ]), `night ${hm(dusk)} – ${hm(dawn)} UTC, 2h 00m free`);
+	assert.equal(shown(night(dusk, dawn), [ at(now - hour, dawn, 'RUNNING') ]), `night ${hm(dusk)} – ${hm(dawn)} UTC, no free time`);
+	assert.doesNotMatch(f.tip('Tonight'), /Free: /);
+	// a night that is over, and one without a start or an end
+	assert.equal(shown(night(dusk, now - hour)), `night ${hm(dusk)} – ${hm(now - hour)} UTC`);
+	assert.equal(shown(night(dusk, 0)), `night from ${hm(dusk)} UTC`);
+	assert.equal(shown(night(0, dawn)), `night until ${hm(dawn)} UTC, 12h 00m free`);
+	// a night far away, or one that ends after more than a day, has its date
+	assert.equal(shown(night(now + 9 * day, now + 9 * day + hour)), `no night until 25 Dec ${hm(now + 9 * day)} UTC`);
+	assert.equal(shown(night(dusk, now + 2 * day)), `night ${hm(dusk)} – 18 Dec ${hm(now + 2 * day)} UTC, 48h 00m free`);
+	// at the poles the Sun does not cross the night limit in a day: in December it is up at the south pole and down at the north pole
+	delete f.devices['Mount Agent'];
+	assert.equal(shown(night(0, 0)), '–');
+	f.publish('Mount Agent', 'GEOGRAPHIC_COORDINATES', { LATITUDE: -90, LONGITUDE: 0, ELEVATION: 0 });
+	assert.equal(f.row('Tonight')[3], 'no night at the nautical limit');
+	assert.match(f.tip('Tonight'), /\nMoon \d+% illuminated$/);
+	assert.doesNotMatch(f.tip('Tonight'), /Sunset/);
+	f.publish('Mount Agent', 'GEOGRAPHIC_COORDINATES', { LATITUDE: 90, LONGITUDE: 0, ELEVATION: 0 });
+	assert.equal(f.row('Tonight')[3], 'night all day');
+	// the limit of the agent decides: at the local noon of 76.5 degrees north the Sun is about 10 degrees below the horizon
+	f.publish('Mount Agent', 'GEOGRAPHIC_COORDINATES', { LATITUDE: 76.5, LONGITUDE: -107.25, ELEVATION: 0 });
+	const altitude = f.js.schedulerSunAltitude(now, { latitude: 76.5, longitude: -107.25 });
+	assert.ok(altitude > -12 && altitude < -6, String(altitude));
+	f.agent('AGENT_SCHEDULER_NIGHT', { CIVIL: true, NAUTICAL: false, ASTRONOMICAL: false });
+	assert.equal(f.row('Tonight')[3], 'night all day');
+	f.agent('AGENT_SCHEDULER_NIGHT', { CIVIL: false, NAUTICAL: false, ASTRONOMICAL: true });
+	assert.equal(f.row('Tonight')[3], 'no night at the astronomical limit');
+	f.agent('AGENT_SCHEDULER_NIGHT', { CIVIL: false, NAUTICAL: true, ASTRONOMICAL: false });
+	assert.equal(f.row('Tonight')[3], 'no night at the nautical limit');
+});
+
+test('the illumination of the Moon follows its phase', () => {
+	const moon = time => js.schedulerMoonIllumination(Date.parse(time) / 1000);
+	// the new Moon of 2026-08-12 (a solar eclipse), the full Moon of 2026-08-28 and the quarter between them
+	assert.ok(moon('2026-08-12T17:00:00Z') < 0.5, String(moon('2026-08-12T17:00:00Z')));
+	assert.ok(moon('2026-08-28T04:00:00Z') > 99.5, String(moon('2026-08-28T04:00:00Z')));
+	assert.ok(Math.abs(moon('2026-08-20T03:00:00Z') - 50) < 2, String(moon('2026-08-20T03:00:00Z')));
 });
 
 test('the times of the panel follow the clock without a property change', () => {
