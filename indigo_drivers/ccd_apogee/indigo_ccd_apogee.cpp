@@ -24,7 +24,7 @@
  \file indigo_ccd_apogee.cpp
  */
 
-#define DRIVER_VERSION 0x0200000C
+#define DRIVER_VERSION 0x0200000D
 #define DRIVER_NAME	   "indigo_ccd_apogee"
 
 #include <stdlib.h>
@@ -1108,7 +1108,7 @@ static void ethernet_connect_callback(indigo_device *device) {
 			CONNECTION_PROPERTY->state = INDIGO_BUSY_STATE;
 			indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 			snprintf(message, 1024, "Probing for cameras in %s. This may take some time...", DEVICE_PORT_ITEM->text.value);
-			indigo_update_property(device, CONNECTION_PROPERTY, message);
+			indigo_update_property(device, CONNECTION_PROPERTY, "%s", message);
 			CONNECTION_PROPERTY->state = INDIGO_OK_STATE;
 			device->is_connected = true;
 			message[0] = '\0';

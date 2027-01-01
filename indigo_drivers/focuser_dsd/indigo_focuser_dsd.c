@@ -40,7 +40,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000018
+#define DRIVER_VERSION       0x03000019
 #define DRIVER_NAME          "indigo_focuser_dsd"
 #define DRIVER_LABEL         "Deep Sky Dad Focuser"
 #define FOCUSER_DEVICE_NAME  "Focuser DSD AF"
@@ -369,7 +369,7 @@ static void dsd_start_failed(indigo_device *device) {
 	FOCUSER_POSITION_ITEM->number.value = PRIVATE_DATA->current_position;
 	FOCUSER_STEPS_PROPERTY->state = FOCUSER_POSITION_PROPERTY->state = INDIGO_ALERT_STATE;
 	indigo_update_property(device, FOCUSER_STEPS_PROPERTY, NULL);
-	indigo_update_property(device, FOCUSER_POSITION_PROPERTY, *PRIVATE_DATA->refusal ? PRIVATE_DATA->refusal : NULL);
+	indigo_update_property(device, FOCUSER_POSITION_PROPERTY, *PRIVATE_DATA->refusal ? "%s" : NULL, PRIVATE_DATA->refusal);
 }
 
 static bool dsd_update_step_mode(indigo_device *device) {
@@ -451,7 +451,7 @@ static void dsd_compensate_focus(indigo_device *device, double new_temp) {
 		indigo_update_property(device, FOCUSER_POSITION_PROPERTY, NULL);
 	} else {
 		FOCUSER_POSITION_PROPERTY->state = INDIGO_ALERT_STATE;
-		indigo_update_property(device, FOCUSER_POSITION_PROPERTY, *PRIVATE_DATA->refusal ? PRIVATE_DATA->refusal : NULL);
+		indigo_update_property(device, FOCUSER_POSITION_PROPERTY, *PRIVATE_DATA->refusal ? "%s" : NULL, PRIVATE_DATA->refusal);
 	}
 }
 

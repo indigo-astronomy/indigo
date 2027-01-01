@@ -483,6 +483,20 @@ static void script_crud(void) {
 	indigo_release_property(p);
 }
 
+static void percent_sign_in_script_name(void) {
+	const char *names[] = { "Moon 50% dark", "100%% %d %x %5c" };
+	for (int i = 0; i < 2; i++) {
+		ASSERT_TRUE(add_script(names[i], "testValue = 1;"));
+		indigo_property *p = snapshot(AGENT, "AGENT_SCRIPTING_SCRIPT_0");
+		ASSERT_TRUE(p != NULL);
+		ASSERT_STREQ(names[i], p->label);
+		ASSERT_STREQ(names[i], p->items[0].text.value);
+		indigo_release_property(p);
+		indigo_change_text_property_1(&observer, AGENT, DELETE, "NAME", "%s", names[i]);
+		ASSERT_TRUE(snapshot(AGENT, "AGENT_SCRIPTING_SCRIPT_0") == NULL);
+	}
+}
+
 static void empty_name_recovery(void) {
 	unsigned before = revision(ADD);
 	indigo_change_text_property_1(&observer, AGENT, ADD, "SCRIPT", "testValue = 5;");
@@ -1023,6 +1037,9 @@ static void logging_and_messages(void) {
 	ASSERT_TRUE(js("indigo_error('error-binding'); indigo_log('log-binding'); indigo_debug('debug-binding'); indigo_trace('trace-binding'); indigo_send_message('script-message');"));
 	ASSERT_TRUE(wait_counter(&message_count, 1));
 	ASSERT_TRUE(has_message("script-message"));
+	ASSERT_TRUE(js("indigo_send_message('Moon 50% dark %d');"));
+	ASSERT_TRUE(wait_counter(&message_count, 2));
+	ASSERT_TRUE(has_message("Moon 50% dark %d"));
 	ASSERT_TRUE(js("indigo_log_with_property('cached',indigo_devices['" PEER "'].PEER_TEXT); indigo_error_with_property('cached',indigo_devices['" PEER "'].PEER_BLOB);"));
 }
 
@@ -1128,6 +1145,7 @@ static const indigo_test_case tests[] = {
 	{ "repeated execution", repeated_execution },
 	{ "long script execution", long_script_execution },
 	{ "script create rename execute delete", script_crud },
+	{ "percent sign in script name", percent_sign_in_script_name },
 	{ "empty name recovery", empty_name_recovery },
 	{ "duplicate script recovery", duplicate_script_recovery },
 	{ "saved script failure recovery", saved_script_failure_recovery },

@@ -429,7 +429,7 @@ static void select_agent(indigo_device *device, agent_role role, indigo_property
 		return;
 	}
 	indigo_property *change = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_AGENTS_PROPERTY_NAME, AGENTS_GROUP, "Agents", INDIGO_OK_STATE, INDIGO_RW_PERM, 1);
-	indigo_init_text_item(change->items, role_item_names[role], role_item_labels[role], chosen);
+	indigo_init_text_item_raw(change->items, role_item_names[role], role_item_labels[role], chosen);
 	change_agents(device, change, config_reader, selector);
 	indigo_release_property(change);
 }

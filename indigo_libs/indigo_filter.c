@@ -1036,7 +1036,7 @@ indigo_result indigo_filter_update_property(indigo_client *client, indigo_device
 						agent_property->state = property->state;
 						agent_property->do_update = true;
 						if (agent_property->defined) {
-							indigo_update_property(device, agent_property, message);
+							indigo_update_property(device, agent_property, message ? "%s" : NULL, message);
 						}
 					}
 					return INDIGO_OK;

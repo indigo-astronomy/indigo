@@ -22,7 +22,7 @@ driver dsd {
 	label = "Deep Sky Dad Focuser";
 	author = "Rumen G. Bogdanovski <rumenastro@gmail.com>";
 	copyright = "Copyright (C) 2019-2026 Rumen G. Bogdanovski";
-	version = 24;
+	version = 25;
 	serial {
 		configurable_speed = true;
 	}
@@ -278,7 +278,7 @@ driver dsd {
 			FOCUSER_POSITION_ITEM->number.value = PRIVATE_DATA->current_position;
 			FOCUSER_STEPS_PROPERTY->state = FOCUSER_POSITION_PROPERTY->state = INDIGO_ALERT_STATE;
 			indigo_update_property(device, FOCUSER_STEPS_PROPERTY, NULL);
-			indigo_update_property(device, FOCUSER_POSITION_PROPERTY, *PRIVATE_DATA->refusal ? PRIVATE_DATA->refusal : NULL);
+			indigo_update_property(device, FOCUSER_POSITION_PROPERTY, *PRIVATE_DATA->refusal ? "%s" : NULL, PRIVATE_DATA->refusal);
 		}
 
 		static bool dsd_update_step_mode(indigo_device *device) {
@@ -360,7 +360,7 @@ driver dsd {
 				indigo_update_property(device, FOCUSER_POSITION_PROPERTY, NULL);
 			} else {
 				FOCUSER_POSITION_PROPERTY->state = INDIGO_ALERT_STATE;
-				indigo_update_property(device, FOCUSER_POSITION_PROPERTY, *PRIVATE_DATA->refusal ? PRIVATE_DATA->refusal : NULL);
+				indigo_update_property(device, FOCUSER_POSITION_PROPERTY, *PRIVATE_DATA->refusal ? "%s" : NULL, PRIVATE_DATA->refusal);
 			}
 		}
 

@@ -235,7 +235,7 @@ static indigo_alpaca_error alpaca_set_setswitchname(indigo_alpaca_device *device
 	char name[INDIGO_NAME_SIZE];
 	snprintf(name, sizeof(name), s->name_item, index + 1);
 	device->sw.nameset[s->names_index] = false;
-	indigo_change_text_property_1(indigo_agent_alpaca_client, device->indigo_device, s->names, name, value);
+	indigo_change_text_property_1_raw(indigo_agent_alpaca_client, device->indigo_device, s->names, name, value);
 	pthread_mutex_unlock(&device->mutex);
 	return indigo_alpaca_wait_for_bool(&device->sw.nameset[s->names_index], true, 30);
 }

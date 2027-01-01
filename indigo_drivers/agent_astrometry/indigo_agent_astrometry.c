@@ -23,7 +23,7 @@
  \file indigo_agent_astrometry.c
  */
 
-#define DRIVER_VERSION 0x02000027
+#define DRIVER_VERSION 0x02000028
 #define DRIVER_NAME	"indigo_agent_astrometry"
 
 #include <stdio.h>
@@ -221,7 +221,7 @@ static bool process_execution_line(indigo_device *device, char *line) {
 	double d1, d2;
 	char s[16];
 	if (strstr(line, "message:")) {
-		indigo_send_message(device, IDLE_PROPERTY, line + 9);
+		indigo_send_message(device, IDLE_PROPERTY, "%s", line + 9);
 	} else if (sscanf(line, "simplexy: nx=%d, ny=%d", &ASTROMETRY_DEVICE_PRIVATE_DATA->frame_width, &ASTROMETRY_DEVICE_PRIVATE_DATA->frame_height) == 2) {
 		ASTROMETRY_DEVICE_PRIVATE_DATA->frame_width *= AGENT_PLATESOLVER_HINTS_DOWNSAMPLE_ITEM->number.value;
 		ASTROMETRY_DEVICE_PRIVATE_DATA->frame_height *= AGENT_PLATESOLVER_HINTS_DOWNSAMPLE_ITEM->number.value;
@@ -1022,7 +1022,7 @@ static void sync_installed_indexes(indigo_device *device, char *dir, indigo_prop
 						remove_index_item_files(item->name);
 						item->sw.value = false;
 						property->state = INDIGO_ALERT_STATE;
-						indigo_update_property(device, property, download_message);
+						indigo_update_property(device, property, "%s", download_message);
 						goto done;
 					}
 
@@ -1056,7 +1056,7 @@ static void sync_installed_indexes(indigo_device *device, char *dir, indigo_prop
 					if (indigo_uni_is_readable(path)) {
 						if (!indigo_uni_remove(path)) {
 							property->state = INDIGO_ALERT_STATE;
-							indigo_update_property(device, property, strerror(errno));
+							indigo_update_property(device, property, "%s", strerror(errno));
 							goto done;
 						}
 						remove = true;

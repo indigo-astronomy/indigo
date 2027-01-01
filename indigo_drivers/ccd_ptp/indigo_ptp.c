@@ -1179,7 +1179,7 @@ bool ptp_open(indigo_device *device) {
 	}
 	delegate.openSemafor = nil;
 	if (delegate.error) {
-		indigo_send_message(device, ALERT_PROPERTY, [delegate.error cStringUsingEncoding:NSUTF8StringEncoding]);
+		indigo_send_message(device, ALERT_PROPERTY, "%s", [delegate.error cStringUsingEncoding:NSUTF8StringEncoding]);
 		PRIVATE_DATA->delegate = nil;
 		camera.delegate = nil;
 		return false;
@@ -1237,7 +1237,7 @@ bool ptp_transaction(indigo_device *device, uint16_t code, int count, uint32_t o
 		return false;
 	}
 	if (delegate.error) {
-		indigo_send_message(device, ALERT_PROPERTY, [delegate.error cStringUsingEncoding:NSUTF8StringEncoding]);
+		indigo_send_message(device, ALERT_PROPERTY, "%s", [delegate.error cStringUsingEncoding:NSUTF8StringEncoding]);
 		return false;
 	}
 	if (delegate.ptpResponse.length < (int)PTP_CONTAINER_HDR_SIZE || delegate.ptpResponse.length > sizeof(container)) {
@@ -1606,7 +1606,7 @@ bool ptp_update_property(indigo_device *device, ptp_property *property) {
 			if (property->count == 0) {
 				if (property->type == ptp_str_type) {
 					property->property = indigo_init_text_property(NULL, device->name, name, group, label, INDIGO_OK_STATE, perm, 1);
-					indigo_init_text_item(property->property->items, "VALUE", "Value", property->value.text.value);
+					indigo_init_text_item_raw(property->property->items, "VALUE", "Value", property->value.text.value);
 				} else {
 					property->property = indigo_init_number_property(NULL, device->name, name, group, label, INDIGO_OK_STATE, perm, 1);
 					indigo_init_number_item(property->property->items, "VALUE", "Value", property->value.number.min, property->value.number.max, property->value.number.step, property->value.number.value);

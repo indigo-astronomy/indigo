@@ -25,7 +25,7 @@
  \file indigo_agent_scripting.c
  */
 
-#define DRIVER_VERSION 0x03000021
+#define DRIVER_VERSION 0x03000022
 
 #define DRIVER_NAME	"indigo_agent_scripting"
 
@@ -308,7 +308,7 @@ static duk_ret_t trace_message(duk_context *ctx) {
 
 static void send_message_handler(indigo_device *device, void *data) {
 	char *message = (char *)data;
-	indigo_send_message(device, IDLE_PROPERTY, message);
+	indigo_send_message(device, IDLE_PROPERTY, "%s", message);
 	free(message);
 }
 
@@ -1384,7 +1384,7 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 			char name[INDIGO_NAME_SIZE];
 			snprintf(name, sizeof(name), AGENT_SCRIPTING_SCRIPT_PROPERTY_NAME, empty_slot);
 			indigo_property *script_property = AGENT_SCRIPTING_SCRIPT_PROPERTY(empty_slot) = indigo_init_text_property(NULL, device->name, name, SCRIPT_GROUP, AGENT_SCRIPTING_ADD_SCRIPT_NAME_ITEM->text.value, INDIGO_OK_STATE, INDIGO_RW_PERM, 2);
-			indigo_init_text_item(script_property->items + 0, AGENT_SCRIPTING_SCRIPT_NAME_ITEM_NAME, "Name", AGENT_SCRIPTING_ADD_SCRIPT_NAME_ITEM->text.value);
+			indigo_init_text_item_raw(script_property->items + 0, AGENT_SCRIPTING_SCRIPT_NAME_ITEM_NAME, "Name", AGENT_SCRIPTING_ADD_SCRIPT_NAME_ITEM->text.value);
 			indigo_init_text_item_raw(script_property->items + 1, AGENT_SCRIPTING_SCRIPT_ITEM_NAME, "Script", indigo_get_text_item_value(AGENT_SCRIPTING_ADD_SCRIPT_ITEM));
 			indigo_define_property(device, script_property, NULL);
 			int j = AGENT_SCRIPTING_EXECUTE_SCRIPT_PROPERTY->count;
