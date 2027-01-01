@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "ticket_id": "d73e6e78-9050-48c1-a22d-47ae912eb666",
-  "revision": 1,
+  "revision": 2,
   "title": "run_planner_simulators.py times out waiting for site when started between 00:00 and 12:00 UTC",
-  "description": "Symptom: the Planner simulator suite indigo_test/integration/run_planner_simulators.py intermittently fails at the start with \\\"timed out waiting for site\\\".\n\nCause (from source reading and a numeric calculation, the suite itself was not run): lines 252-256 round the longitude to 4 decimals and subtract 360 afterwards, which leaves floating-point noise, e.g. -46.84500000000003. The server serializes numbers with %.10g (indigo_dtoa() in indigo_libs/indigo_bus.c) and returns -46.845, so the exact == comparison never holds and the wait ends after 20 s. Evaluated for every second of a day, the comparison fails for 24064 of 43200 start times (56 %) between 00:00 and 12:00 UTC and for none between 12:00 and 24:00 UTC. run_scheduler_simulators.py does not subtract 360 and is not affected by this.\n\nProposed fix: round after the subtraction, longitude = round(longitude - 360, 4). Test-only change; no driver change and no driver version bump.\n\nAcceptance: the calculated longitude survives the %.10g round trip for every second of a day, and the suite passes the site step with a longitude that fails today, independently of the time of the run.",
+  "description": "Symptom: the Planner simulator suite indigo_test/integration/run_planner_simulators.py intermittently fails at the start with \"timed out waiting for site\".\n\nCause (from source reading and a numeric calculation, the suite itself was not run): lines 252-256 round the longitude to 4 decimals and subtract 360 afterwards, which leaves floating-point noise, e.g. -46.84500000000003. The server serializes numbers with %.10g (indigo_dtoa() in indigo_libs/indigo_bus.c) and returns -46.845, so the exact == comparison never holds and the wait ends after 20 s. Evaluated for every second of a day, the comparison fails for 24064 of 43200 start times (56 %) between 00:00 and 12:00 UTC and for none between 12:00 and 24:00 UTC. run_scheduler_simulators.py does not subtract 360 and is not affected by this.\n\nProposed fix: round after the subtraction, longitude = round(longitude - 360, 4). Test-only change; no driver change and no driver version bump.\n\nAcceptance: the calculated longitude survives the %.10g round trip for every second of a day, and the suite passes the site step with a longitude that fails today, independently of the time of the run.",
   "type": "bug",
   "discovered_at": null,
   "created_at": "2027-01-01T09:15:04.020171Z",
@@ -21,6 +21,14 @@
       "priority": "medium",
       "severity": "low",
       "profile": "simple"
+    },
+    {
+      "event_id": "dbd9bdcf-8866-4828-8e91-751d8d024186",
+      "event": "ticket/description_changed",
+      "at": "2027-01-01T09:15:09.826301Z",
+      "actor": "human/Peter Polakovic",
+      "previous_description": "Symptom: the Planner simulator suite indigo_test/integration/run_planner_simulators.py intermittently fails at the start with \\\"timed out waiting for site\\\".\n\nCause (from source reading and a numeric calculation, the suite itself was not run): lines 252-256 round the longitude to 4 decimals and subtract 360 afterwards, which leaves floating-point noise, e.g. -46.84500000000003. The server serializes numbers with %.10g (indigo_dtoa() in indigo_libs/indigo_bus.c) and returns -46.845, so the exact == comparison never holds and the wait ends after 20 s. Evaluated for every second of a day, the comparison fails for 24064 of 43200 start times (56 %) between 00:00 and 12:00 UTC and for none between 12:00 and 24:00 UTC. run_scheduler_simulators.py does not subtract 360 and is not affected by this.\n\nProposed fix: round after the subtraction, longitude = round(longitude - 360, 4). Test-only change; no driver change and no driver version bump.\n\nAcceptance: the calculated longitude survives the %.10g round trip for every second of a day, and the suite passes the site step with a longitude that fails today, independently of the time of the run.",
+      "description": "Symptom: the Planner simulator suite indigo_test/integration/run_planner_simulators.py intermittently fails at the start with \"timed out waiting for site\".\n\nCause (from source reading and a numeric calculation, the suite itself was not run): lines 252-256 round the longitude to 4 decimals and subtract 360 afterwards, which leaves floating-point noise, e.g. -46.84500000000003. The server serializes numbers with %.10g (indigo_dtoa() in indigo_libs/indigo_bus.c) and returns -46.845, so the exact == comparison never holds and the wait ends after 20 s. Evaluated for every second of a day, the comparison fails for 24064 of 43200 start times (56 %) between 00:00 and 12:00 UTC and for none between 12:00 and 24:00 UTC. run_scheduler_simulators.py does not subtract 360 and is not affected by this.\n\nProposed fix: round after the subtraction, longitude = round(longitude - 360, 4). Test-only change; no driver change and no driver version bump.\n\nAcceptance: the calculated longitude survives the %.10g round trip for every second of a day, and the suite passes the site step with a longitude that fails today, independently of the time of the run."
     }
   ],
   "closure": null,
@@ -57,7 +65,7 @@
     }
   },
   "journal": {
-    "entries": 1,
-    "sha256": "56e58f1acf58e2fccde65aa2e50ff96bc0d72ce770483b1a16d4a03c4ae3e3ad"
+    "entries": 2,
+    "sha256": "74519f3e983ab08e240f297baf6acc7091ef65811828105ab05471114ccbc3d0"
   }
 }
