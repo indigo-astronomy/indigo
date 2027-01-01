@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "d73e6e78-9050-48c1-a22d-47ae912eb666",
+  "revision": 1,
+  "title": "run_planner_simulators.py times out waiting for site when started between 00:00 and 12:00 UTC",
+  "description": "Symptom: the Planner simulator suite indigo_test/integration/run_planner_simulators.py intermittently fails at the start with \\\"timed out waiting for site\\\".\n\nCause (from source reading and a numeric calculation, the suite itself was not run): lines 252-256 round the longitude to 4 decimals and subtract 360 afterwards, which leaves floating-point noise, e.g. -46.84500000000003. The server serializes numbers with %.10g (indigo_dtoa() in indigo_libs/indigo_bus.c) and returns -46.845, so the exact == comparison never holds and the wait ends after 20 s. Evaluated for every second of a day, the comparison fails for 24064 of 43200 start times (56 %) between 00:00 and 12:00 UTC and for none between 12:00 and 24:00 UTC. run_scheduler_simulators.py does not subtract 360 and is not affected by this.\n\nProposed fix: round after the subtraction, longitude = round(longitude - 360, 4). Test-only change; no driver change and no driver version bump.\n\nAcceptance: the calculated longitude survives the %.10g round trip for every second of a day, and the suite passes the site step with a longitude that fails today, independently of the time of the run.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2027-01-01T09:15:04.020171Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "1837dc5b-7a10-411f-a453-5cc1218b1703",
+      "event": "ticket/created",
+      "at": "2027-01-01T09:15:04.021350Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2027-01-01T09:15:04.020171Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "56e58f1acf58e2fccde65aa2e50ff96bc0d72ce770483b1a16d4a03c4ae3e3ad"
+  }
+}
