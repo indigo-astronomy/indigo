@@ -40,7 +40,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000010
+#define DRIVER_VERSION       0x03000011
 #define DRIVER_NAME          "indigo_wheel_playerone"
 #define DRIVER_LABEL         "Player One Filter Wheel"
 #define WHEEL_DEVICE_NAME    "%s"
@@ -337,7 +337,7 @@ static indigo_result wheel_attach(indigo_device *device) {
 		if (X_CUSTOM_SUFFIX_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
-		indigo_init_text_item(X_CUSTOM_SUFFIX_ITEM, X_CUSTOM_SUFFIX_ITEM_NAME, "Suffix", PRIVATE_DATA->custom_suffix);
+		indigo_init_text_item(X_CUSTOM_SUFFIX_ITEM, X_CUSTOM_SUFFIX_ITEM_NAME, "Suffix", "%s", PRIVATE_DATA->custom_suffix);
 		INDIGO_DEVICE_ATTACH_LOG(DRIVER_NAME, device->name);
 		return wheel_enumerate_properties(device, NULL, NULL);
 	}

@@ -1895,6 +1895,27 @@ cleanup:
 	finish_test();
 }
 
+// Texts stored in the device are no printf format: as one, these texts stop the process when the focuser is attached.
+static void percent_sign_in_stored_texts(void) {
+	char buffer[INDIGO_VALUE_SIZE];
+	CHECK(start_driver(1));
+	usb_event(0, false);
+	CHECK(wait_count(&attached, 0));
+	pthread_mutex_lock(&sdk_mutex);
+	snprintf(fakes[0].friendly, sizeof(fakes[0].friendly), "%s", "%n%n%n%n");
+	snprintf(fakes[0].bluetooth, sizeof(fakes[0].bluetooth), "%s", "%n%n%n%n");
+	pthread_mutex_unlock(&sdk_mutex);
+	usb_event(0, true);
+	CHECK(wait_count(&attached, 1));
+	CHECK(connect_and_wait_position(0));
+	text(0, CUSTOM_SUFFIX_NAME, "SUFFIX", buffer);
+	CHECK_STR("%n%n%n%n", buffer);
+	text(0, BLUETOOTH_NAME_NAME, "BLUETOOTH_NAME", buffer);
+	CHECK_STR("%n%n%n%n", buffer);
+cleanup:
+	finish_test();
+}
+
 static void factory_reset(void) {
 	char buffer[INDIGO_VALUE_SIZE];
 	CHECK(start_driver(1));
@@ -2825,6 +2846,7 @@ int main(int argc, char **argv) {
 		{ "refusal_keeps_queued_move_pending", refusal_keeps_queued_move_pending },
 		{ "settings_config_writes", settings_config_writes },
 		{ "suffix_and_bluetooth_name", suffix_and_bluetooth_name },
+		{ "percent_sign_in_stored_texts", percent_sign_in_stored_texts },
 		{ "factory_reset", factory_reset },
 		{ "mode_and_compensation_settings", mode_and_compensation_settings },
 		{ "temperature_sources", temperature_sources },

@@ -748,6 +748,21 @@ static void calibration(void) {
 	finish_motion(1);
 }
 
+// A suffix stored in the device is no printf format: as one, this suffix stops the process when the wheel is attached.
+static void percent_sign_in_stored_suffix(void) {
+	atomic_store(&wheels[0].visible, false);
+	usb_event(0, false);
+	ASSERT_TRUE(wait_count(&attached, 0));
+	strcpy(wheels[0].suffix, "%n%n%n%n");
+	atomic_store(&wheels[0].visible, true);
+	usb_event(0, true);
+	ASSERT_TRUE(wait_count(&attached, 1));
+	ASSERT_TRUE(connect_wheel(0, true));
+	indigo_property *property = snapshot(0, SUFFIX_PROPERTY);
+	ASSERT_STREQ("%n%n%n%n", property->items[0].text.value);
+	indigo_release_property(property);
+}
+
 static void suffix_and_reset(void) {
 	ASSERT_TRUE(connect_wheel(0, true));
 	const char *values[] = { "", "a", "1234567890123456789012345678901", "12345678901234567890123456789012" };
@@ -1159,6 +1174,7 @@ int main(void) {
 		{ "movement states and failures", movement },
 		{ "calibration and conflicting requests", calibration },
 		{ "suffix boundaries and reset readback", suffix_and_reset },
+		{ "percent sign in stored suffix", percent_sign_in_stored_suffix },
 		{ "suffix request survives a factory reset", suffix_request_survives_factory_reset },
 		{ "slot request survives a factory reset", slot_request_survives_factory_reset },
 		{ "slot request made while a calibration starts", slot_request_during_calibration_start },

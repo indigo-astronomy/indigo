@@ -727,6 +727,21 @@ static void reset_workflows(void) {
 	ASSERT_EQ_INT(INDIGO_OK_STATE, state(0, RESET_PROPERTY));
 }
 
+// A suffix stored in the device is no printf format: as one, this suffix stops the process when the wheel is attached.
+static void percent_sign_in_stored_suffix(void) {
+	atomic_store(&wheels[0].visible, false);
+	usb_event(0, false);
+	ASSERT_TRUE(wait_count(&attached, 0));
+	strcpy(wheels[0].suffix, "%n%n%n%n");
+	atomic_store(&wheels[0].visible, true);
+	usb_event(0, true);
+	ASSERT_TRUE(wait_count(&attached, 1));
+	ASSERT_TRUE(connect_wheel(0, true));
+	indigo_property *property = snapshot(0, SUFFIX_PROPERTY);
+	ASSERT_STREQ("%n%n%n%n", property->items[0].text.value);
+	indigo_release_property(property);
+}
+
 static void suffix_workflows(void) {
 	ASSERT_TRUE(connect_wheel(0, true));
 	const char *values[] = { "x", "123456789012345678901234", "" };
@@ -975,6 +990,7 @@ int main(void) {
 		{ "endless ordinary move ends at the deadline", endless_move_ends_at_the_deadline },
 		{ "reset no-op, busy rejection, failure and disconnect", reset_workflows },
 		{ "suffix boundaries, failures, reconnect and replug", suffix_workflows },
+		{ "percent sign in stored suffix", percent_sign_in_stored_suffix },
 		{ "five wheels, reversed enumeration, capacity and unplug", hotplug_and_identity },
 		{ "simultaneous arrivals and SDK-based removal identity", simultaneous_arrivals_and_sdk_removal },
 		{ "discovery errors, attach retry and malformed naming", discovery_failures_and_naming },

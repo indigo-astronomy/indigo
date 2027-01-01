@@ -41,7 +41,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000029
+#define DRIVER_VERSION       0x0300002A
 #define DRIVER_NAME          "indigo_focuser_asi"
 #define DRIVER_LABEL         "ZWO ASI Focuser"
 #define FOCUSER_DEVICE_NAME  "%s"
@@ -899,7 +899,7 @@ static indigo_result focuser_attach(indigo_device *device) {
 		if (EAF_CUSTOM_SUFFIX_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
-		indigo_init_text_item(EAF_CUSTOM_SUFFIX_ITEM, EAF_CUSTOM_SUFFIX_ITEM_NAME, "Suffix", PRIVATE_DATA->custom_suffix);
+		indigo_init_text_item(EAF_CUSTOM_SUFFIX_ITEM, EAF_CUSTOM_SUFFIX_ITEM_NAME, "Suffix", "%s", PRIVATE_DATA->custom_suffix);
 		EAF_BATTERY_INFO_PROPERTY = indigo_init_number_property(NULL, device->name, EAF_BATTERY_INFO_PROPERTY_NAME, "Battery", "Battery information", INDIGO_OK_STATE, INDIGO_RO_PERM, 8);
 		if (EAF_BATTERY_INFO_PROPERTY == NULL) {
 			return INDIGO_FAILED;

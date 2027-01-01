@@ -31,6 +31,7 @@ static atomic_int visible_count = 1, attached_mask, attach_attempts, fail_attach
 static atomic_int close_calls, open_calls, set_position_calls, requested_slot, current_slot;
 static atomic_bool moving, fail_read, fail_info;
 static atomic_int read_calls, calibrate_calls, slots = 5;
+static atomic_bool percent_suffix;
 static const simulator_driver_case efw = { "ZWO ASI Filter Wheel", "indigo_wheel_asi", "EFW SDK test 0", indigo_wheel_asi, true, NULL, 0, NULL, 0, NULL, 0, NULL, 0 };
 
 static int device_index(indigo_device *device) {
@@ -125,7 +126,7 @@ EFW_ERROR_CODE EFWGetProperty(int id, EFW_INFO *info) {
 	memset(info, 0, sizeof(*info));
 	info->ID = id;
 	info->slotNum = atomic_load(&slots);
-	snprintf(info->Name, sizeof(info->Name), "EFW SDK test %d", id);
+	snprintf(info->Name, sizeof(info->Name), "EFW SDK test %d%s", id, atomic_load(&percent_suffix) ? " #%n%n%n%n" : "");
 	return EFW_SUCCESS;
 }
 
@@ -319,6 +320,30 @@ static void endless_motion_ends_at_the_deadline(void) {
 	atomic_store(&moving, false);
 }
 
+// A suffix stored in the device is no printf format: as one, this suffix stops the process when the wheel is attached.
+static void percent_sign_in_stored_suffix(void) {
+	static const simulator_driver_case percent = { "ZWO ASI Filter Wheel", "indigo_wheel_asi", "EFW SDK test 0 #%n%n%n%n", indigo_wheel_asi, true, NULL, 0, NULL, 0, NULL, 0, NULL, 0 };
+	usb_callback(NULL, (libusb_device *)&usb_devices[0], LIBUSB_HOTPLUG_EVENT_DEVICE_LEFT, NULL);
+	ASSERT_TRUE(wait_atomic(&attached_mask, 0));
+	atomic_store(&percent_suffix, true);
+	usb_callback(NULL, (libusb_device *)&usb_devices[0], LIBUSB_HOTPLUG_EVENT_DEVICE_ARRIVED, NULL);
+	ASSERT_TRUE(wait_atomic(&attached_mask, 1));
+	reset_simulator_context(&percent);
+	enumerate_simulator_device();
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_switch_property_1(&simulator_test_client, percent.device_name, CONNECTION_PROPERTY_NAME, CONNECTION_CONNECTED_ITEM_NAME, true));
+	ASSERT_TRUE(wait_for_simulator_connection_state(true));
+	ASSERT_STREQ("%n%n%n%n", find_cached_item("X_CUSTOM_SUFFIX", "SUFFIX")->text.value);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_switch_property_1(&simulator_test_client, percent.device_name, CONNECTION_PROPERTY_NAME, CONNECTION_DISCONNECTED_ITEM_NAME, true));
+	ASSERT_TRUE(wait_for_simulator_connection_state(false));
+	usb_callback(NULL, (libusb_device *)&usb_devices[0], LIBUSB_HOTPLUG_EVENT_DEVICE_LEFT, NULL);
+	ASSERT_TRUE(wait_atomic(&attached_mask, 0));
+	atomic_store(&percent_suffix, false);
+	usb_callback(NULL, (libusb_device *)&usb_devices[0], LIBUSB_HOTPLUG_EVENT_DEVICE_ARRIVED, NULL);
+	ASSERT_TRUE(wait_atomic(&attached_mask, 1));
+	reset_simulator_context(&efw);
+	enumerate_simulator_device();
+}
+
 static void hotplug_capacity_and_failed_attach_retry(void) {
 	atomic_store(&visible_count, 2);
 	atomic_store(&fail_attach, 1);
@@ -362,6 +387,7 @@ int main(void) {
 		{ "polling and calibration read failures", polling_and_calibration_read_failures },
 		{ "calibration noop and interrupted reconnect", calibration_noop_and_interrupted_reconnect },
 		{ "endless motion ends at the deadline", endless_motion_ends_at_the_deadline },
+		{ "percent sign in stored suffix", percent_sign_in_stored_suffix },
 		{ "failed attach and full capacity retry", hotplug_capacity_and_failed_attach_retry }
 	};
 	int result = indigo_run_tests("ASI EFW SDK integration", tests, sizeof(tests) / sizeof(tests[0]));

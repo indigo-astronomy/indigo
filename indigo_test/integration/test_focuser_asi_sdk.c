@@ -42,6 +42,7 @@ static atomic_int first_state = -1, first_value = -1, position_busy;
 
 // Names the driver used before its custom properties got the X_ prefix, no client may see them any more.
 static const char *eaf_unprefixed_properties[] = { "EAF_BEEP_ON_MOVE", "EAF_CUSTOM_SUFFIX", "EAF_BATTERY_INFO" };
+static atomic_bool percent_suffix;
 static const simulator_driver_case eaf = { "ZWO ASI Focuser", "indigo_focuser_asi", "EAF SDK test 0", indigo_focuser_asi, true, NULL, 0, NULL, 0, NULL, 0, NULL, 0 };
 
 static indigo_result eaf_client_update(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
@@ -176,7 +177,7 @@ EAF_ERROR_CODE EAFGetProperty(int id, EAF_INFO *info) {
 	memset(info, 0, sizeof(*info));
 	info->ID = id;
 	info->MaxStep = 10000;
-	snprintf(info->Name, sizeof(info->Name), "EAF SDK test %d", id);
+	snprintf(info->Name, sizeof(info->Name), "EAF SDK test %d%s", id, atomic_load(&percent_suffix) ? " (50% dark)" : "");
 	return EAF_SUCCESS;
 }
 
@@ -948,6 +949,33 @@ static void removal_during_motion(void) {
 	disconnect_device();
 }
 
+// A suffix stored in the device is shown as it is, a percent sign in it is no printf conversion.
+static void percent_sign_in_stored_suffix(void) {
+	static const simulator_driver_case percent = { "ZWO ASI Focuser", "indigo_focuser_asi", "EAF SDK test 0 #50% dark", indigo_focuser_asi, true, NULL, 0, NULL, 0, NULL, 0, NULL, 0 };
+	usb_callback(NULL, (libusb_device *)&usb_devices[0], LIBUSB_HOTPLUG_EVENT_DEVICE_LEFT, NULL);
+	ASSERT_TRUE(wait_atomic(&attached_mask, 0));
+	atomic_store(&percent_suffix, true);
+	usb_callback(NULL, (libusb_device *)&usb_devices[0], LIBUSB_HOTPLUG_EVENT_DEVICE_ARRIVED, NULL);
+	ASSERT_TRUE(wait_atomic(&attached_mask, 1));
+	reset_simulator_context(&percent);
+	enumerate_simulator_device();
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_switch_property_1(&simulator_test_client, percent.device_name, CONNECTION_PROPERTY_NAME, CONNECTION_CONNECTED_ITEM_NAME, true));
+	ASSERT_TRUE(wait_for_simulator_connection_state(true));
+	ASSERT_STREQ("50% dark", find_cached_item(SUFFIX_PROPERTY, "SUFFIX")->text.value);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_switch_property_1(&simulator_test_client, percent.device_name, CONNECTION_PROPERTY_NAME, CONNECTION_DISCONNECTED_ITEM_NAME, true));
+	ASSERT_TRUE(wait_for_simulator_connection_state(false));
+	usb_callback(NULL, (libusb_device *)&usb_devices[0], LIBUSB_HOTPLUG_EVENT_DEVICE_LEFT, NULL);
+	ASSERT_TRUE(wait_atomic(&attached_mask, 0));
+	atomic_store(&percent_suffix, false);
+	usb_callback(NULL, (libusb_device *)&usb_devices[0], LIBUSB_HOTPLUG_EVENT_DEVICE_ARRIVED, NULL);
+	ASSERT_TRUE(wait_atomic(&attached_mask, 1));
+	reset_simulator_context(&eaf);
+	enumerate_simulator_device();
+	// the next case starts from a device that has been connected and disconnected
+	connect_device();
+	disconnect_device();
+}
+
 static void hotplug_capacity_and_failed_attach_retry(void) {
 	set_switch(CONNECTION_PROPERTY_NAME, CONNECTION_DISCONNECTED_ITEM_NAME);
 	ASSERT_TRUE(wait_for_simulator_connection_state(false));
@@ -1016,6 +1044,7 @@ int main(void) {
 		// checked before removal_during_motion resets the record of defined properties
 		{ "legacy names never defined", assert_no_unprefixed_properties },
 		{ "removal during motion", removal_during_motion },
+		{ "percent sign in stored suffix", percent_sign_in_stored_suffix },
 		{ "five devices and attach retry", hotplug_capacity_and_failed_attach_retry }
 	};
 	int result = indigo_run_tests("ASI EAF SDK integration", tests, ARRAY_SIZE(tests));

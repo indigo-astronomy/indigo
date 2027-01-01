@@ -24,7 +24,7 @@ driver playerone {
 	label = "Player One Filter Wheel";
 	author = "Rumen G. Bogdanovski <rumenastro@gmail.com>";
 	copyright = "Copyright (C) 2023-2026 Rumen G. Bogdanovski";
-	version = 16;
+	version = 17;
 	multi_device_support = true;
 	include {
 		#include <PlayerOnePW.h>
@@ -292,7 +292,7 @@ driver playerone {
 			item X_CUSTOM_SUFFIX {
 				name = "SUFFIX";
 				label = "Suffix";
-				value = PRIVATE_DATA->custom_suffix;
+				value = "%s", PRIVATE_DATA->custom_suffix;
 			}
 		}
 	}

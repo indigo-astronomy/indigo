@@ -24,7 +24,7 @@ driver astroasis {
 	label = "Astroasis Oasis Wheel";
 	author = "Rumen G. Bogdanovski <rumenastro@gmail.com>";
 	copyright = "Copyright (C) 2016-2026 Rumen G. Bogdanovski";
-	version = 12;
+	version = 13;
 	supported_architecture = "!defined(__i386__)";
 	include {
 		#include <OasisFilterWheel.h>
@@ -326,7 +326,7 @@ driver astroasis {
 			item X_CUSTOM_SUFFIX {
 				name = "SUFFIX";
 				label = "Suffix";
-				value = PRIVATE_DATA->custom_suffix;
+				value = "%s", PRIVATE_DATA->custom_suffix;
 			}
 		}
 		switch X_BLUETOOTH {

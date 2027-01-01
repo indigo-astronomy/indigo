@@ -24,7 +24,7 @@ driver astroasis {
 	label = "Astroasis Oasis Focuser";
 	author = "Frank Chen <frank.chen@astroasis.com>";
 	copyright = "Copyright (C) 2024-2026 Astroasis Vision Technology, Inc.";
-	version = 18;
+	version = 19;
 	supported_architecture = "!defined(__i386__)";
 	include {
 		#include <AOFocus.h>
@@ -862,7 +862,7 @@ driver astroasis {
 			item X_CUSTOM_SUFFIX {
 				name = "SUFFIX";
 				label = "Suffix";
-				value = PRIVATE_DATA->custom_suffix;
+				value = "%s", PRIVATE_DATA->custom_suffix;
 			}
 		}
 		switch X_BLUETOOTH {
@@ -912,7 +912,7 @@ driver astroasis {
 			item X_BLUETOOTH_NAME {
 				name = "BLUETOOTH_NAME";
 				label = "Bluetooth name";
-				value = PRIVATE_DATA->bluetooth_name;
+				value = "%s", PRIVATE_DATA->bluetooth_name;
 			}
 		}
 		switch X_FACTORY_RESET {

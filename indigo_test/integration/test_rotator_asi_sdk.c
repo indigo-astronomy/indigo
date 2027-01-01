@@ -616,6 +616,25 @@ static void suffix_boundaries_and_rollback(void) {
 	ASSERT_STREQ("CAA SDK test 0 #abc", device_names[0]);
 }
 
+// A suffix stored in the device is shown as it is, a percent sign in it is no printf conversion.
+static void percent_sign_in_stored_suffix(void) {
+	static const simulator_driver_case percent = { "ZWO CAA Rotator", "indigo_rotator_asi", "CAA SDK test 0 #50% dark", indigo_rotator_asi, true, NULL, 0, NULL, 0, NULL, 0, NULL, 0 };
+	usb_event(0, LIBUSB_HOTPLUG_EVENT_DEVICE_LEFT);
+	ASSERT_TRUE(wait_atomic(&refs[0], 0));
+	pthread_mutex_lock(&suffix_mutex);
+	strcpy(suffix[0], "50% dark");
+	pthread_mutex_unlock(&suffix_mutex);
+	usb_event(0, LIBUSB_HOTPLUG_EVENT_DEVICE_ARRIVED);
+	ASSERT_TRUE(wait_atomic(&attached_mask, 1));
+	reset_simulator_context(&percent);
+	enumerate_simulator_device();
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_switch_property_1(&simulator_test_client, percent.device_name, CONNECTION_PROPERTY_NAME, CONNECTION_CONNECTED_ITEM_NAME, true));
+	ASSERT_TRUE(wait_for_simulator_connection_state(true));
+	ASSERT_STREQ("50% dark", find_cached_item("CAA_CUSTOM_SUFFIX", "SUFFIX")->text.value);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_switch_property_1(&simulator_test_client, percent.device_name, CONNECTION_PROPERTY_NAME, CONNECTION_DISCONNECTED_ITEM_NAME, true));
+	ASSERT_TRUE(wait_for_simulator_connection_state(false));
+}
+
 static void disconnect_and_unplug_polling(void) {
 	ASSERT_TRUE(connection(true));
 	ASSERT_TRUE(set_number(ROTATOR_POSITION_PROPERTY_NAME, ROTATOR_POSITION_ITEM_NAME, 100));
@@ -885,6 +904,7 @@ int main(void) {
 		{ "abort confirmation and hand controller", abort_motor_and_hand_controller },
 		{ "limits, settings, persistence and reconnect", limits_and_settings },
 		{ "suffix boundaries and rollback", suffix_boundaries_and_rollback },
+		{ "percent sign in stored suffix", percent_sign_in_stored_suffix },
 		{ "disconnect/unplug with pending polling", disconnect_and_unplug_polling },
 		{ "discovery failures, capacity and multi-device removal", discovery_failures_and_capacity },
 		{ "unplug queued during SDK probe", unplug_queued_during_probe },

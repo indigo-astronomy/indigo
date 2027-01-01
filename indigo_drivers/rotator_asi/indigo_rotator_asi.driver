@@ -24,7 +24,7 @@ driver asi {
 	label = "ZWO CAA Rotator";
 	author = "Rumen G. Bogdanovski <rumenastro@gmail.com>";
 	copyright = "Copyright (C) 2024-2026 Rumen G. Bogdanovski";
-	version = 11;
+	version = 12;
 	multi_device_support = true;
 	include {
 		#include <stdbool.h>
@@ -558,7 +558,7 @@ driver asi {
 			item CAA_CUSTOM_SUFFIX {
 				name = "SUFFIX";
 				label = "Suffix";
-				value = PRIVATE_DATA->custom_suffix;
+				value = "%s", PRIVATE_DATA->custom_suffix;
 			}
 		}
 	}
