@@ -1,0 +1,714 @@
+{
+  "schema_version": 1,
+  "ticket_id": "e13e584a-5b19-42f8-8a0a-00b1c63e5f6a",
+  "revision": 33,
+  "title": "External text is used as a printf format in agents, ccd_ptp, ccd_apogee, focuser_dsd and the filter library",
+  "description": "Text supplied by users, clients, devices or the system is passed as the printf format to indigo_init_text_item, indigo_send_message, indigo_update_property and indigo_change_text_property_1. A percent sign garbles the text ('Moon 50% dark' is stored as 'Moon 50 1809083128ark'), %s and %n can crash the process (probe exit codes 139 and 134).\n\nPlaces: agent_scripting (script name in AGENT_SCRIPTING_ADD_SCRIPT, message of indigo_send_message()), indigo_libs/indigo_filter.c (relayed device messages), agent_astrometry (solver output), agent_scheduler (selected agent name), agent_alpaca (switch name from a client), agent_imager (name of the file to download), ccd_ptp (camera text values, ImageCaptureCore errors), ccd_apogee (broadcast address in the probing message; the owner explicitly approved changing this off-limits driver on 2027-01-01), focuser_dsd (device reply in the refusal message), agent_guider (default log directory).\n\nDone means: the text is stored and sent unchanged, the versions of the fixed drivers are raised, a test covers a script name and a script message with percent signs, the affected drivers build. Found by INDIGO A1 Factory reservation b0371bee-2509-46fb-85cb-0582285a8c4a. No commit or push without the owner's instruction.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2027-01-01T11:30:45.567855Z",
+  "status": "closed",
+  "branch": "ticket/e13e584a-5b19-42f8-8a0a-00b1c63e5f6a",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "5c2f1341-fb6e-48d0-a0d0-35a6c4919e07",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "638ccc07-e7bb-40bb-a48f-5ccb7738da9e",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2027-01-01T11:31:29.731939Z",
+          "last_activity_at": "2027-01-01T11:56:53.340879Z",
+          "ended_at": "2027-01-01T11:56:53.340879Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1523608.94,
+          "tokens": null
+        },
+        {
+          "attempt_id": "da3d633b-425c-4fc0-864c-0ce524f32e01",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2027-01-01T12:02:36.841545Z",
+          "last_activity_at": "2027-01-01T12:05:57.277778Z",
+          "ended_at": "2027-01-01T12:05:57.277778Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 200436.233,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T11:31:29.731939Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/e13e584a-5b19-42f8-8a0a-00b1c63e5f6a"
+        },
+        {
+          "at": "2027-01-01T11:56:53.340879Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2027-01-01T12:02:36.841545Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2027-01-01T12:05:57.277778Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 1724045.173,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "dec41096-3f8e-4ec1-a21e-05b0ae8f79fb",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d599f12f-8283-4cb2-bcce-01d8b1bb129d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2027-01-01T11:56:53.341046Z",
+          "last_activity_at": "2027-01-01T12:02:36.841440Z",
+          "ended_at": "2027-01-01T12:02:36.841440Z",
+          "outcome": {
+            "summary": "1. (low) indigo_drivers/agent_astrometry/indigo_agent_astrometry.c:1025 and :1059: system-supplied error text is still passed as the printf format to indigo_update_property (download_message = indigo_last_windows_error() or strerror(errno); strerror(errno)). The ticket covers text supplied by the system and names this agent. On Windows indigo_last_windows_error() uses FORMAT_MESSAGE_IGNORE_INSERTS (indigo_libs/indigo_uni_io.c:426), so system messages keep their literal %1/%2 inserts, which are then read as conversions without arguments. strerror texts normally hold no percent sign, so :1059 is the same pattern without a known trigger. Found by reading, not reproduced. Fix: pass \"%s\" as the format and the text as its argument at both calls.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 343500.394,
+          "tokens": null
+        },
+        {
+          "attempt_id": "b76e662e-336e-4b90-83e9-7dbdfc024505",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2027-01-01T12:05:57.277916Z",
+          "last_activity_at": "2027-01-01T12:06:05.466605Z",
+          "ended_at": "2027-01-01T12:06:05.466605Z",
+          "outcome": {
+            "summary": "Recheck of a9a3e73276: the only change since e2a0454429 is the \"%s\" format in the two agent_astrometry calls at lines 1025 and 1059; the rest of the diff was read in the previous round. No suites rerun: whitespace and unit are recorded as passed on this commit, Astrometry 54/54 and the other integration results are taken from the ticket notes. Percent sign tests exist only for the Scripting Agent; the Windows message path was checked by reading. Linux and Windows builds not verified.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 8188.689,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T11:56:53.341046Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-01T12:02:36.841440Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "1. (low) indigo_drivers/agent_astrometry/indigo_agent_astrometry.c:1025 and :1059: system-supplied error text is still passed as the printf format to indigo_update_property (download_message = indigo_last_windows_error() or strerror(errno); strerror(errno)). The ticket covers text supplied by the system and names this agent. On Windows indigo_last_windows_error() uses FORMAT_MESSAGE_IGNORE_INSERTS (indigo_libs/indigo_uni_io.c:426), so system messages keep their literal %1/%2 inserts, which are then read as conversions without arguments. strerror texts normally hold no percent sign, so :1059 is the same pattern without a known trigger. Found by reading, not reproduced. Fix: pass \"%s\" as the format and the text as its argument at both calls."
+        },
+        {
+          "at": "2027-01-01T12:05:57.277916Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-01T12:06:05.466605Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Recheck of a9a3e73276: the only change since e2a0454429 is the \"%s\" format in the two agent_astrometry calls at lines 1025 and 1059; the rest of the diff was read in the previous round. No suites rerun: whitespace and unit are recorded as passed on this commit, Astrometry 54/54 and the other integration results are taken from the ticket notes. Percent sign tests exist only for the Scripting Agent; the Windows message path was checked by reading. Linux and Windows builds not verified."
+        }
+      ],
+      "result": {
+        "summary": "Recheck of a9a3e73276: the only change since e2a0454429 is the \"%s\" format in the two agent_astrometry calls at lines 1025 and 1059; the rest of the diff was read in the previous round. No suites rerun: whitespace and unit are recorded as passed on this commit, Astrometry 54/54 and the other integration results are taken from the ticket notes. Percent sign tests exist only for the Scripting Agent; the Windows message path was checked by reading. Linux and Windows builds not verified.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 351689.083,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "6e724b77-9adb-4ef3-bf71-e19938c65a21",
+      "event": "ticket/created",
+      "at": "2027-01-01T11:30:45.569090Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple"
+    },
+    {
+      "event_id": "e9582ee9-85ff-4dbe-8802-5dd18bfd36d5",
+      "event": "ticket/confirmed",
+      "at": "2027-01-01T11:31:23.649717Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "237fcc51-2a1d-4512-bf19-a680eeab0013",
+      "event": "task/progress",
+      "at": "2027-01-01T11:31:29.732304Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5c2f1341-fb6e-48d0-a0d0-35a6c4919e07",
+      "text": "Implementation started on branch ticket/e13e584a-5b19-42f8-8a0a-00b1c63e5f6a"
+    },
+    {
+      "event_id": "f18e527b-ff9b-420e-b3b4-d99e6a6ba0bd",
+      "event": "ticket/started",
+      "at": "2027-01-01T11:31:29.734477Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/e13e584a-5b19-42f8-8a0a-00b1c63e5f6a",
+      "base": "master"
+    },
+    {
+      "event_id": "2161a0e5-8e2e-4c9b-bfdd-705ee737ffa4",
+      "event": "task/progress",
+      "at": "2027-01-01T11:31:40.288407Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5c2f1341-fb6e-48d0-a0d0-35a6c4919e07",
+      "text": "Running the guider and DSD suites and the configured checks",
+      "attempt_id": "638ccc07-e7bb-40bb-a48f-5ccb7738da9e",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "d6afd73f-6d74-4e37-a5ec-b9eb3e1b67cc",
+      "event": "task/progress",
+      "at": "2027-01-01T11:31:40.748953Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5c2f1341-fb6e-48d0-a0d0-35a6c4919e07",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e2c7e3c5-9c2a-4c06-a48c-90c8efaced64",
+      "event": "task/progress",
+      "at": "2027-01-01T11:31:40.793530Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5c2f1341-fb6e-48d0-a0d0-35a6c4919e07",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "2bb25607-03b8-48c0-b8ba-2d9701a53032",
+      "event": "task/progress",
+      "at": "2027-01-01T11:31:40.795341Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5c2f1341-fb6e-48d0-a0d0-35a6c4919e07",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "552f78eb-05d1-41ea-8ad0-c42262a77e0e",
+      "event": "task/progress",
+      "at": "2027-01-01T11:36:08.810838Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5c2f1341-fb6e-48d0-a0d0-35a6c4919e07",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "0dc4c17a-0ca1-4b43-941f-616e81e950d4",
+      "event": "check/passed",
+      "at": "2027-01-01T11:36:08.813516Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "e2a04544299833d8ee60b57d68ffc827cb3d39ca",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "385fc5e3-1da9-4f1e-979b-4645d91a719e",
+      "event": "ticket/note",
+      "at": "2027-01-01T11:56:53.238304Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction: before the fix the new case 'percent sign in script name' and the extended 'logging and message bindings' case failed (41/43); a probe of indigo_init_text_item turned 'Moon 50% dark' into 'Moon 50 1809083128ark' and ended with exit 139 for %s and 134 for %n. After the fix, run on the same sources in a separate copy of the checkout: Scripting 43/43, Astrometry 54/54, Alpaca mapping, PTP SDK and PTP ICA all passed, Guider 233/233, DSD simulator 59/59. Imager 51/52 in a run parallel with other suites: 'finite capture preview batch and streaming' failed in cleanup with 'can't stop, CCD Imager Simulator is attached', it passed 3 of 3 alone. Scheduler 420/421: accounting_balances_at_the_semester_end also fails 2 of 2 with the three unmodified sources (scheduler, commands, filter). All ten drivers build on macOS; Linux and Windows were not built. Percent sign tests exist only for the Scripting Agent. ccd_apogee was changed with the owner's explicit approval.",
+      "tokens": null
+    },
+    {
+      "event_id": "bcd32c22-9157-4f6b-9eb9-e7c80917a706",
+      "event": "task/progress",
+      "at": "2027-01-01T11:56:53.341109Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dec41096-3f8e-4ec1-a21e-05b0ae8f79fb",
+      "text": "Review started"
+    },
+    {
+      "event_id": "c77b5781-4f01-45cd-a6a2-d8f22afe4688",
+      "event": "review/started",
+      "at": "2027-01-01T11:56:53.342289Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "fe2ad093-76fa-4400-b3b2-a143640d2433",
+      "event": "ticket/note",
+      "at": "2027-01-01T11:57:06.490388Z",
+      "actor": "human/Peter Polakovic",
+      "text": "The agent_scheduler change was reverted in the worktree: the local rule local/agent-scheduler-off-limits requires the owner's approval first, which had not been asked for. The previous check results are stale.",
+      "tokens": null
+    },
+    {
+      "event_id": "f6786955-c208-40dd-8eb5-b674e8699329",
+      "event": "question/asked",
+      "at": "2027-01-01T11:57:06.585493Z",
+      "actor": "human/Peter Polakovic",
+      "text": "indigo_drivers/agent_scheduler is off limits by a local rule. May this ticket change one call in indigo_agent_scheduler_commands.c (select_agent: indigo_init_text_item to indigo_init_text_item_raw for the selected agent name) and raise the driver version?"
+    },
+    {
+      "event_id": "cc8c14c1-100d-4680-96f8-dc1dc6861859",
+      "event": "question/answered",
+      "at": "2027-01-01T11:57:51.491119Z",
+      "actor": "human/Peter Polakovic",
+      "text": "The owner approved on 2027-01-01 fixing agent_scheduler in this ticket (the select_agent call and the version)."
+    },
+    {
+      "event_id": "0aba0357-ba82-4644-896d-3c78623314df",
+      "event": "task/progress",
+      "at": "2027-01-01T11:57:51.971312Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dec41096-3f8e-4ec1-a21e-05b0ae8f79fb",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "ec45fa5d-519c-4820-92b0-ec066c11dfe6",
+      "event": "task/progress",
+      "at": "2027-01-01T11:57:52.015003Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dec41096-3f8e-4ec1-a21e-05b0ae8f79fb",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "732ad25a-9df4-4306-a6df-769d313d3a2c",
+      "event": "task/progress",
+      "at": "2027-01-01T11:57:52.017099Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dec41096-3f8e-4ec1-a21e-05b0ae8f79fb",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "a68967f0-a429-4833-b133-5d5bf7c5289c",
+      "event": "task/progress",
+      "at": "2027-01-01T12:00:44.665981Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dec41096-3f8e-4ec1-a21e-05b0ae8f79fb",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "a01057ce-9138-4eff-b1d4-5b5e53c80990",
+      "event": "check/passed",
+      "at": "2027-01-01T12:00:44.668623Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "e2a04544299833d8ee60b57d68ffc827cb3d39ca",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "44e2a868-aeab-4b04-b287-3981f571e8f3",
+      "event": "task/progress",
+      "at": "2027-01-01T12:01:06.500300Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dec41096-3f8e-4ec1-a21e-05b0ae8f79fb",
+      "text": "Reviewing the diff against the ticket",
+      "attempt_id": "d599f12f-8283-4cb2-bcce-01d8b1bb129d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "038470cb-d502-4575-8f7d-ac7301c9700f",
+      "event": "task/progress",
+      "at": "2027-01-01T12:02:36.841539Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dec41096-3f8e-4ec1-a21e-05b0ae8f79fb",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "e36d5abf-7654-4058-bfc9-8d972843e83a",
+      "event": "task/progress",
+      "at": "2027-01-01T12:02:36.841565Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5c2f1341-fb6e-48d0-a0d0-35a6c4919e07",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "2258c906-fb6e-4b60-9651-5715766c5952",
+      "event": "review/changes_requested",
+      "at": "2027-01-01T12:02:36.842915Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dec41096-3f8e-4ec1-a21e-05b0ae8f79fb",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "e2a04544299833d8ee60b57d68ffc827cb3d39ca",
+      "returned": 0
+    },
+    {
+      "event_id": "f079c70c-a40e-4f88-ad50-64f8ab9842d2",
+      "event": "reservation/added",
+      "at": "2027-01-01T12:02:36.850788Z",
+      "actor": "human/Peter Polakovic",
+      "reservation_id": "a6a932de-a823-413d-8dc1-389372a40d7f",
+      "kind": "finding",
+      "title": "User-set device name suffix is used as a printf format: indigo_init_text_item(..., \"Suffix\", PRIVATE_DATA->custom_suffi…"
+    },
+    {
+      "event_id": "073529a6-beed-425d-9328-a61a17a92258",
+      "event": "task/progress",
+      "at": "2027-01-01T12:02:59.309852Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5c2f1341-fb6e-48d0-a0d0-35a6c4919e07",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "444c44d1-d308-4b41-bc14-50319e61764a",
+      "event": "task/progress",
+      "at": "2027-01-01T12:02:59.353312Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5c2f1341-fb6e-48d0-a0d0-35a6c4919e07",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "5567e336-bbf0-4d8e-95c6-70448332b31c",
+      "event": "task/progress",
+      "at": "2027-01-01T12:02:59.355618Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5c2f1341-fb6e-48d0-a0d0-35a6c4919e07",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "46752bc5-3584-4686-b0d9-a365ea23b339",
+      "event": "task/progress",
+      "at": "2027-01-01T12:05:32.846353Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5c2f1341-fb6e-48d0-a0d0-35a6c4919e07",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "c45cce30-6993-4fb0-8154-38f405943e23",
+      "event": "check/passed",
+      "at": "2027-01-01T12:05:32.849035Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "a9a3e732766ccd2509b80acc39a252e496fe78a5",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "bd80f988-499c-4fe9-a6a4-d4730653953e",
+      "event": "ticket/note",
+      "at": "2027-01-01T12:05:57.178435Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review finding fixed: both remaining calls in sync_installed_indexes of agent_astrometry now pass the system error text through the format %s. Astrometry 54/54 on the same source in the separate copy.",
+      "tokens": null
+    },
+    {
+      "event_id": "3a061c19-2c2e-40b8-a2ea-1a65e68278a2",
+      "event": "task/progress",
+      "at": "2027-01-01T12:05:57.277998Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dec41096-3f8e-4ec1-a21e-05b0ae8f79fb",
+      "text": "Review started"
+    },
+    {
+      "event_id": "05ebff80-be68-4f11-b9a5-8a4c3c86b32e",
+      "event": "review/started",
+      "at": "2027-01-01T12:05:57.279226Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "b1299f0f-15e9-4cc4-a9b3-69f8e9c99b2b",
+      "event": "task/progress",
+      "at": "2027-01-01T12:06:01.332259Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dec41096-3f8e-4ec1-a21e-05b0ae8f79fb",
+      "text": "Rechecking the astrometry fix",
+      "attempt_id": "b76e662e-336e-4b90-83e9-7dbdfc024505",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "ef6e18ce-e974-40a1-9cf9-caff1333038f",
+      "event": "task/progress",
+      "at": "2027-01-01T12:06:05.466714Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dec41096-3f8e-4ec1-a21e-05b0ae8f79fb",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "c648dd3c-c000-417f-a0e7-6a65a1199eff",
+      "event": "review/passed",
+      "at": "2027-01-01T12:06:05.468093Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dec41096-3f8e-4ec1-a21e-05b0ae8f79fb",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "a9a3e732766ccd2509b80acc39a252e496fe78a5",
+      "returned": 0
+    },
+    {
+      "event_id": "8d2e4e4d-9c15-4af2-9bb1-c1b6e86d03a8",
+      "event": "ticket/closed",
+      "at": "2027-01-01T12:31:50.717502Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 1
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2027-01-01T12:31:50.717478Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "d9f2b77fb3d3272fa805aab617d5cf196eead1aa"
+  },
+  "priority": "high",
+  "severity": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e2a04544299833d8ee60b57d68ffc827cb3d39ca",
+        "tree": "2dc9357849176b3b745cefe2ed24387420993022",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-01T11:57:52.014187Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/e13e584a-5b19-42f8-8a0a-00b1c63e5f6a/2dc935784917-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "e2a04544299833d8ee60b57d68ffc827cb3d39ca",
+        "tree": "2dc9357849176b3b745cefe2ed24387420993022",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-01T12:00:44.664003Z",
+        "duration_s": 172.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/e13e584a-5b19-42f8-8a0a-00b1c63e5f6a/2dc935784917-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "a9a3e732766ccd2509b80acc39a252e496fe78a5",
+        "tree": "dc1c9c1489ed5ca478a70dee88c3de877813a229",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-01T12:02:59.352235Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/e13e584a-5b19-42f8-8a0a-00b1c63e5f6a/dc1c9c1489ed-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "a9a3e732766ccd2509b80acc39a252e496fe78a5",
+        "tree": "dc1c9c1489ed5ca478a70dee88c3de877813a229",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-01T12:05:32.844704Z",
+        "duration_s": 153.5,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/e13e584a-5b19-42f8-8a0a-00b1c63e5f6a/dc1c9c1489ed-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. (low) indigo_drivers/agent_astrometry/indigo_agent_astrometry.c:1025 and :1059: system-supplied error text is still passed as the printf format to indigo_update_property (download_message = indigo_last_windows_error() or strerror(errno); strerror(errno)). The ticket covers text supplied by the system and names this agent. On Windows indigo_last_windows_error() uses FORMAT_MESSAGE_IGNORE_INSERTS (indigo_libs/indigo_uni_io.c:426), so system messages keep their literal %1/%2 inserts, which are then read as conversions without arguments. strerror texts normally hold no percent sign, so :1059 is the same pattern without a known trigger. Found by reading, not reproduced. Fix: pass \"%s\" as the format and the text as its argument at both calls.",
+        "coverage": "Read the full diff and the called functions in indigo_bus.c; NULL formats with an extra argument are safe (filter, focuser_dsd). A scan of non-literal formats in the named drivers and indigo_filter.c found only the two calls above; the other variable formats there carry fixed or internally generated text. indigo_focuser_dsd.c, .h and _main.c are byte-identical to fresh generator output from the .driver file. No suites rerun; integration results are taken from the ticket notes. Percent sign tests exist only for the Scripting Agent. Linux and Windows builds not verified.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "e2a04544299833d8ee60b57d68ffc827cb3d39ca",
+        "tree": "2dc9357849176b3b745cefe2ed24387420993022",
+        "at": "2027-01-01T12:02:36.841273Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck of a9a3e73276: the only change since e2a0454429 is the \"%s\" format in the two agent_astrometry calls at lines 1025 and 1059; the rest of the diff was read in the previous round. No suites rerun: whitespace and unit are recorded as passed on this commit, Astrometry 54/54 and the other integration results are taken from the ticket notes. Percent sign tests exist only for the Scripting Agent; the Windows message path was checked by reading. Linux and Windows builds not verified.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "a9a3e732766ccd2509b80acc39a252e496fe78a5",
+        "tree": "dc1c9c1489ed5ca478a70dee88c3de877813a229",
+        "at": "2027-01-01T12:06:05.466434Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2027-01-01T11:56:53.236120Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction: before the fix the new case 'percent sign in script name' and the extended 'logging and message bindings' case failed (41/43); a probe of indigo_init_text_item turned 'Moon 50% dark' into 'Moon 50 1809083128ark' and ended with exit 139 for %s and 134 for %n. After the fix, run on the same sources in a separate copy of the checkout: Scripting 43/43, Astrometry 54/54, Alpaca mapping, PTP SDK and PTP ICA all passed, Guider 233/233, DSD simulator 59/59. Imager 51/52 in a run parallel with other suites: 'finite capture preview batch and streaming' failed in cleanup with 'can't stop, CCD Imager Simulator is attached', it passed 3 of 3 alone. Scheduler 420/421: accounting_balances_at_the_semester_end also fails 2 of 2 with the three unmodified sources (scheduler, commands, filter). All ten drivers build on macOS; Linux and Windows were not built. Percent sign tests exist only for the Scripting Agent. ccd_apogee was changed with the owner's explicit approval.",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-01T11:57:06.489038Z",
+        "actor": "human/Peter Polakovic",
+        "text": "The agent_scheduler change was reverted in the worktree: the local rule local/agent-scheduler-off-limits requires the owner's approval first, which had not been asked for. The previous check results are stale.",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-01T12:05:57.177116Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review finding fixed: both remaining calls in sync_installed_indexes of agent_astrometry now pass the system error text through the format %s. Astrometry 54/54 on the same source in the separate copy.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "indigo_drivers/agent_scheduler is off limits by a local rule. May this ticket change one call in indigo_agent_scheduler_commands.c (select_agent: indigo_init_text_item to indigo_init_text_item_raw for the selected agent name) and raise the driver version?",
+        "at": "2027-01-01T11:57:06.584100Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "The owner approved on 2027-01-01 fixing agent_scheduler in this ticket (the select_agent call and the version).",
+        "answered_at": "2027-01-01T11:57:51.489378Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "d9f2b77fb3d3272fa805aab617d5cf196eead1aa",
+      "tree": "dc1c9c1489ed5ca478a70dee88c3de877813a229",
+      "base": "master",
+      "at": "2027-01-01T12:31:50.595367Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2027-01-01T11:30:45.567855Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2027-01-01T11:31:23.649455Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 2075734.256,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 46,
+    "sha256": "335d4ad7ccff726fc8989aef2aa069bac0ddf1ff23ff7d7bbb0c9c2fe44f4692"
+  }
+}
