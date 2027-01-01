@@ -45,8 +45,8 @@
 | agent_auxiliary | 2026-12-07 10:35 | 3.0.0.8 | linux x64 | simulator | 18 / 18 | ✅ OK |
 | agent_config | 2026-09-24 12:56 | 3.0.0.28 | linux x64 | simulator | 56 / 56 | ✅ OK |
 |  | 2026-09-27 19:42 | 3.0.0.28 | mac arm64 | simulator | 56 / 56 | ✅ OK |
-| agent_guider | 2026-10-25 17:30 | 3.0.0.54 | linux x64 | simulator | 95 / 95 | ✅ OK |
-|  | 2026-12-31 13:32 | 3.0.0.75 | mac arm64 | simulator | 243 / 243 | ✅ OK |
+| agent_guider | 2026-12-31 13:32 | 3.0.0.75 | mac arm64 | simulator | 243 / 243 | ✅ OK |
+|  | 2027-01-01 06:08 | 3.0.0.76 | linux x64 | simulator | 247 / 247 | ✅ OK |
 | agent_imager | 2026-09-24 12:56 | 3.0.0.61 | linux x64 | simulator | 53 / 53 | ✅ OK |
 |  | 2026-12-27 00:40 | 3.0.0.75 | mac arm64 | simulator | 78 / 78 | ✅ OK |
 | agent_mcp | 2026-11-04 15:51 | 3.0.0.0 | mac arm64 | Codex CLI 0.166.0-alpha.5.1 (simulators) | 8 / 8 | ✅ OK |
@@ -60,7 +60,7 @@
 | agent_platesolver | 2026-10-30 13:43 | 3.0.0.25 | linux x64 | simulator | 154 / 154 | ✅ OK |
 |  | 2026-11-01 21:08 | 3.0.0.27 | mac arm64 | simulator | 159 / 159 | ✅ OK |
 | agent_scheduler | 2026-11-13 02:27 | 3.0.0.5 | linux arm64 | simulator | 43 / 43 | ✅ OK |
-|  | 2026-12-31 15:23 | 3.0.0.112 | linux x64 | simulator | 442 / 442 | ✅ OK |
+|  | 2027-01-01 02:21 | 3.0.0.113 | linux x64 | simulator | 447 / 447 | ✅ OK |
 | agent_scripting | 2026-11-13 00:36 | 3.0.0.17 | linux arm64 | simulator | 238 / 236 | ❌ Failed |
 |  | 2026-11-28 21:19 | 3.0.0.23 | mac arm64 | simulator | 272 / 272 | ✅ OK |
 |  | 2026-12-24 11:28 | 3.0.0.33 | linux x64 | simulator | 304 / 304 | ✅ OK |

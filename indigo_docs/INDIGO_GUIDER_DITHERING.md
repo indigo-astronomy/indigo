@@ -20,6 +20,8 @@ INDIGO Guider Agent provides three dithering strategies:
 
 The strategy controls **where** the next dither position is placed. The settle detection algorithm is the same for all three strategies.
 
+Both spirals place the dithers in the shape of an **X**, along the two diagonals of the dither area, and not over its whole surface. This is intended, see [The X shape](#the-x-shape).
+
 Dithering is orthogonal to the drift correction and detection modes described in [INDIGO_GUIDER_CORRECTION_MODES.md](INDIGO_GUIDER_CORRECTION_MODES.md) and [INDIGO_GUIDER_DETECTION_MODES.md](INDIGO_GUIDER_DETECTION_MODES.md). It adds a controlled offset to the guiding reference point; the correction modes then guide the telescope to that new reference point as they would guide to any target.
 
 ### Why dither?
@@ -74,28 +76,41 @@ A higher skip count reduces the fraction of total imaging time spent waiting for
 
 ### How It Works
 
-Randomized Spiral visits positions on an outward-growing spiral, but adds a small random perturbation to each computed spiral point:
+Randomized Spiral visits the same corners in the same order as the plain [Spiral](#strategy-3-spiral): four dithers per ring, one in each quarter, then the next ring outwards, and ring 1 again after the last one. It shifts every corner inward by a random amount, independent for X and Y:
 
 ```math
 x_k = x_{\text{spiral},k} - d_x \cdot U_x, \qquad
 y_k = y_{\text{spiral},k} - d_y \cdot U_y
 ```
 
-where $(x_{\text{spiral},k}, y_{\text{spiral},k})$ is the deterministic spiral position for the $k$-th dither, $(d_x, d_y)$ are the direction signs for the current quadrant, and $U_x, U_y \sim \mathrm{Uniform}(0, 1/1.1)$.
+where $(x_{\text{spiral},k}, y_{\text{spiral},k})$ is the corner of the plain Spiral for the $k$-th dither, $(d_x, d_y)$ are the direction signs of its quarter, and the shifts depend on the ring $r$:
 
-This gives:
+```math
+U_x, U_y \sim \begin{cases}
+\mathrm{Uniform}(0,\ 1/1.1) & r = 1 \\
+\mathrm{Uniform}(0,\ 1.5) & r \ge 2
+\end{cases}
+```
 
-* a broad, systematically growing spatial coverage — as with the plain Spiral —
-* plus enough randomness to avoid any strict periodicity or grid alignment.
+The shift on ring 1 is smaller because that ring is only 1 px away from the centre lines. A dither therefore never leaves its quarter and never exceeds **Dithering max amount (px)**. With the default amount of 1 px there is only ring 1. The two coordinates of a dither differ in size by less than 1/1.1 px on ring 1 and by less than 1.5 px on the other rings, so the dithers form a blurred X.
 
-Over a long imaging session the positions are well spread across the full dither area without large clusters or large gaps.
+The random numbers are seeded from the clock when the agent starts, when the strategy is changed and on a dithering reset, so the shifts differ from one start to the next.
+
+### The X Shape
+
+Every corner of a spiral is the same number of pixels away from the guiding reference in X and in Y, so each dithered frame is shifted across the rows **and** across the columns of the sensor. Over one cycle of the plain Spiral every whole offset from $-A$ to $+A$ except 0 is used twice in X and twice in Y, so the dithers are spread evenly over rows and columns. This helps against noise that follows rows or columns, such as banding and bad columns. Randomized Spiral keeps this property approximately and adds fractional offsets that do not repeat.
+
+The price is that the outer areas between the arms of the X are not visited. Use **Random** if the dithers should fill the whole square.
+
+The offsets are applied along the axes of the guider camera. On the imaging camera the X is rotated by the angle between the two cameras, so its arms are diagonal to the rows and columns only if that angle is near a multiple of 90°. In Dec modes other than **Both** all dithers are placed on the RA axis and there is no X, see [Applied offsets and predictive guiding](#applied-offsets-and-predictive-guiding).
 
 ### When to Use
 
 * **General-purpose dithering** — This is the best default for most sessions.
-* **Drizzle** — Provides good sub-pixel sampling coverage with no repeating pattern.
+* **Row and column noise** — The dithers are spread evenly over rows and columns.
+* **Drizzle** — The random shifts give a variety of sub-pixel positions.
 * **Fixed-pattern and walking noise rejection** — Non-repeating positions prevent the noise from correlating back into the stack.
-* **Long imaging sessions** — The growing spiral ensures positions are systematically spread over the whole dither area.
+* **Long imaging sessions** — The corners repeat after the last ring, but the random shifts do not.
 
 ### When Not to Use
 
@@ -119,15 +134,14 @@ where $A$ is the **Dithering max amount (px)**. There is no memory of previous p
 
 ### When to Use
 
-* **Short sessions where spiral coverage is unnecessary** — A few frames dithered randomly performs about as well as Randomized Spiral.
+* **Short sessions where an ordered sequence is unnecessary** — A few frames dithered randomly performs about as well as Randomized Spiral.
 * **Hot pixel and bad column rejection** — A shift of even 1–2 px is sufficient; pure random is ideal.
 * **Read noise pattern rejection** — Random shifts break detector banding patterns reliably.
-* **When you want no structured spatial bias** — Pure random has no preferred direction or quadrant.
+* **When you want no structured spatial bias** — Pure random has no preferred direction or quadrant and can reach every point of the dither square.
 
 ### When Not to Use
 
 * **Very long sessions** — Pure random has no coverage guarantee. A few percent of frames may cluster near already-visited positions, slightly wasting dither moves.
-* **Drizzle with many frames** — Spiral or Randomized Spiral provide better sub-pixel sampling coverage guarantee.
 
 ---
 
@@ -142,28 +156,28 @@ x_k = d_x \cdot \left( \lfloor k/4 \rfloor \bmod A + 1 \right), \qquad
 y_k = d_y \cdot \left( \lfloor k/4 \rfloor \bmod A + 1 \right)
 ```
 
-The signs $(d_x,d_y)$ repeat in the order $(-,+),(+,+),(+,-),(-,-)$. The position repeats after $4A$ triggers. Randomized Spiral uses the same base positions with independent inward jitter. At zero amount all three strategies request the origin, without jitter.
+The signs $(d_x,d_y)$ repeat in the order $(-,+),(+,+),(+,-),(-,-)$. The position repeats after $4A$ triggers. All positions lie on the two diagonals, which is the intended [X shape](#the-x-shape). Randomized Spiral uses the same base positions with independent inward shifts. At zero amount all three strategies request the origin, without jitter.
 
 ### When to Use
 
 * **Repeatable sessions** — If you want the same dither sequence every session (e.g., for systematic testing or comparison between nights).
-* **Drizzle with a fixed number of frames** — When the exact number of frames is known in advance, the Spiral guarantees uniform quadrant coverage.
-* **Careful systematic sky coverage** — The deterministic pattern is easy to reason about and verify.
+* **A fixed number of frames** — Every four dithers visit each quarter once, and every $4A$ dithers visit each corner once.
+* **Careful systematic dithering** — The deterministic pattern is easy to reason about and verify.
 
 ### When Not to Use
 
 * **Sessions where exact reproducibility is not needed** — Randomized Spiral is usually a better default.
-* **Very long sessions beyond one full spiral revolution** — The pattern repeats exactly, which reintroduces positional correlation.
+* **Very long sessions beyond $4A$ dithers** — The pattern repeats exactly, which reintroduces positional correlation.
 
 ---
 
 ## Comparison Summary
 
-| Strategy | Coverage guarantee | Randomness | Main use case |
-|----------|--------------------|------------|---------------|
-| **Randomized Spiral** | Good — grows outward systematically | Moderate — jittered positions | General purpose; drizzle; long sessions |
-| **Random** | Statistical only | Full | Short sessions; hot pixel / banding rejection |
-| **Spiral** | Deterministic, uniform per revolution | None | Reproducible sequences; fixed-count drizzle |
+| Strategy | Dither positions | Randomness | Main use case |
+|----------|------------------|------------|---------------|
+| **Randomized Spiral** | Blurred X — all quarters in turn, ring by ring | Moderate — each corner shifted inward at random | General purpose; row and column noise; drizzle; long sessions |
+| **Random** | Anywhere in the square, no guarantee | Full | Short sessions; hot pixel / banding rejection |
+| **Spiral** | X — $4A$ corners on the diagonals in a fixed order | None | Reproducible sequences; fixed number of frames |
 
 ---
 

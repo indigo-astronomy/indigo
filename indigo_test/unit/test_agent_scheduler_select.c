@@ -2261,9 +2261,15 @@ static void test_accounting_deferred_selection(void) {
 	scheduler_semesters_init(&accounting.semesters);
 	ASSERT_EQ_INT(ACCOUNT_NO_SEMESTER, scheduler_task_deferred(&model, ok, now, reason, sizeof(reason)));
 	ASSERT_STREQ("no current semester", reason);
-	// a run that would end after END does not start
+	// a run of an hour starts a minute before END and at END, not after it
 	semester_at(now - 86400, now + 60);
-	ASSERT_EQ_INT(ACCOUNT_SEMESTER_ENDS, scheduler_task_deferred(&model, ok, now, NULL, 0));
+	ASSERT_EQ_INT(ACCOUNT_OK, scheduler_task_deferred(&model, ok, now, NULL, 0));
+	semester_at(now - 86400, now);
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(3, selection.slot);
+	scheduler_select_task(&model, now + 1, &selection);
+	ASSERT_EQ_INT(-1, selection.slot);
+	ASSERT_EQ_INT(ACCOUNT_NO_SEMESTER, scheduler_task_deferred(&model, ok, now + 1, NULL, 0));
 	semester_at(now - 86400, 0);
 	scheduler_select_task(&model, now, &selection);
 	ASSERT_EQ_INT(3, selection.slot);
@@ -2317,7 +2323,7 @@ static void test_accounting_all_finished(void) {
 	ASSERT_FALSE(scheduler_any_deferred(&model));
 }
 
-// a task that waits only for the next semester with hours of its project is not finished: the scheduler keeps running across the boundary and in a gap
+// a task that waits only for the next semester with hours of its project is not finished: the scheduler keeps running in a gap between two semesters
 static void test_accounting_next_semester_keeps_running(void) {
 	reset(T_NOVEMBER_NOON);
 	time_t now = T_NOVEMBER_NOON + 3600;
@@ -2327,9 +2333,14 @@ static void test_accounting_next_semester_keeps_running(void) {
 	scheduler_task *task = add(0, "// @task M31\n// @duration 60\n// @project M31\n", 1);
 	accounting_on(now - 86400);
 	int m31 = scheduler_projects_find(&accounting.projects, "M31");
-	// the run cannot end by END and no semester follows
-	semester_at(now - 86400, now + 1800);
-	ASSERT_EQ_INT(ACCOUNT_SEMESTER_ENDS, scheduler_task_deferred(&model, task, now, NULL, 0));
+	// up to END the task can start, its run may end after it
+	semester_at(now - 86400, now);
+	ASSERT_EQ_INT(ACCOUNT_OK, scheduler_task_deferred(&model, task, now, NULL, 0));
+	ASSERT_FALSE(scheduler_all_tasks_finished(&model));
+	ASSERT_FALSE(scheduler_any_deferred(&model));
+	// the semester has ended and no semester follows
+	semester_at(now - 86400, now - 1);
+	ASSERT_EQ_INT(ACCOUNT_NO_SEMESTER, scheduler_task_deferred(&model, task, now, NULL, 0));
 	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
 	// a semester follows, but the project has no hours or no time left in it
 	int next = scheduler_semesters_add(&accounting.semesters, "2027A", now + 1801, 0, &fixed, error, sizeof(error));
@@ -2338,7 +2349,7 @@ static void test_accounting_next_semester_keeps_running(void) {
 	scheduler_ledger_set_hours(&accounting.ledger, m31, next, true, 0, error, sizeof(error));
 	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
 	// hours only in the semester after the next one start nothing at the next boundary
-	semester_at(now - 86400, now + 1800);
+	semester_at(now - 86400, now - 1);
 	next = scheduler_semesters_add(&accounting.semesters, "2027A", now + 1801, now + 86400, &fixed, error, sizeof(error));
 	int after = scheduler_semesters_add(&accounting.semesters, "2027B", now + 86401, 0, &fixed, error, sizeof(error));
 	ASSERT_TRUE(next >= 0 && after >= 0);
@@ -2355,7 +2366,8 @@ static void test_accounting_next_semester_keeps_running(void) {
 	task->header.enabled = false;
 	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
 	task->header.enabled = true;
-	// exhausted hours in the current semester stop the scheduler as before
+	// exhausted hours in the current semester stop the scheduler
+	ASSERT_TRUE(scheduler_semesters_edit(&accounting.semesters, 0, now - 86400, now + 1800, error, sizeof(error)));
 	scheduler_ledger_charge(&accounting.ledger, m31, 0, 20 * 3600);
 	ASSERT_EQ_INT(ACCOUNT_EXHAUSTED, scheduler_task_deferred(&model, task, now, NULL, 0));
 	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
@@ -2457,7 +2469,7 @@ static void test_accounting_plan_input(void) {
 	ASSERT_EQ_INT(3, scheduler_plan_input(&model, now, 0, plan_tasks, plan_slots));
 	for (int i = 0; i < 3; i++) {
 		ASSERT_EQ_INT(0, plan_tasks[i].account);
-		ASSERT_TRUE(plan_tasks[i].latest_end == 0);
+		ASSERT_TRUE(plan_tasks[i].start_until == 0);
 		ASSERT_TRUE(plan_tasks[i].selectable);
 	}
 	accounting_on(now - 86400);
@@ -2466,7 +2478,7 @@ static void test_accounting_plan_input(void) {
 	ASSERT_EQ_INT(scheduler_projects_find(&accounting.projects, "M31") + 1, plan_tasks[0].account);
 	ASSERT_TRUE(plan_tasks[0].account_left == 20 * 3600);
 	// the first second after END
-	ASSERT_TRUE(plan_tasks[0].latest_end == now + 30 * 86400 + 1);
+	ASSERT_TRUE(plan_tasks[0].start_until == now + 30 * 86400 + 1);
 	ASSERT_TRUE(plan_tasks[0].selectable);
 	// the deferred tasks get no new runs and no budget
 	ASSERT_FALSE(plan_tasks[1].selectable);
@@ -2481,6 +2493,48 @@ static void test_accounting_plan_input(void) {
 	ASSERT_TRUE(plan_tasks[1].running);
 	ASSERT_EQ_INT(scheduler_projects_find(&accounting.projects, "Comets") + 1, plan_tasks[1].account);
 	ASSERT_TRUE(plan_tasks[1].account_left == -3600);
+	ASSERT_FALSE(plan_tasks[1].running_uncharged);
+}
+
+// the run in progress after the END of its semester is charged to that semester: it takes nothing from the hours of the one that follows
+static void test_accounting_plan_input_across_the_end(void) {
+	reset(T_NOVEMBER_NOON);
+	time_t now = T_NOVEMBER_NOON + 3600;
+	static scheduler_plan_task plan_tasks[MAX_TASKS];
+	int plan_slots[MAX_TASKS], fixed;
+	char error[256];
+	add(0, "// @task Long\n// @project M31\n// @repeat 2\n", 1)->state = TASK_RUNNING;
+	add(1, "// @task Next\n// @project M31\n", 2);
+	accounting_on(now - 86400);
+	int m31 = scheduler_projects_find(&accounting.projects, "M31");
+	semester_at(now - 86400, now + 600);
+	int next = scheduler_semesters_add(&accounting.semesters, "2027A", now + 601, 0, &fixed, error, sizeof(error));
+	ASSERT_TRUE(next >= 0);
+	scheduler_ledger_set_hours(&accounting.ledger, m31, next, true, 7200, error, sizeof(error));
+	model.current = 0;
+	model.phase = RUN_RUNNING;
+	model.run_start = now;
+	model.run_serial = accounting.semesters.slots[0].serial;
+	// up to END it takes the hours of its semester
+	model.now = now + 600;
+	ASSERT_EQ_INT(2, scheduler_plan_input(&model, model.now, 0, plan_tasks, plan_slots));
+	ASSERT_TRUE(plan_tasks[0].running);
+	ASSERT_FALSE(plan_tasks[0].running_uncharged);
+	ASSERT_TRUE(plan_tasks[0].account_left == 20 * 3600);
+	ASSERT_TRUE(plan_tasks[1].start_until == now + 601);
+	// from the next second on the hours are those of the next semester, without the run
+	model.now = now + 601;
+	ASSERT_EQ_INT(2, scheduler_plan_input(&model, model.now, 0, plan_tasks, plan_slots));
+	ASSERT_TRUE(plan_tasks[0].running);
+	ASSERT_TRUE(plan_tasks[0].running_uncharged);
+	ASSERT_EQ_INT(m31 + 1, plan_tasks[0].account);
+	ASSERT_TRUE(plan_tasks[0].account_left == 7200);
+	ASSERT_FALSE(plan_tasks[1].running_uncharged);
+	ASSERT_TRUE(plan_tasks[1].start_until == 0);
+	// a run bound to no semester is reserved against the current one
+	model.run_serial = 0;
+	ASSERT_EQ_INT(2, scheduler_plan_input(&model, model.now, 0, plan_tasks, plan_slots));
+	ASSERT_FALSE(plan_tasks[0].running_uncharged);
 }
 
 int main(void) {
@@ -2523,6 +2577,7 @@ int main(void) {
 		{ "accounting_rows", test_accounting_rows },
 		{ "accounting_project_with_bar", test_accounting_project_with_bar },
 		{ "accounting_plan_input", test_accounting_plan_input },
+		{ "accounting_plan_input_across_the_end", test_accounting_plan_input_across_the_end },
 	};
 	return indigo_run_tests("test_agent_scheduler_select", cases, sizeof(cases) / sizeof(cases[0]));
 }

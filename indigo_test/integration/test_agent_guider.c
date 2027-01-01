@@ -1064,6 +1064,13 @@ static bool release_ao_center(void) {
 	return true;
 }
 
+// The agent seeds its random dithers from the clock at the start and on a change of the strategy. The model camera has no noise,
+// so the error left after some offsets is too small for a correction pulse but above the settle threshold and never changes: that
+// dither does not settle. Draw the same offsets in every run, the first one is nearly the maximum amount on both axes.
+static void fix_dithers(void) {
+	seed48((unsigned short[3]){ 0 });
+}
+
 static bool setup(void) {
 	REQUIRE(indigo_start() == INDIGO_OK);
 	bus_started = true;
@@ -1074,6 +1081,7 @@ static bool setup(void) {
 	REQUIRE(indigo_agent_guider(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
 	agent_started = true;
 	REQUIRE(wait_state(AGENT, "AGENT_START_PROCESS", 0, INDIGO_OK_STATE));
+	fix_dithers();
 	camera_change = camera_device->change_property;
 	camera_device->change_property = camera_spy;
 	return true;
@@ -1769,6 +1777,7 @@ static void dither_strategies(void) {
 	const char *modes[] = { "RANDOMIZED_SPIRAL", "RANDOM", "SPIRAL" };
 	for (int i = 0; i < ARRAY_SIZE(modes); i++) {
 		ASSERT_TRUE(sw(AGENT, "AGENT_GUIDER_DITHERING_STRATEGY", modes[i], true, INDIGO_OK_STATE));
+		fix_dithers();
 		ASSERT_TRUE(sw(AGENT, "AGENT_GUIDER_DITHER", "TRIGGER", true, INDIGO_OK_STATE));
 		ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_DITHER", "TRIGGER"));
 		ASSERT_TRUE(fabs(value(AGENT, "AGENT_GUIDER_DITHERING_OFFSETS", "X")) <= 1);

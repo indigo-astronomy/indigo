@@ -36,19 +36,41 @@ theorem random (a u : Rat) (ha : 0 ≤ a) (hu : 0 ≤ u ∧ u < 1) :
   have := Rat.mul_le_mul_of_nonneg_left (show u ≤ 1 by grind) ha
   grind
 
+-- Largest inward shift of a coordinate of the randomized variant on ring r.
+def reach (r : Nat) : Rat := if r = 1 then 10/11 else 3/2
+
 def spiral (a i : Nat) (u : Rat) :=
-  if a = 0 then 0 else (radius a i : Rat) - 10*u/11
+  if a = 0 then 0 else (radius a i : Rat) - reach (radius a i)*u
 
 theorem zero (i : Nat) (u : Rat) : spiral 0 i u = 0 := by simp [spiral]
 
 -- Sign is supplied by corner. Use u=0 for the deterministic variant.
+theorem rings (a i : Nat) (ha : 0 < a) (u : Rat) (hu : 0 ≤ u ∧ u < 1) :
+    (radius a i = 1 → 1/11 < spiral a i u ∧ spiral a i u ≤ 1) ∧
+    (2 ≤ radius a i → (radius a i : Rat) - 3/2 < spiral a i u ∧
+      1/2 < spiral a i u ∧ spiral a i u ≤ radius a i) := by
+  have z : a ≠ 0 := by omega
+  constructor
+  · intro one
+    simp only [spiral, reach, z, one, ite_false, ite_true]
+    grind
+  · intro outer
+    have two : (2:Rat) ≤ radius a i := Rat.natCast_le_natCast.mpr outer
+    have other : radius a i ≠ 1 := by omega
+    simp only [spiral, reach, z, other, ite_false]
+    grind
+
 theorem jitter (a i : Nat) (ha : 0 < a) (u : Rat) (hu : 0 ≤ u ∧ u < 1) :
     0 < spiral a i u ∧ spiral a i u ≤ a := by
-  have := Rat.natCast_pos.mpr (show 0 < radius a i from (radial a i ha).1)
-  have low : (1:Rat) ≤ radius a i := Rat.natCast_le_natCast.mpr (radial a i ha).1
-  have high : (radius a i : Rat) ≤ a := Rat.natCast_le_natCast.mpr (radial a i ha).2
-  unfold spiral
-  grind
+  have range := radial a i ha
+  have high : (radius a i : Rat) ≤ a := Rat.natCast_le_natCast.mpr range.2
+  have bounds := rings a i ha u hu
+  by_cases one : radius a i = 1
+  · have low : (1:Rat) ≤ a := Rat.natCast_le_natCast.mpr ha
+    have := bounds.1 one
+    grind
+  · have := bounds.2 (by omega)
+    grind
 
 theorem projected (c s x y signed : Rat) (unit : c*c+s*s=1)
     (amount : signed*signed=x*x+y*y) :

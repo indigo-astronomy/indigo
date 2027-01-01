@@ -35,6 +35,7 @@
 #include <ftw.h>
 #include <dirent.h>
 #include <signal.h>
+#include <dlfcn.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 
@@ -86,6 +87,22 @@ time_t time(time_t *result) {
 		*result = value;
 	}
 	return value;
+}
+
+// the seconds the clock steps when the next script of an @orbit task is made at a known site, 0 for none
+static atomic_long clock_step_at_orbit;
+// the scripts of @orbit tasks made at a known site
+static atomic_int orbit_scripts;
+
+// replaces the function of the shared indigocat library for the agents linked into the process. With an observer the scheduler calls it only while it makes the script of an @orbit task, once for its estimate and once for each start (the positions of the plan are geocentric): at a start after the decision of the pass and before the run takes its start time, so a case can step the clock exactly between the two
+void indigocat_orbit_motion(const indigocat_orbit_s *orbit, double JD, const indigocat_observer_s *observer, indigocat_orbit_position_s *position) {
+	void (*library_function)(const indigocat_orbit_s *, double, const indigocat_observer_s *, indigocat_orbit_position_s *) = NULL;
+	*(void **)&library_function = dlsym(RTLD_NEXT, "indigocat_orbit_motion");
+	library_function(orbit, JD, observer, position);
+	if (observer != NULL) {
+		atomic_fetch_add(&orbit_scripts, 1);
+		atomic_fetch_add(&clock_offset, atomic_exchange(&clock_step_at_orbit, 0));
+	}
 }
 
 typedef struct {
@@ -13973,9 +13990,9 @@ static void accounting_add_semester_fixes_the_open_end_and_refuses_overlap(void)
 	REQUIRE(add_semester("X", "", "", "", INDIGO_ALERT_STATE, message));
 	ASSERT_STREQ("Semester 'X' rejected: START is required", message);
 	REQUIRE(add_semester("X", "tomorrow", "", "", INDIGO_ALERT_STATE, message));
-	ASSERT_STREQ("Semester 'X' rejected: START 'tomorrow' is not YYYY-MM-DDTHH:MM:SSZ", message);
-	REQUIRE(add_semester("X", next, "2020-01-01", "", INDIGO_ALERT_STATE, message));
-	ASSERT_STREQ("Semester 'X' rejected: END '2020-01-01' is not YYYY-MM-DDTHH:MM:SSZ", message);
+	ASSERT_STREQ("Semester 'X' rejected: START 'tomorrow' is not YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ", message);
+	REQUIRE(add_semester("X", next, "2020-02-30", "", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Semester 'X' rejected: END '2020-02-30' is not YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ", message);
 	REQUIRE(add_semester("X", next, "2020-01-01T00:00:00Z", "", INDIGO_ALERT_STATE, message));
 	ASSERT_STREQ("Semester 'X' rejected: END must be after START", message);
 	iso(now - 7200, text);
@@ -14049,7 +14066,7 @@ static void accounting_semester_property_is_edited_in_place(void) {
 	ASSERT_STREQ(text, message);
 	ASSERT_TRUE(wait_item(property, AGENT_SCHEDULER_SEMESTER_END_ITEM_NAME, end, 5));
 	REQUIRE(edit_semester("2026B", NULL, "soon", INDIGO_ALERT_STATE, message));
-	ASSERT_STREQ("Semester '2026B' rejected: END 'soon' is not YYYY-MM-DDTHH:MM:SSZ", message);
+	ASSERT_STREQ("Semester '2026B' rejected: END 'soon' is not YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ", message);
 	REQUIRE(edit_semester("2026B", NULL, later, INDIGO_ALERT_STATE, message));
 	snprintf(text, sizeof(text), "Semester '2026B' rejected: it overlaps '2027A', %s to open", later);
 	ASSERT_STREQ(text, message);
@@ -14287,24 +14304,65 @@ static void accounting_balance_waits_for_the_running_task(void) {
 	ASSERT_TRUE(wait_saved_runs("P", "2026B", 4, 60, 5));
 }
 
-// near END no run of the task can end in the semester: the scheduler keeps running over the gap and starts the task in the next semester, then stops
+// between two semesters no task of a project starts: the scheduler keeps running over the gap and starts the task in the next semester, then stops
 static void accounting_keeps_running_until_the_next_semester(void) {
 	char end[32], next[32];
 	const char *projects[] = { "P=1" };
 	REQUIRE(accounting_with(projects, 1));
 	time_t now = time(NULL);
-	iso(now + 8, end);
-	iso(now + 12, next);
+	iso(now - 1, end);
+	iso(now + 10, next);
 	REQUIRE(edit_semester("2026B", NULL, end, INDIGO_OK_STATE, NULL));
 	REQUIRE(add_semester("2027A", next, "", "2026B", INDIGO_OK_STATE, NULL));
 	REQUIRE(upload("// @task Late\n// @project P\n// @duration 1\n" BODY_WAIT(1)));
-	ASSERT_TRUE(wait_task("Late", "STATE=DEFERRED;FLAGS=semester ends", 5));
+	ASSERT_TRUE(wait_task("Late", "STATE=DEFERRED;FLAGS=no semester", 5));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
-	ASSERT_TRUE(wait_task("Late", "STATE=DEFERRED;FLAGS=no semester", 15));
+	wait_until(now + 8);
 	ASSERT_EQ_INT(0, count_messages("All remaining tasks are deferred by accounting"));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Late'"));
 	ASSERT_TRUE(wait_message("Task 'Late' completed", 1, 25));
 	ASSERT_TRUE(wait_saved_runs("P", "2027A", 0.5, 60, 5));
+	ASSERT_TRUE(wait_message("All tasks finished, the scheduler stopped", 1, 15));
+}
+
+// SCHEDULER.md "Start rule": a run only has to start by END. A task much longer than the rest of the semester starts in it and is charged to it, the balance waits for it; the task behind it has no run before END and is planned in the next semester while the long one still runs, without its time in PLANNED
+static void accounting_run_crosses_the_semester_end(void) {
+	char end[32], next[32], text[512];
+	time_t run_start, run_end;
+	const char *projects[] = { "P=2" };
+	site_at_evening();
+	REQUIRE(accounting_with(projects, 1));
+	time_t now = time(NULL);
+	iso(now + 15, end);
+	iso(now + 16, next);
+	REQUIRE(edit_semester("2026B", NULL, end, INDIGO_OK_STATE, NULL));
+	REQUIRE(add_semester("2027A", next, "", "", INDIGO_OK_STATE, NULL));
+	// less than the estimate of the long run, which must not count here
+	REQUIRE(set_hours("P", "2027A", "0.5", INDIGO_OK_STATE, NULL));
+	REQUIRE(upload("// @task Long\n// @priority high 90\n// @project P\n// @duration 60\n" BODY_WAIT(25)));
+	ASSERT_TRUE(wait_task("Long", "FLAGS=-", 5));
+	REQUIRE(upload("// @task Second\n// @priority low\n// @project P\n// @duration 10\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 10));
+	snprintf(text, sizeof(text), "STATE=UNPLANNED;FLAGS=unplanned;NEXT=-;REASON~semester '2026B' ends at %s, before the run can start", end);
+	ASSERT_TRUE(wait_task("Second", text, 5));
+	snprintf(text, sizeof(text), "REASON~ semester '2027A' starts at %s", next);
+	ASSERT_TRUE(wait_task("Second", text, 1));
+	ASSERT_TRUE(time(NULL) <= now + 15);
+	ASSERT_TRUE(wait_item(AGENT_SCHEDULER_CURRENT_SEMESTER_PROPERTY_NAME, AGENT_SCHEDULER_CURRENT_SEMESTER_NAME_ITEM_NAME, "2027A", 25));
+	ASSERT_TRUE(wait_task("Second", "STATE=PLANNED;FLAGS=-;REASON=-", 5));
+	ASSERT_TRUE(wait_project("P", "P | - | 0h30 | 0h00 | 0h00 | 0h00 | 0h10 | 0h30 | ", 5));
+	ASSERT_TRUE(task_matches("Long", "STATE=RUNNING"));
+	snprintf(text, sizeof(text), "Semester '2026B' ended at %s, the balances of 1 projects were written", end);
+	ASSERT_EQ_INT(0, count_messages(text));
+	ASSERT_TRUE(wait_message("Task 'Long' completed", 1, 40));
+	ASSERT_TRUE(wait_message(text, 1, 5));
+	ASSERT_TRUE(message_position("Task 'Long' completed") < message_position(text));
+	REQUIRE(history_row_times("Long", 0, &run_start, &run_end));
+	ASSERT_TRUE(run_start <= now + 15 && run_end > now + 16);
+	ASSERT_TRUE(wait_saved_runs("P", "2026B", 20, 90, 5));
+	ASSERT_TRUE(wait_message("Task 'Second' completed", 1, 20));
+	ASSERT_TRUE(wait_saved_runs("P", "2027A", 0.5, 15, 5));
 	ASSERT_TRUE(wait_message("All tasks finished, the scheduler stopped", 1, 15));
 }
 
@@ -14327,6 +14385,79 @@ static void accounting_run_across_a_boundary_is_charged_to_its_start_semester(vo
 	ASSERT_TRUE(wait_saved_runs("P", "2027A", 0, 0, 5));
 	ASSERT_TRUE(wait_project("P", "P | - | 1h00 | 0h00 | 0h00 | 0h00 | ", 5));
 	ASSERT_TRUE(wait_message("Semester '2026B' ended at ", 1, 5));
+}
+
+// the clock passes END between the decision of a pass and the start of the run: the run belongs to the semester in which it was decided, is charged to it and holds its balance, although it starts after END
+static void accounting_run_belongs_to_the_semester_of_its_decision(void) {
+	char end[32], next[32], text[1024];
+	time_t run_start, run_end;
+	const char *projects[] = { "P=1" };
+	const char *task = "// @task Edge\n// @project P\n// @orbit " ORBIT_VESTA_LINE "\n// @twilight none\n// @duration 1\n" BODY_WAIT(4);
+	scheduler_header header;
+	scheduler_script_task expected = { "Edge", task, false, 0, 0, 1, false, 0, 0, NULL, NULL };
+	REQUIRE(indigo_scheduler_parse_header(task, &header, NULL, text, sizeof(text)));
+	// the site moves under the asteroid, so that it stands near the zenith whenever the case runs
+	time_t now = time(NULL);
+	scheduler_orbit_script_target(&header, now, false, 0, 0, 0, &expected);
+	set_site(expected.dec, fmod((expected.ra - indigo_lst(&now, 0)) * 15 + 720, 360));
+	REQUIRE(accounting_with(projects, 1));
+	now = time(NULL);
+	iso(now + 600, end);
+	iso(now + 601, next);
+	REQUIRE(edit_semester("2026B", NULL, end, INDIGO_OK_STATE, NULL));
+	// the project has no hours in the next semester, a start decided there would be refused
+	REQUIRE(add_semester("2027A", next, "", "", INDIGO_OK_STATE, NULL));
+	REQUIRE(upload(task));
+	ASSERT_TRUE(wait_task("Edge", "FLAGS=-", 10));
+	// the script of the estimate comes first, the next one is that of the start
+	for (int i = 0; i < 1000 && atomic_load(&orbit_scripts) == 0; i++) {
+		indigo_usleep(10000);
+	}
+	REQUIRE(atomic_load(&orbit_scripts) == 1);
+	atomic_store(&clock_step_at_orbit, 660);
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Edge", "RUNNING", 15));
+	ASSERT_EQ_INT(2, atomic_load(&orbit_scripts));
+	ASSERT_TRUE(atomic_load(&clock_offset) == 660);
+	ASSERT_TRUE(wait_item(AGENT_SCHEDULER_CURRENT_SEMESTER_PROPERTY_NAME, AGENT_SCHEDULER_CURRENT_SEMESTER_NAME_ITEM_NAME, "2027A", 5));
+	snprintf(text, sizeof(text), "Semester '2026B' ended at %s, the balances of 1 projects were written", end);
+	ASSERT_EQ_INT(0, count_messages(text));
+	ASSERT_TRUE(wait_message("Task 'Edge' completed", 1, 20));
+	ASSERT_TRUE(wait_message(text, 1, 5));
+	ASSERT_TRUE(message_position("Task 'Edge' completed") < message_position(text));
+	REQUIRE(history_row_times("Edge", 0, &run_start, &run_end));
+	ASSERT_TRUE(run_start > now + 601);
+	ASSERT_TRUE(history_matches("Edge", 0, "STATE=SUCCEEDED;PROJECT=P;CHARGE=0h00"));
+	ASSERT_TRUE(wait_saved_runs("P", "2026B", 3, 60, 5));
+	ASSERT_TRUE(wait_project("P", "P | - | - | ", 5));
+	atomic_store(&clock_offset, 0);
+}
+
+// a task held back for the resume hook is decided again after it: END passes during the hook, so the run is charged to the semester that is current then
+static void accounting_start_after_a_hook_is_decided_again(void) {
+	char end[32], next[32];
+	const char *projects[] = { "P=1" };
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_IDLE_HOOK_DELAY_ITEM_NAME, 0));
+	REQUIRE(accounting_with(projects, 1));
+	time_t now = time(NULL);
+	iso(now + 600, end);
+	iso(now + 601, next);
+	REQUIRE(edit_semester("2026B", NULL, end, INDIGO_OK_STATE, NULL));
+	REQUIRE(add_semester("2027A", next, "", "2026B", INDIGO_OK_STATE, NULL));
+	REQUIRE(upload("// @task Park\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Open\n" BODY_WAIT(4)));
+	REQUIRE(set_hooks("", "", "Park"));
+	REQUIRE(set_night_hooks("", "", "Open"));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Hook 'Park' completed", 1, 15));
+	REQUIRE(upload("// @task Work\n// @project P\n// @duration 1\n" BODY_WAIT(3)));
+	ASSERT_TRUE(wait_message("Starting hook 'Open'", 1, 10));
+	atomic_store(&clock_offset, 660);
+	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 25));
+	ASSERT_TRUE(message_position("Hook 'Open' completed") < message_position("Starting task 'Work'"));
+	ASSERT_TRUE(wait_saved_runs("P", "2027A", 2, 60, 5));
+	ASSERT_TRUE(wait_saved_runs("P", "2026B", 0, 0, 5));
+	atomic_store(&clock_offset, 0);
 }
 
 // deleting the current semester: its balances first, its hours and its property go, no task of a project starts, the run in progress is not charged
@@ -14651,30 +14782,102 @@ static void accounting_current_semester_follows_the_clock(void) {
 	ASSERT_EQ_INT(1, count_messages("No semester is current"));
 }
 
-// a task whose run cannot end by the semester END has no run in the plan; the reason names the end and the semester that follows
+// a run that starts before the semester END is planned also when it ends after it; a task that can start only after END has no run in the plan, the reason names the end and the semester that follows
 static void accounting_unplanned_reason_names_the_semester_end(void) {
-	char start[64], end[32], next[32], window[32], text[512];
+	char end[32], next[32], window[32], text[512];
 	const char *projects[] = { "P=10" };
 	site_at_evening();
 	REQUIRE(accounting_with(projects, 1));
-	REQUIRE(item_value("AGENT_SCHEDULER_SEMESTER_2026B", AGENT_SCHEDULER_SEMESTER_START_ITEM_NAME, start));
 	time_t now = time(NULL);
 	iso(now + 1800, end);
 	iso(now + 1801, next);
-	utc(now + 1200, window);
 	REQUIRE(edit_semester("2026B", NULL, end, INDIGO_OK_STATE, NULL));
 	REQUIRE(add_semester("2027A", next, "", "2026B", INDIGO_OK_STATE, NULL));
+	utc(now + 1200, window);
+	snprintf(text, sizeof(text), "// @task Across\n// @project P\n// @window %s ..\n// @duration 20\n" BODY_WAIT(1), window);
+	REQUIRE(upload(text));
+	ASSERT_TRUE(wait_task("Across", "STATE=PLANNED;FLAGS=-;REASON=-", 10));
+	utc(now + 2400, window);
 	snprintf(text, sizeof(text), "// @task Tail\n// @project P\n// @window %s ..\n// @duration 20\n" BODY_WAIT(1), window);
 	REQUIRE(upload(text));
 	// a spec splits at ';', so the two parts of the reason are matched one by one
-	snprintf(text, sizeof(text), "STATE=UNPLANNED;FLAGS=unplanned;NEXT=-;REASON~semester '2026B' ends at %s, before the run can finish", end);
+	snprintf(text, sizeof(text), "STATE=UNPLANNED;FLAGS=unplanned;NEXT=-;REASON~semester '2026B' ends at %s, before the run can start", end);
 	ASSERT_TRUE(wait_task("Tail", text, 10));
 	snprintf(text, sizeof(text), "REASON~ semester '2027A' starts at %s", next);
 	ASSERT_TRUE(wait_task("Tail", text, 1));
+	ASSERT_TRUE(task_matches("Across", "STATE=PLANNED"));
 	// without a semester after it the reason ends there
 	REQUIRE(delete_semester("2027A", INDIGO_OK_STATE, NULL));
-	snprintf(text, sizeof(text), "STATE=UNPLANNED;FLAGS=unplanned;REASON=semester '2026B' ends at %s, before the run can finish", end);
+	snprintf(text, sizeof(text), "STATE=UNPLANNED;FLAGS=unplanned;REASON=semester '2026B' ends at %s, before the run can start", end);
 	ASSERT_TRUE(wait_task("Tail", text, 10));
+}
+
+static bool semester_is(const char *name, const char *start, const char *end) {
+	char property[INDIGO_NAME_SIZE];
+	dynamic_name(AGENT_SCHEDULER_SEMESTER_PROPERTY_NAME, name, property);
+	return wait_item(property, AGENT_SCHEDULER_SEMESTER_START_ITEM_NAME, start, 5) && wait_item(property, AGENT_SCHEDULER_SEMESTER_END_ITEM_NAME, end, 5);
+}
+
+// SCHEDULER.md "Semesters": a date without a time is a night, START its local noon, END the second before the next noon; the UTC times are fixed when the date is given
+static void accounting_semester_dates_are_local_noon(void) {
+	char message[INDIGO_VALUE_SIZE];
+	// 17.11 degrees east, the noon is 1:08:26 before 12:00 UTC
+	REQUIRE(add_semester("2031A", "2031-02-01", "2031-07-31", "", INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Semester '2031A' added, 2031-02-01T10:51:34Z to 2031-08-01T10:51:33Z", message);
+	ASSERT_TRUE(semester_is("2031A", "2031-02-01T10:51:34Z", "2031-08-01T10:51:33Z"));
+	// the next evening follows without a gap and without an overlap
+	REQUIRE(add_semester("2031B", "2031-07-31", "", "", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Semester '2031B' rejected: it overlaps '2031A', 2031-02-01T10:51:34Z to 2031-08-01T10:51:33Z", message);
+	REQUIRE(add_semester("2031B", "2031-08-01", "", "", INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Semester '2031B' added, 2031-08-01T10:51:34Z to open", message);
+	// the open semester ends the second before the noon of the one after it
+	REQUIRE(add_semester("2032A", "2032-02-01", "2032-02-01", "", INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Semester '2032A' added, 2032-02-01T10:51:34Z to 2032-02-02T10:51:33Z; semester '2031B' now ends at 2032-02-01T10:51:33Z", message);
+	// west of Greenwich, in both ways a longitude is given, the other semesters stay
+	set_site(-29.25, -70.4);
+	REQUIRE(add_semester("2033A", "2033-02-01", "2033-07-31", "", INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Semester '2033A' added, 2033-02-01T16:41:36Z to 2033-08-01T16:41:35Z", message);
+	set_site(-29.25, 289.6);
+	REQUIRE(add_semester("2033B", "2033-08-01", "2034-01-31T12:00:00Z", "", INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Semester '2033B' added, 2033-08-01T16:41:36Z to 2034-01-31T12:00:00Z", message);
+	ASSERT_TRUE(semester_is("2031A", "2031-02-01T10:51:34Z", "2031-08-01T10:51:33Z"));
+	ASSERT_TRUE(semester_is("2032A", "2032-02-01T10:51:34Z", "2032-02-02T10:51:33Z"));
+	// a date in the property of the semester; the date of the same time changes nothing
+	REQUIRE(edit_semester("2033B", NULL, "2034-01-31", INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Semester '2033B' 2033-08-01T16:41:36Z to 2034-02-01T16:41:35Z", message);
+	REQUIRE(edit_semester("2033B", "2033-08-01", "2034-01-31", INDIGO_OK_STATE, message));
+	ASSERT_STREQ("", message);
+	// a date whose noon no text can hold is refused, the semester would be lost at the next restart
+	REQUIRE(edit_semester("2033B", NULL, "9999-12-31", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Semester '2033B' rejected: END '9999-12-31' as local noon is after 9999-12-31T23:59:59Z; give an earlier date", message);
+	REQUIRE(add_semester("FAR", "2035-02-01", "9999-12-31", "", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Semester 'FAR' rejected: END '9999-12-31' as local noon is after 9999-12-31T23:59:59Z; give an earlier date", message);
+	ASSERT_EQ_INT(-1, property_state("AGENT_SCHEDULER_SEMESTER_FAR"));
+	ASSERT_TRUE(semester_is("2033B", "2033-08-01T16:41:36Z", "2034-02-01T16:41:35Z"));
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='START'>2033-08-01T16:41:36Z</oneText>", 5));
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='END'>2034-02-01T16:41:35Z</oneText>", 5));
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='START'>2031-02-01T10:51:34Z</oneText>", 5));
+}
+
+// without a site a date alone is refused, a full UTC time is not; the saved semesters come back without a site
+static void accounting_semester_dates_need_the_site(void) {
+	char message[INDIGO_VALUE_SIZE];
+	REQUIRE(add_semester("2031A", "2031-02-01", "2031-07-31", "", INDIGO_OK_STATE, NULL));
+	indigo_delete_property(&mount_standin, site_property, NULL);
+	REQUIRE(add_semester("2031B", "2031-08-01", "", "", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Semester '2031B' rejected: START '2031-08-01' without a time is local noon at the site, which is not known; give YYYY-MM-DDTHH:MM:SSZ", message);
+	REQUIRE(add_semester("2031B", "2031-08-01T10:51:34Z", "2032-01-31", "", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Semester '2031B' rejected: END '2032-01-31' without a time is local noon at the site, which is not known; give YYYY-MM-DDTHH:MM:SSZ", message);
+	ASSERT_EQ_INT(-1, property_state("AGENT_SCHEDULER_SEMESTER_2031B"));
+	REQUIRE(edit_semester("2031A", NULL, "2031-06-30", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Semester '2031A' rejected: END '2031-06-30' without a time is local noon at the site, which is not known; give YYYY-MM-DDTHH:MM:SSZ", message);
+	ASSERT_TRUE(semester_is("2031A", "2031-02-01T10:51:34Z", "2031-08-01T10:51:33Z"));
+	REQUIRE(add_semester("2031B", "2031-08-01T10:51:34Z", "", "", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='START'>2031-08-01T10:51:34Z</oneText>", 5));
+	stop_scheduler();
+	REQUIRE(start_scheduler());
+	ASSERT_TRUE(semester_is("2031A", "2031-02-01T10:51:34Z", "2031-08-01T10:51:33Z"));
+	ASSERT_TRUE(semester_is("2031B", "2031-08-01T10:51:34Z", ""));
 }
 
 // SCHEDULER.md "Projects and allocations": the project ID rule, matched without regard to case, kept in the spelling it was added with
@@ -15405,7 +15608,10 @@ static const indigo_test_case cases[] = {
 	{ "accounting_balances_at_the_semester_end", accounting_balances_at_the_semester_end },
 	{ "accounting_balance_waits_for_the_running_task", accounting_balance_waits_for_the_running_task },
 	{ "accounting_keeps_running_until_the_next_semester", accounting_keeps_running_until_the_next_semester },
+	{ "accounting_run_crosses_the_semester_end", accounting_run_crosses_the_semester_end },
 	{ "accounting_run_across_a_boundary_is_charged_to_its_start_semester", accounting_run_across_a_boundary_is_charged_to_its_start_semester },
+	{ "accounting_run_belongs_to_the_semester_of_its_decision", accounting_run_belongs_to_the_semester_of_its_decision },
+	{ "accounting_start_after_a_hook_is_decided_again", accounting_start_after_a_hook_is_decided_again },
 	{ "accounting_delete_current_semester", accounting_delete_current_semester },
 	{ "accounting_delete_project_defers_its_tasks", accounting_delete_project_defers_its_tasks },
 	{ "accounting_deleted_project_is_not_charged", accounting_deleted_project_is_not_charged },
@@ -15416,6 +15622,8 @@ static const indigo_test_case cases[] = {
 	{ "accounting_balances_after_restart_for_a_semester_that_ended_while_down", accounting_balances_after_restart_for_a_semester_that_ended_while_down },
 	{ "accounting_current_semester_follows_the_clock", accounting_current_semester_follows_the_clock },
 	{ "accounting_unplanned_reason_names_the_semester_end", accounting_unplanned_reason_names_the_semester_end },
+	{ "accounting_semester_dates_are_local_noon", accounting_semester_dates_are_local_noon },
+	{ "accounting_semester_dates_need_the_site", accounting_semester_dates_need_the_site },
 	{ "accounting_new_project_id_rule", accounting_new_project_id_rule },
 	{ "accounting_title_is_published_saved_and_restored", accounting_title_is_published_saved_and_restored },
 	{ "accounting_dotted_names_map_to_underscores", accounting_dotted_names_map_to_underscores },

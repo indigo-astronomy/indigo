@@ -133,11 +133,22 @@ bool scheduler_date_valid(const char *text) {
 	return text != NULL && strlen(text) == SCHEDULER_DATE_SIZE - 1 && parse_date(text, &year, &month, &day);
 }
 
-void scheduler_night_date(time_t time, double longitude, char *text, size_t size) {
-	if (longitude > 180) {
-		longitude -= 360;
+// the seconds by which the local mean solar time at the longitude is ahead of UTC
+static time_t solar_offset(double longitude) {
+	return (time_t)lround((longitude > 180 ? longitude - 360 : longitude) * 240);
+}
+
+bool scheduler_date_noon(const char *text, double longitude, time_t *time) {
+	int year, month, day;
+	if (!scheduler_date_valid(text) || !parse_date(text, &year, &month, &day)) {
+		return false;
 	}
-	time_t local = time + (time_t)lround(longitude * 240) - 12 * 3600;
+	*time = (time_t)days_from_civil(year, month, day) * 86400 + 12 * 3600 - solar_offset(longitude);
+	return true;
+}
+
+void scheduler_night_date(time_t time, double longitude, char *text, size_t size) {
+	time_t local = time + solar_offset(longitude) - 12 * 3600;
 	struct tm tm;
 	char buffer[64];
 	indigo_gmtime(&local, &tm);

@@ -228,7 +228,7 @@ The others:
 
 With `AGENT_SCHEDULER_ACCOUNTING` on, a project has hours in each semester, set in `AGENT_SCHEDULER_PROJECT_<id>`, and a task names its project with `@project`. A semester has a start and an end and can be defined in advance, with the hours copied from another one. See [Project time accounting](SCHEDULER.md#project-time-accounting).
 
-- A task starts only while a semester is current, its project has time left in it and the run ends before the semester does; otherwise it is `DEFERRED`, with the reason. Urgent tasks are not exempt.
+- A task starts only while a semester is current and its project has time left in it, the run may end after the semester does; otherwise it is `DEFERRED`, with the reason. Urgent tasks are not exempt.
 - Only successful runs are charged, with their measured run time without pauses; failed, interrupted and unsafe runs are free.
 - Both strategies plan within the remaining time of each project.
 - The time can be corrected by hand with a note, and every charge, change of hours and correction is in the history, as is the balance of each project at the end of a semester.

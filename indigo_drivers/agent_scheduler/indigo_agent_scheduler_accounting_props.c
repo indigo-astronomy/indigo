@@ -286,8 +286,8 @@ bool accounting_attach(indigo_device *device) {
 		return false;
 	}
 	indigo_init_text_item(ADD_SEMESTER_PROPERTY->items + 0, AGENT_SCHEDULER_ADD_SEMESTER_NAME_ITEM_NAME, "Name", "");
-	indigo_init_text_item(ADD_SEMESTER_PROPERTY->items + 1, AGENT_SCHEDULER_ADD_SEMESTER_START_ITEM_NAME, "Start (UTC, YYYY-MM-DDTHH:MM:SSZ)", "");
-	indigo_init_text_item(ADD_SEMESTER_PROPERTY->items + 2, AGENT_SCHEDULER_ADD_SEMESTER_END_ITEM_NAME, "End (UTC, empty = open)", "");
+	indigo_init_text_item(ADD_SEMESTER_PROPERTY->items + 1, AGENT_SCHEDULER_ADD_SEMESTER_START_ITEM_NAME, "Start (YYYY-MM-DDTHH:MM:SSZ, or the date of the first night)", "");
+	indigo_init_text_item(ADD_SEMESTER_PROPERTY->items + 2, AGENT_SCHEDULER_ADD_SEMESTER_END_ITEM_NAME, "End (YYYY-MM-DDTHH:MM:SSZ, or the date of the last night, empty = open)", "");
 	indigo_init_text_item(ADD_SEMESTER_PROPERTY->items + 3, AGENT_SCHEDULER_ADD_SEMESTER_COPY_FROM_ITEM_NAME, "Copy hours from (semester, optional)", "");
 	// -------------------------------------------------------------------------------- AGENT_SCHEDULER_DELETE_SEMESTER
 	DELETE_SEMESTER_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_DELETE_SEMESTER_PROPERTY_NAME, ACCOUNTING_GROUP, "Delete semester", INDIGO_OK_STATE, INDIGO_RW_PERM, 1);
@@ -461,18 +461,31 @@ static void set_accounting(indigo_device *device, indigo_property *request, bool
 	}
 }
 
-// the START and END texts of a request: START required unless start_optional, both "YYYY-MM-DDTHH:MM:SSZ", END empty for an open semester
-static bool parse_times(const char *start_text, const char *end_text, time_t *start, time_t *end, char *error, size_t size) {
+// why the text of START or END is refused
+static void time_error(const char *item, const char *text, bool known, char *error, size_t size) {
+	if (known && scheduler_date_valid(text)) {
+		snprintf(error, size, "%s '%s' as local noon is after 9999-12-31T23:59:59Z; give an earlier date", item, text);
+	} else if (scheduler_date_valid(text)) {
+		snprintf(error, size, "%s '%s' without a time is local noon at the site, which is not known; give YYYY-MM-DDTHH:MM:SSZ", item, text);
+	} else {
+		snprintf(error, size, "%s '%s' is not YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ", item, text);
+	}
+}
+
+// the START and END texts of a request, both "YYYY-MM-DDTHH:MM:SSZ" or, while the site is known, "YYYY-MM-DD", see scheduler_semester_time_parse(); START required, END empty for an open semester
+static bool parse_times(indigo_device *device, const char *start_text, const char *end_text, time_t *start, time_t *end, char *error, size_t size) {
+	double longitude;
+	bool known = site_known(device, &longitude);
 	if (*start_text == 0) {
 		snprintf(error, size, "START is required");
 		return false;
 	}
-	if (!scheduler_semester_time_parse(start_text, false, start)) {
-		snprintf(error, size, "START '%s' is not YYYY-MM-DDTHH:MM:SSZ", start_text);
+	if (!scheduler_semester_time_parse(start_text, false, known ? &longitude : NULL, start)) {
+		time_error("START", start_text, known, error, size);
 		return false;
 	}
-	if (!scheduler_semester_time_parse(end_text, true, end)) {
-		snprintf(error, size, "END '%s' is not YYYY-MM-DDTHH:MM:SSZ", end_text);
+	if (!scheduler_semester_time_parse(end_text, true, known ? &longitude : NULL, end)) {
+		time_error("END", end_text, known, error, size);
 		return false;
 	}
 	return true;
@@ -528,7 +541,7 @@ static void add_semester(indigo_device *device, indigo_property *request, bool c
 		snprintf(error, sizeof(error), "a semester name is 1 to %d ASCII letters, digits, dots and dashes, not TITLE or PROJECT", SCHEDULER_SEMESTER_NAME_SIZE - 1);
 	} else if (scheduler_semesters_find(SEMESTERS, name) >= 0 || property_name_taken(device, name)) {
 		snprintf(error, sizeof(error), "it exists");
-	} else if (parse_times(start_text, end_text, &start, &end, error, sizeof(error)) && scheduler_semesters_check(SEMESTERS, -1, start, end, true, error, sizeof(error)) && *from && (source = scheduler_semesters_find(SEMESTERS, from)) < 0) {
+	} else if (parse_times(device, start_text, end_text, &start, &end, error, sizeof(error)) && scheduler_semesters_check(SEMESTERS, -1, start, end, true, error, sizeof(error)) && *from && (source = scheduler_semesters_find(SEMESTERS, from)) < 0) {
 		snprintf(error, sizeof(error), "COPY_FROM '%.64s' is not a semester", from);
 	}
 	int fixed = -1, slot = -1;
@@ -602,7 +615,7 @@ static void edit_semester(indigo_device *device, int slot, indigo_property *requ
 	}
 	time_t start, end, now = time(NULL);
 	bool unchanged = false;
-	if (parse_times(start_text, end_text, &start, &end, error, sizeof(error))) {
+	if (parse_times(device, start_text, end_text, &start, &end, error, sizeof(error))) {
 		unchanged = start == semester->start && end == semester->end;
 	}
 	if (*error || (!unchanged && !scheduler_semesters_edit(SEMESTERS, slot, start, end, error, sizeof(error)))) {
@@ -1102,7 +1115,7 @@ static void build_current(indigo_device *device, time_t now) {
 	}
 }
 
-// AGENT_SCHEDULER_PROJECTS, SCHEDULER.md "Views": a row per project in ID order for the current semester, with the time planned for it in the latest plan, the running run included, and its tasks; built only when something it shows changed, defined again only when the set of projects changes, always Ok
+// AGENT_SCHEDULER_PROJECTS, SCHEDULER.md "Views": a row per project in ID order for the current semester, with the time planned for it in the latest plan, the running run included unless it is charged to an earlier semester, and its tasks; built only when something it shows changed, defined again only when the set of projects changes, always Ok
 static void build_projects(indigo_device *device, const scheduler_model *model, time_t now) {
 	if (!ACC->projects_dirty) {
 		return;
@@ -1112,7 +1125,7 @@ static void build_projects(indigo_device *device, const scheduler_model *model, 
 	int tasks[SCHEDULER_MAX_PROJECTS] = { 0 };
 	for (int i = 0; i < PRIVATE_DATA->plan_run_count; i++) {
 		const scheduler_plan_run *run = PRIVATE_DATA->plan_runs + i;
-		if (run->task < 0) {
+		if (run->task < 0 || (run->running && PRIVATE_DATA->plan_tasks[run->task].running_uncharged)) {
 			continue;
 		}
 		scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->plan_slots[run->task];
@@ -1184,7 +1197,8 @@ void accounting_run_started(indigo_device *device, scheduler_task *task, schedul
 	int account = scheduler_projects_resolve(PROJECTS, task);
 	snprintf(run->project, sizeof(run->project), "%s", account > 0 ? PROJECTS->slots[account - 1].id : task->header.project);
 	ACC->run_bound = false;
-	int current = scheduler_semesters_refresh(SEMESTERS, run->start);
+	// the semester the decision of this pass was made in, see accounting_step(); the clock may have passed its END since
+	int current = scheduler_semesters_by_serial(SEMESTERS, ACC->current_serial);
 	if (!MODEL->enabled || account == 0 || current < 0 || is_hook(device, task)) {
 		return;
 	}

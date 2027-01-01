@@ -64,7 +64,7 @@ scheduler_account_block scheduler_task_deferred(const scheduler_model *model, sc
 		}
 		return ACCOUNT_OK;
 	}
-	return scheduler_accounting_check(model->accounting, task, task_duration(task, NULL), now, reason != NULL ? reason : buffer, reason != NULL ? size : sizeof(buffer));
+	return scheduler_accounting_check(model->accounting, task, now, reason != NULL ? reason : buffer, reason != NULL ? size : sizeof(buffer));
 }
 
 static bool deferred(const scheduler_model *model, scheduler_task *task, time_t now) {
@@ -128,9 +128,12 @@ static void plan_task_input(const scheduler_model *model, int slot, time_t now, 
 	// an accounted task that may start, and the running task, whose time is reserved against its project; the plan starts the runs of a project while its balance is above 0
 	plan_task->account = 0;
 	plan_task->account_left = 0;
-	plan_task->latest_end = 0;
+	plan_task->start_until = 0;
+	plan_task->running_uncharged = false;
 	if (model->accounting != NULL && (plan_task->selectable || running)) {
-		scheduler_accounting_plan_task(model->accounting, task, now, &plan_task->account, &plan_task->account_left, &plan_task->latest_end);
+		scheduler_accounting_plan_task(model->accounting, task, now, &plan_task->account, &plan_task->account_left, &plan_task->start_until);
+		// a run that goes on after the END of its semester is charged to that semester, not to the current one
+		plan_task->running_uncharged = running && model->run_serial != 0 && scheduler_semesters_by_serial(&model->accounting->semesters, model->run_serial) != scheduler_semesters_at(&model->accounting->semesters, now);
 	}
 	plan_task->duration = task_duration(task, NULL);
 	plan_task->runs_left = task->header.repeat - task->runs;

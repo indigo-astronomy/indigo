@@ -77,7 +77,6 @@ static void test_flags(void) {
 	ASSERT_STREQ("no semester", scheduler_account_flag(ACCOUNT_NO_SEMESTER));
 	ASSERT_STREQ("no hours", scheduler_account_flag(ACCOUNT_NO_HOURS));
 	ASSERT_STREQ("hours exhausted", scheduler_account_flag(ACCOUNT_EXHAUSTED));
-	ASSERT_STREQ("semester ends", scheduler_account_flag(ACCOUNT_SEMESTER_ENDS));
 }
 
 static void test_start_rule(void) {
@@ -86,43 +85,43 @@ static void test_start_rule(void) {
 	scheduler_task task;
 	time_t now = at("2026-11-12T12:00:00Z");
 	task_of(&task, "");
-	ASSERT_EQ_INT(ACCOUNT_NO_PROJECT, scheduler_accounting_check(&acc, &task, HOUR, now, reason, sizeof(reason)));
+	ASSERT_EQ_INT(ACCOUNT_NO_PROJECT, scheduler_accounting_check(&acc, &task, now, reason, sizeof(reason)));
 	ASSERT_STREQ("no project given, the accounting runs only tasks of known projects", reason);
 	task_of(&task, "M42");
-	ASSERT_EQ_INT(ACCOUNT_UNKNOWN_PROJECT, scheduler_accounting_check(&acc, &task, HOUR, now, reason, sizeof(reason)));
+	ASSERT_EQ_INT(ACCOUNT_UNKNOWN_PROJECT, scheduler_accounting_check(&acc, &task, now, reason, sizeof(reason)));
 	ASSERT_STREQ("project 'M42' is not known", reason);
 	task_of(&task, "m31-survey");
-	ASSERT_EQ_INT(ACCOUNT_OK, scheduler_accounting_check(&acc, &task, HOUR, now, reason, sizeof(reason)));
+	ASSERT_EQ_INT(ACCOUNT_OK, scheduler_accounting_check(&acc, &task, now, reason, sizeof(reason)));
 	ASSERT_STREQ("", reason);
-	// the duration need not fit into REMAINING
-	ASSERT_EQ_INT(ACCOUNT_OK, scheduler_accounting_check(&acc, &task, 5 * HOUR, now, reason, sizeof(reason)));
 	// the gap before 2027A
-	ASSERT_EQ_INT(ACCOUNT_NO_SEMESTER, scheduler_accounting_check(&acc, &task, HOUR, at("2027-02-10T00:00:00Z"), reason, sizeof(reason)));
+	ASSERT_EQ_INT(ACCOUNT_NO_SEMESTER, scheduler_accounting_check(&acc, &task, at("2027-02-10T00:00:00Z"), reason, sizeof(reason)));
 	ASSERT_STREQ("no current semester, '2027A' starts at 2027-03-01T00:00:00Z", reason);
-	ASSERT_EQ_INT(ACCOUNT_NO_SEMESTER, scheduler_accounting_check(&acc, &task, HOUR, at("2026-01-10T00:00:00Z"), reason, sizeof(reason)));
+	ASSERT_EQ_INT(ACCOUNT_NO_SEMESTER, scheduler_accounting_check(&acc, &task, at("2026-01-10T00:00:00Z"), reason, sizeof(reason)));
 	ASSERT_STREQ("no current semester, '2026B' starts at 2026-08-01T00:00:00Z", reason);
-	ASSERT_EQ_INT(ACCOUNT_NO_HOURS, scheduler_accounting_check(&acc, &task, HOUR, at("2027-03-10T00:00:00Z"), reason, sizeof(reason)));
+	ASSERT_EQ_INT(ACCOUNT_NO_HOURS, scheduler_accounting_check(&acc, &task, at("2027-03-10T00:00:00Z"), reason, sizeof(reason)));
 	ASSERT_STREQ("project 'M31-Survey' has no hours in semester '2027A'", reason);
 	// REMAINING 0 and below
 	scheduler_ledger_charge(&acc.ledger, m31, b, 2 * HOUR);
-	ASSERT_EQ_INT(ACCOUNT_EXHAUSTED, scheduler_accounting_check(&acc, &task, HOUR, now, reason, sizeof(reason)));
+	ASSERT_EQ_INT(ACCOUNT_EXHAUSTED, scheduler_accounting_check(&acc, &task, now, reason, sizeof(reason)));
 	ASSERT_STREQ("project 'M31-Survey' hours exhausted in semester '2026B' (0h00)", reason);
 	scheduler_ledger_charge(&acc.ledger, m31, b, 30 * 60);
-	ASSERT_EQ_INT(ACCOUNT_EXHAUSTED, scheduler_accounting_check(&acc, &task, HOUR, now, reason, sizeof(reason)));
+	ASSERT_EQ_INT(ACCOUNT_EXHAUSTED, scheduler_accounting_check(&acc, &task, now, reason, sizeof(reason)));
 	ASSERT_STREQ("project 'M31-Survey' hours exhausted in semester '2026B' (-0h30)", reason);
 	scheduler_ledger_adjust(&acc.ledger, m31, b, -HOUR, error, sizeof(error));
-	ASSERT_EQ_INT(ACCOUNT_OK, scheduler_accounting_check(&acc, &task, HOUR, now, reason, sizeof(reason)));
-	// a run must end by the first second after END
+	ASSERT_EQ_INT(ACCOUNT_OK, scheduler_accounting_check(&acc, &task, now, reason, sizeof(reason)));
+	// a run may start up to and including END, wherever it ends; after END the semester is no longer current
 	time_t until = at("2027-02-01T00:00:00Z");
-	ASSERT_EQ_INT(ACCOUNT_OK, scheduler_accounting_check(&acc, &task, HOUR, until - HOUR, reason, sizeof(reason)));
-	ASSERT_EQ_INT(ACCOUNT_SEMESTER_ENDS, scheduler_accounting_check(&acc, &task, HOUR, until - HOUR + 1, reason, sizeof(reason)));
-	ASSERT_STREQ("semester '2026B' ends at 2027-01-31T23:59:59Z, before the run can finish", reason);
+	ASSERT_EQ_INT(ACCOUNT_OK, scheduler_accounting_check(&acc, &task, until - HOUR, reason, sizeof(reason)));
+	ASSERT_EQ_INT(ACCOUNT_OK, scheduler_accounting_check(&acc, &task, until - 1, reason, sizeof(reason)));
+	ASSERT_STREQ("", reason);
+	ASSERT_EQ_INT(ACCOUNT_NO_SEMESTER, scheduler_accounting_check(&acc, &task, until, reason, sizeof(reason)));
+	ASSERT_STREQ("no current semester, '2027A' starts at 2027-03-01T00:00:00Z", reason);
 	// an open semester sets no end
 	scheduler_ledger_set_hours(&acc.ledger, m31, a, true, HOUR, error, sizeof(error));
-	ASSERT_EQ_INT(ACCOUNT_OK, scheduler_accounting_check(&acc, &task, 100 * HOUR, at("2030-01-01T00:00:00Z"), reason, sizeof(reason)));
+	ASSERT_EQ_INT(ACCOUNT_OK, scheduler_accounting_check(&acc, &task, at("2030-01-01T00:00:00Z"), reason, sizeof(reason)));
 	// the project of a task follows a delete
 	scheduler_projects_delete(&acc.projects, m31);
-	ASSERT_EQ_INT(ACCOUNT_UNKNOWN_PROJECT, scheduler_accounting_check(&acc, &task, HOUR, now, reason, sizeof(reason)));
+	ASSERT_EQ_INT(ACCOUNT_UNKNOWN_PROJECT, scheduler_accounting_check(&acc, &task, now, reason, sizeof(reason)));
 }
 
 static void test_plan_task(void) {
@@ -131,24 +130,43 @@ static void test_plan_task(void) {
 	task_of(&task, "M31-SURVEY");
 	int account;
 	long long left;
-	time_t latest_end;
+	time_t start_until;
 	scheduler_ledger_charge(&acc.ledger, m31, b, 30 * 60);
-	scheduler_accounting_plan_task(&acc, &task, at("2026-11-12T12:00:00Z"), &account, &left, &latest_end);
+	scheduler_accounting_plan_task(&acc, &task, at("2026-11-12T12:00:00Z"), &account, &left, &start_until);
 	ASSERT_EQ_INT(m31 + 1, account);
 	ASSERT_TRUE(left == 90 * 60);
-	ASSERT_TRUE(latest_end == at("2027-02-01T00:00:00Z"));
+	ASSERT_TRUE(start_until == at("2027-02-01T00:00:00Z"));
 	// no hours, no semester, no project: not accounted
-	scheduler_accounting_plan_task(&acc, &task, at("2027-03-10T00:00:00Z"), &account, &left, &latest_end);
+	scheduler_accounting_plan_task(&acc, &task, at("2027-03-10T00:00:00Z"), &account, &left, &start_until);
 	ASSERT_EQ_INT(0, account);
-	scheduler_accounting_plan_task(&acc, &task, at("2027-02-10T00:00:00Z"), &account, &left, &latest_end);
+	scheduler_accounting_plan_task(&acc, &task, at("2027-02-10T00:00:00Z"), &account, &left, &start_until);
 	ASSERT_EQ_INT(0, account);
 	scheduler_ledger_set_hours(&acc.ledger, m31, a, true, HOUR, error, sizeof(error));
-	scheduler_accounting_plan_task(&acc, &task, at("2027-03-10T00:00:00Z"), &account, &left, &latest_end);
+	scheduler_accounting_plan_task(&acc, &task, at("2027-03-10T00:00:00Z"), &account, &left, &start_until);
 	ASSERT_EQ_INT(m31 + 1, account);
-	ASSERT_TRUE(latest_end == 0);
+	ASSERT_TRUE(start_until == 0);
 	task_of(&task, "M42");
-	scheduler_accounting_plan_task(&acc, &task, at("2027-03-10T00:00:00Z"), &account, &left, &latest_end);
+	scheduler_accounting_plan_task(&acc, &task, at("2027-03-10T00:00:00Z"), &account, &left, &start_until);
 	ASSERT_EQ_INT(0, account);
+}
+
+// a task waits for the next semester only in a gap: up to END nothing keeps it from starting, and a semester that follows at once has its own rules
+static void test_waits(void) {
+	setup();
+	char reason[INDIGO_VALUE_SIZE];
+	scheduler_task task;
+	task_of(&task, "M31-Survey");
+	time_t gap = at("2027-02-10T00:00:00Z");
+	ASSERT_FALSE(scheduler_accounting_waits(&acc, &task, ACCOUNT_NO_SEMESTER, gap));
+	scheduler_ledger_set_hours(&acc.ledger, m31, a, true, HOUR, error, sizeof(error));
+	ASSERT_TRUE(scheduler_accounting_waits(&acc, &task, ACCOUNT_NO_SEMESTER, gap));
+	ASSERT_FALSE(scheduler_accounting_waits(&acc, &task, ACCOUNT_NO_HOURS, gap));
+	ASSERT_FALSE(scheduler_accounting_waits(&acc, &task, ACCOUNT_EXHAUSTED, gap));
+	// 2027A starts the second after the END of 2026B, without hours of the project
+	ASSERT_TRUE(scheduler_semesters_edit(&acc.semesters, a, at("2027-02-01T00:00:00Z"), 0, error, sizeof(error)));
+	memset(&acc.ledger.cells[m31][a], 0, sizeof(scheduler_allocation));
+	ASSERT_EQ_INT(ACCOUNT_OK, scheduler_accounting_check(&acc, &task, at("2027-01-31T23:59:59Z"), reason, sizeof(reason)));
+	ASSERT_EQ_INT(ACCOUNT_NO_HOURS, scheduler_accounting_check(&acc, &task, at("2027-02-01T00:00:00Z"), reason, sizeof(reason)));
 }
 
 static void test_unplanned_text(void) {
@@ -160,14 +178,14 @@ static void test_unplanned_text(void) {
 	scheduler_accounting_unplanned_text(&acc, &task, 1, now, text, sizeof(text));
 	ASSERT_STREQ("the hours of project 'M31-Survey' in semester '2026B' are taken by the planned runs", text);
 	scheduler_accounting_unplanned_text(&acc, &task, 2, now, text, sizeof(text));
-	ASSERT_STREQ("semester '2026B' ends at 2027-01-31T23:59:59Z, before the run can finish; semester '2027A' starts at 2027-03-01T00:00:00Z", text);
+	ASSERT_STREQ("semester '2026B' ends at 2027-01-31T23:59:59Z, before the run can start; semester '2027A' starts at 2027-03-01T00:00:00Z", text);
 	int fixed;
 	ASSERT_TRUE(scheduler_semesters_edit(&acc.semesters, a, at("2027-03-01T00:00:00Z"), at("2027-08-31T23:59:59Z"), error, sizeof(error)));
 	ASSERT_TRUE(scheduler_semesters_add(&acc.semesters, "2027B", at("2027-09-01T00:00:00Z"), at("2028-01-31T23:59:59Z"), &fixed, error, sizeof(error)) >= 0);
 	scheduler_accounting_unplanned_text(&acc, &task, 2, at("2027-08-01T00:00:00Z"), text, sizeof(text));
-	ASSERT_STREQ("semester '2027A' ends at 2027-08-31T23:59:59Z, before the run can finish; semester '2027B' starts at 2027-09-01T00:00:00Z", text);
+	ASSERT_STREQ("semester '2027A' ends at 2027-08-31T23:59:59Z, before the run can start; semester '2027B' starts at 2027-09-01T00:00:00Z", text);
 	scheduler_accounting_unplanned_text(&acc, &task, 2, at("2028-01-01T00:00:00Z"), text, sizeof(text));
-	ASSERT_STREQ("semester '2027B' ends at 2028-01-31T23:59:59Z, before the run can finish", text);
+	ASSERT_STREQ("semester '2027B' ends at 2028-01-31T23:59:59Z, before the run can start", text);
 }
 
 static void test_rows(void) {
@@ -194,6 +212,7 @@ int main(void) {
 		{ "flags", test_flags },
 		{ "start_rule", test_start_rule },
 		{ "plan_task", test_plan_task },
+		{ "waits", test_waits },
 		{ "unplanned_text", test_unplanned_text },
 		{ "rows", test_rows },
 	};

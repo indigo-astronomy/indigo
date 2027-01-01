@@ -36,6 +36,9 @@
 #include "indigo_agent_scheduler_semesters.h"
 #include "indigo_agent_scheduler_records.h"
 
+// 9999-12-31T23:59:59Z, the last time the texts "YYYY-MM-DDTHH:MM:SSZ" can hold
+#define LAST_TIME	253402300799LL
+
 void scheduler_trimmed(const char *text, char *result, size_t size) {
 	if (text == NULL) {
 		text = "";
@@ -318,12 +321,18 @@ int scheduler_semesters_due(const scheduler_semesters *set, time_t now, int *slo
 	return count;
 }
 
-bool scheduler_semester_time_parse(const char *text, bool optional, time_t *time) {
+bool scheduler_semester_time_parse(const char *text, bool end, const double *longitude, time_t *time) {
 	char value[64];
 	scheduler_trimmed(text, value, sizeof(value));
 	if (*value == 0) {
 		*time = 0;
-		return optional;
+		return end;
+	}
+	if (longitude != NULL && scheduler_date_noon(value, *longitude, time)) {
+		// the night of the END date lasts until the following noon
+		*time += end ? 86400 - 1 : 0;
+		// the noon of the last dates of the year 9999 can lie in the year 10000
+		return *time <= LAST_TIME;
 	}
 	return scheduler_iso_to_time(value, time);
 }

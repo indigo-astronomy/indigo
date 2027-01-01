@@ -112,7 +112,7 @@ extern void accounting_publish(indigo_device *device, const scheduler_model *mod
  */
 extern void accounting_publish_pending(indigo_device *device, unsigned mask);
 
-/** A task run starts: its record gets the project as it is stored (the @project text for an unknown one) and, while the accounting is on, the run is bound to the project and the current semester.
+/** A task run starts: its record gets the project as it is stored (the @project text for an unknown one) and, while the accounting is on, the run is bound to the project and the semester accounting_step() found current in this pass, in which the start was decided, also when its END has passed since.
  */
 extern void accounting_run_started(indigo_device *device, scheduler_task *task, scheduler_record *run);
 

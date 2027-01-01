@@ -206,11 +206,10 @@ static void test_due(void) {
 
 static void test_texts(void) {
 	time_t time = 1;
-	ASSERT_TRUE(scheduler_semester_time_parse(" ", true, &time));
+	ASSERT_TRUE(scheduler_semester_time_parse(" ", true, NULL, &time));
 	ASSERT_TRUE(time == 0);
-	ASSERT_FALSE(scheduler_semester_time_parse("", false, &time));
-	ASSERT_FALSE(scheduler_semester_time_parse("2026-02-30", true, &time));
-	ASSERT_TRUE(scheduler_semester_time_parse(" 2026-02-01T00:00:00Z ", false, &time));
+	ASSERT_FALSE(scheduler_semester_time_parse("", false, NULL, &time));
+	ASSERT_TRUE(scheduler_semester_time_parse(" 2026-02-01T00:00:00Z ", false, NULL, &time));
 	ASSERT_TRUE(time == at("2026-02-01T00:00:00Z"));
 	char text[64];
 	scheduler_semester_time_text(0, text, sizeof(text));
@@ -236,6 +235,72 @@ static void test_texts(void) {
 	ASSERT_STREQ("abcdefg", trimmed);
 }
 
+// a date without a time is the evening date of a night: START its local noon, END the second before the next local noon
+static void test_date_without_time(void) {
+	time_t start = 1, end = 1, time = 1;
+	double greenwich = 0, east = 17.11, west = -70.4, west_360 = 289.6, line = 180;
+	ASSERT_TRUE(scheduler_semester_time_parse(" 2027-02-01 ", false, &greenwich, &start));
+	ASSERT_TRUE(start == at("2027-02-01T12:00:00Z"));
+	ASSERT_TRUE(scheduler_semester_time_parse("2027-01-31", true, &greenwich, &end));
+	ASSERT_TRUE(end == at("2027-02-01T11:59:59Z"));
+	// 17.11 degrees east is 1:08:26 ahead of UTC, 70.4 degrees west 4:41:36 behind it, also as 289.6
+	ASSERT_TRUE(scheduler_semester_time_parse("2027-02-01", false, &east, &start));
+	ASSERT_TRUE(start == at("2027-02-01T10:51:34Z"));
+	ASSERT_TRUE(scheduler_semester_time_parse("2027-02-01", false, &west, &start));
+	ASSERT_TRUE(start == at("2027-02-01T16:41:36Z"));
+	ASSERT_TRUE(scheduler_semester_time_parse("2027-02-01", false, &west_360, &start));
+	ASSERT_TRUE(start == at("2027-02-01T16:41:36Z"));
+	ASSERT_TRUE(scheduler_semester_time_parse("2027-02-01", false, &line, &start));
+	ASSERT_TRUE(start == at("2027-02-01T00:00:00Z"));
+	// at every longitude START follows the END of the date before without a gap or an overlap, and the times are the bounds of the night date
+	for (double longitude = -180; longitude <= 360; longitude += 7.3) {
+		char date[SCHEDULER_DATE_SIZE];
+		ASSERT_TRUE(scheduler_semester_time_parse("2028-02-29", true, &longitude, &end));
+		ASSERT_TRUE(scheduler_semester_time_parse("2028-03-01", false, &longitude, &start));
+		ASSERT_TRUE(start == end + 1);
+		scheduler_night_date(end, longitude, date, sizeof(date));
+		ASSERT_STREQ("2028-02-29", date);
+		scheduler_night_date(start, longitude, date, sizeof(date));
+		ASSERT_STREQ("2028-03-01", date);
+		scheduler_semesters set;
+		int fixed;
+		char message[256];
+		scheduler_semesters_init(&set);
+		ASSERT_TRUE(scheduler_semester_time_parse("2027-08-01", false, &longitude, &time));
+		ASSERT_TRUE(scheduler_semesters_add(&set, "2027B", time, end, &fixed, message, sizeof(message)) >= 0);
+		ASSERT_TRUE(scheduler_semesters_add(&set, "2028A", start, 0, &fixed, message, sizeof(message)) >= 0);
+		ASSERT_EQ_INT(-1, fixed);
+		ASSERT_EQ_INT(scheduler_semesters_find(&set, "2027B"), scheduler_semesters_at(&set, end));
+		ASSERT_EQ_INT(scheduler_semesters_find(&set, "2028A"), scheduler_semesters_at(&set, end + 1));
+	}
+	// a full time is the same with and without a site
+	ASSERT_TRUE(scheduler_semester_time_parse("2027-02-01T00:00:00Z", false, &east, &time));
+	ASSERT_TRUE(time == at("2027-02-01T00:00:00Z"));
+	ASSERT_TRUE(scheduler_semester_time_parse("2027-01-31T23:59:59Z", true, &east, &time));
+	ASSERT_TRUE(time == at("2027-01-31T23:59:59Z"));
+	// a date whose time no text can hold is refused, the last second of the year 9999 is taken
+	double line_west = -180;
+	ASSERT_FALSE(scheduler_semester_time_parse("9999-12-31", true, &greenwich, &time));
+	ASSERT_FALSE(scheduler_semester_time_parse("9999-12-31", true, &east, &time));
+	ASSERT_FALSE(scheduler_semester_time_parse("9999-12-31", true, &west_360, &time));
+	ASSERT_FALSE(scheduler_semester_time_parse("9999-12-31", false, &line_west, &time));
+	ASSERT_TRUE(scheduler_semester_time_parse("9999-12-31", false, &east, &time));
+	ASSERT_TRUE(time == at("9999-12-31T10:51:34Z"));
+	ASSERT_TRUE(scheduler_semester_time_parse("9999-12-30", true, &east, &time));
+	ASSERT_TRUE(time == at("9999-12-31T10:51:33Z"));
+	ASSERT_TRUE(scheduler_semester_time_parse("9999-12-31", true, &line, &time));
+	ASSERT_TRUE(time == at("9999-12-31T23:59:59Z"));
+	ASSERT_TRUE(scheduler_semester_time_parse("9999-12-31T23:59:59Z", true, &east, &time));
+	// without a site a date is refused, and nothing but a date or a full time is taken
+	ASSERT_FALSE(scheduler_semester_time_parse("2027-02-01", false, NULL, &time));
+	ASSERT_FALSE(scheduler_semester_time_parse("2027-02-01", true, NULL, &time));
+	const char *invalid[] = { "2026-02-30", "2027-2-1", "2027-02-01T", "2027-02-01T12:00", "20270201", "today" };
+	for (int i = 0; i < (int)(sizeof(invalid) / sizeof(invalid[0])); i++) {
+		ASSERT_FALSE(scheduler_semester_time_parse(invalid[i], false, &east, &time));
+		ASSERT_FALSE(scheduler_semester_time_parse(invalid[i], true, &east, &time));
+	}
+}
+
 int main(void) {
 	indigo_test_case cases[] = {
 		{ "names", test_names },
@@ -244,6 +309,7 @@ int main(void) {
 		{ "open", test_open },
 		{ "current", test_current },
 		{ "due", test_due },
+		{ "date_without_time", test_date_without_time },
 		{ "texts", test_texts },
 	};
 	return indigo_run_tests("test_agent_scheduler_semesters", cases, sizeof(cases) / sizeof(cases[0]));

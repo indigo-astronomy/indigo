@@ -160,6 +160,10 @@ extern bool scheduler_date_valid(const char *text);
  */
 extern void scheduler_night_date(time_t time, double longitude, char *text, size_t size);
 
+/** The local mean solar noon of the date "YYYY-MM-DD" at the longitude (degrees east, as above), the first second whose scheduler_night_date() is the date; false for any other text, *time unchanged.
+ */
+extern bool scheduler_date_noon(const char *text, double longitude, time_t *time);
+
 /** The ID of a record: "#<task>.<number>" or "E<number>".
  */
 extern void scheduler_record_id(const scheduler_record *record, char *text, size_t size);

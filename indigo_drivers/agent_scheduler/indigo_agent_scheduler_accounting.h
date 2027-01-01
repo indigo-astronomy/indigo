@@ -60,8 +60,7 @@ typedef enum {
 	ACCOUNT_UNKNOWN_PROJECT,
 	ACCOUNT_NO_SEMESTER,
 	ACCOUNT_NO_HOURS,
-	ACCOUNT_EXHAUSTED,
-	ACCOUNT_SEMESTER_ENDS
+	ACCOUNT_EXHAUSTED
 } scheduler_account_block;
 
 // the functions are internal to the agent; hidden, so a loaded driver library neither exports nor interposes them
@@ -73,23 +72,23 @@ typedef enum {
  */
 extern void scheduler_accounting_init(scheduler_accounting *acc);
 
-/** The start rule, SCHEDULER.md "Start rule": whether a run of the task of duration seconds may start at now, with the reason when it may not. A task needs @project, a known project, a current semester, hours of the project in it with REMAINING above 0 and, in a semester with an END, a run that ends by the first second after END; the duration need not fit into REMAINING.
+/** The start rule, SCHEDULER.md "Start rule": whether a run of the task may start at now, with the reason when it may not. A task needs @project, a known project, a current semester and hours of the project in it with REMAINING above 0; the run need not fit into REMAINING and need not end by the END of the semester.
  */
-extern scheduler_account_block scheduler_accounting_check(const scheduler_accounting *acc, scheduler_task *task, int duration, time_t now, char *reason, size_t size);
+extern scheduler_account_block scheduler_accounting_check(const scheduler_accounting *acc, scheduler_task *task, time_t now, char *reason, size_t size);
 
-/** The FLAGS entry of a block: "no project", "unknown project", "no semester", "no hours", "hours exhausted", "semester ends"; NULL for ACCOUNT_OK.
+/** The FLAGS entry of a block: "no project", "unknown project", "no semester", "no hours", "hours exhausted"; NULL for ACCOUNT_OK.
  */
 extern const char *scheduler_account_flag(scheduler_account_block block);
 
-/** Whether a task blocked with block at now only waits for the next semester: "no semester" or "semester ends", and its project has REMAINING above 0 in the first semester that starts after now.
+/** Whether a task blocked with block at now only waits for the next semester: the block is "no semester" and its project has REMAINING above 0 in the first semester that starts after now.
  */
 extern bool scheduler_accounting_waits(const scheduler_accounting *acc, scheduler_task *task, scheduler_account_block block, time_t now);
 
-/** The plan input of a task of a project with hours in the current semester at now: the account (project slot + 1), its REMAINING and the first second after the semester END (0 for an open semester); all 0 otherwise.
+/** The plan input of a task of a project with hours in the current semester at now: the account (project slot + 1), its REMAINING and the first second after the semester END, before which its runs start (0 for an open semester); all 0 otherwise.
  */
-extern void scheduler_accounting_plan_task(const scheduler_accounting *acc, scheduler_task *task, time_t now, int *account, long long *left, time_t *latest_end);
+extern void scheduler_accounting_plan_task(const scheduler_accounting *acc, scheduler_task *task, time_t now, int *account, long long *left, time_t *start_until);
 
-/** The reason of a task the plan leaves out for the accounting: why 1, the hours of its project are taken by the planned runs; why 2, the current semester ends before the run can finish, with the next semester when one follows.
+/** The reason of a task the plan leaves out for the accounting: why 1, the hours of its project are taken by the planned runs; why 2, the current semester ends before the run can start, with the next semester when one follows.
  */
 extern void scheduler_accounting_unplanned_text(const scheduler_accounting *acc, scheduler_task *task, int why, time_t now, char *text, size_t size);
 

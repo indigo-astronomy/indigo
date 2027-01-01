@@ -602,6 +602,8 @@ static void member_abort_aborts_barrier_group(void) {
 static bool start_guiding(void) {
 	REQUIRE(indigo_agent_guider(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
 	guider_started = true;
+	// the agent seeds its random dithers from the clock when it starts, draw the same offsets in every run
+	seed48((unsigned short[3]){ 0 });
 	REQUIRE(WAIT_UNTIL(has_item(GUIDER, FILTER_CCD_LIST_PROPERTY_NAME, GUIDER_CAMERA), 10));
 	REQUIRE(set_switch(GUIDER, FILTER_CCD_LIST_PROPERTY_NAME, GUIDER_CAMERA, true));
 	REQUIRE(set_switch(GUIDER, FILTER_GUIDER_LIST_PROPERTY_NAME, GUIDER_OUTPUT, true));
