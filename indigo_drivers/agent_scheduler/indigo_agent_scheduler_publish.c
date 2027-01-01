@@ -558,7 +558,7 @@ void update_plan(indigo_device *device, time_t now) {
 	bool unplanned[MAX_TASKS] = { false };
 	const char *reasons[MAX_TASKS] = { NULL };
 	int interrupted[MAX_TASKS];
-	// the accounting reasons, formatted below: 1 the hours of the project are taken by the planned runs, 2 the semester ends before the run can finish
+	// the accounting reasons, formatted below: 1 the hours of the project are taken by the planned runs, 2 the semester ends before the run can start
 	unsigned char account_reasons[MAX_TASKS] = { 0 };
 	// where the run limit cut the plan off, 0 when it did not
 	time_t cut = indigo_scheduler_plan_cut(PRIVATE_DATA->plan_runs, runs, MAX_PLAN_RUNS, end);
@@ -582,19 +582,24 @@ void update_plan(indigo_device *device, time_t now) {
 		time_t from = PRIVATE_DATA->plan_tasks[i].available_from > now ? PRIVATE_DATA->plan_tasks[i].available_from : now;
 		const char *reason = NULL;
 		time_t start = indigo_scheduler_points_next(&PRIVATE_DATA->sky, task_points(task), &task->header, from, PRIVATE_DATA->plan_tasks[i].duration, end, &reason);
-		time_t latest_end = PRIVATE_DATA->plan_tasks[i].latest_end;
-		if (latest_end > 0 && (start > 0 ? start : from) + PRIVATE_DATA->plan_tasks[i].duration > latest_end) {
+		time_t until = PRIVATE_DATA->plan_tasks[i].start_until;
+		if (until > 0 && (start > 0 ? start : from) >= until) {
 			unplanned[PRIVATE_DATA->plan_slots[i]] = true;
 			account_reasons[PRIVATE_DATA->plan_slots[i]] = 2;
 			continue;
 		}
-		if (start > 0 && cut > 0 && indigo_scheduler_points_next(&PRIVATE_DATA->sky, task_points(task), &task->header, from > cut ? from : cut, PRIVATE_DATA->plan_tasks[i].duration, end, NULL) > 0) {
+		time_t after_cut = start > 0 && cut > 0 ? indigo_scheduler_points_next(&PRIVATE_DATA->sky, task_points(task), &task->header, from > cut ? from : cut, PRIVATE_DATA->plan_tasks[i].duration, end, NULL) : 0;
+		if (after_cut > 0 && (until == 0 || after_cut < until)) {
 			// the task could run after the plan ended at its run limit
 			reason = PLAN_FULL_REASON;
 		} else if (start > 0 || reason == NULL) {
 			reason = "no time left tonight";
 			if (start > 0 && !is_urgent(task)) {
 				interrupted[PRIVATE_DATA->plan_slots[i]] = plan_interrupting_run(device, i, runs, start, end);
+			}
+			if (start > 0 && interrupted[PRIVATE_DATA->plan_slots[i]] < 0 && until > 0 && until < end && indigo_scheduler_points_next(&PRIVATE_DATA->sky, task_points(task), &task->header, until, PRIVATE_DATA->plan_tasks[i].duration, end, NULL) > 0) {
+				// other runs take its time before the semester ends, the rest of the night comes after it
+				account_reasons[PRIVATE_DATA->plan_slots[i]] = 2;
 			}
 		}
 		unplanned[PRIVATE_DATA->plan_slots[i]] = true;

@@ -2845,13 +2845,13 @@ $(INTEGRATION_BUILD)/test_agent_scripting_sequencer: integration/test_agent_scri
 SCHEDULER_TEST_FLAGS = -DSEQUENCER_JS_PATH='"$(abspath ../indigo_drivers/agent_scripting/library/Sequencer.js)"'
 
 $(INTEGRATION_BUILD)/test_agent_scheduler: integration/test_agent_scheduler.c integration/parallel_case_runner.h test_runner.h ../indigo_drivers/agent_scripting/library/Sequencer.js $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(BUILD_DRIVERS)/indigo_agent_scripting.a $(BUILD_LIB)/libindigo.a $(BUILD_LIB)/libindigocat.a | $(INTEGRATION_BUILD)
-	$(CC) $(TEST_CFLAGS) $(SCHEDULER_TEST_FLAGS) $< -o $@ $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(BUILD_DRIVERS)/indigo_agent_scripting.a $(TEST_LDFLAGS) -lindigocat
+	$(CC) $(TEST_CFLAGS) $(SCHEDULER_TEST_FLAGS) $< -o $@ $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(BUILD_DRIVERS)/indigo_agent_scripting.a $(TEST_LDFLAGS) -lindigocat -ldl
 
 # every source of the agent, so that splitting a file needs no change here
 SCHEDULER_SOURCES = $(wildcard ../indigo_drivers/agent_scheduler/*.c)
 
 $(INTEGRATION_BUILD)/test_agent_scheduler_asan: integration/test_agent_scheduler.c integration/parallel_case_runner.h test_runner.h $(SCHEDULER_SOURCES) $(wildcard ../indigo_drivers/agent_scheduler/*.h) $(BUILD_DRIVERS)/indigo_agent_scripting.a | $(INTEGRATION_BUILD)
-	$(CC) $(TEST_CFLAGS) $(SCHEDULER_TEST_FLAGS) -I../indigo_drivers/agent_scheduler -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -o $@ $< $(SCHEDULER_SOURCES) $(BUILD_DRIVERS)/indigo_agent_scripting.a $(TEST_LDFLAGS) -lindigocat -fsanitize=address,undefined
+	$(CC) $(TEST_CFLAGS) $(SCHEDULER_TEST_FLAGS) -I../indigo_drivers/agent_scheduler -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -o $@ $< $(SCHEDULER_SOURCES) $(BUILD_DRIVERS)/indigo_agent_scripting.a $(TEST_LDFLAGS) -lindigocat -ldl -fsanitize=address,undefined
 
 # Opt-in native server acceptance: the Scheduler Agent runs capture, slew, guiding and urgent tasks
 # against the CCD and mount simulators, and the unsafe hold with the Auxiliary Agent and the aux simulator, in a private indigo_server.

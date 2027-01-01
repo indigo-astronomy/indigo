@@ -210,8 +210,8 @@ time_t indigo_scheduler_next_start(const scheduler_sky_grid *sky, const schedule
 			start = next;
 		}
 	}
-	// a run must end at or before the semester END
-	if (task->latest_end > 0 && start > 0 && start + task->duration > task->latest_end) {
+	// a run must start in the semester, it may end after its END
+	if (task->start_until > 0 && start >= task->start_until) {
 		return 0;
 	}
 	return start;
@@ -246,7 +246,7 @@ static bool start_ok(const plan_context *ctx, int i, time_t start) {
 	if (!indigo_scheduler_points_ok(ctx->sky, task->points, task->header, start, start + task->duration, &reason) || !seeing_ok(ctx->sky, task, start)) {
 		return false;
 	}
-	if (task->latest_end > 0 && start + task->duration > task->latest_end) {
+	if (task->start_until > 0 && start >= task->start_until) {
 		return false;
 	}
 	if (!is_urgent_task(ctx, i)) {
@@ -373,7 +373,9 @@ static int init_state(const plan_context *ctx, plan_state *state, scheduler_plan
 				state->available_from[i] = end + header->retry_after * 60;
 			} else {
 				// the running run is charged at its end, its time is reserved, also when the task itself is no longer selectable, deferred or blocked, as the run goes on
-				charge_run(ctx, state, i);
+				if (!tasks[i].running_uncharged) {
+					charge_run(ctx, state, i);
+				}
 				if (state->runs_left[i] > 0) {
 					state->runs_left[i]--;
 					state->available_from[i] = tasks[i].running_end + header->repeat_every * 60;
@@ -414,7 +416,7 @@ static int simulate(const plan_context *ctx, plan_state *state, scheduler_plan_r
 			if (state->runs_left[i] <= 0 || state->available_from[i] > t || budget_spent(ctx, state, i)) {
 				continue;
 			}
-			if (tasks[i].latest_end > 0 && t + tasks[i].duration > tasks[i].latest_end) {
+			if (tasks[i].start_until > 0 && t >= tasks[i].start_until) {
 				continue;
 			}
 			bool urgent = is_urgent_task(ctx, i);
@@ -481,7 +483,7 @@ static int simulate(const plan_context *ctx, plan_state *state, scheduler_plan_r
 				start = t - t % SCHEDULER_GRID_STEP + SCHEDULER_GRID_STEP;
 			}
 			// a run that does not end before the urgent start cannot start later before it either
-			if (start > 0 && tasks[i].latest_end > 0 && start + tasks[i].duration > tasks[i].latest_end) {
+			if (tasks[i].start_until > 0 && start >= tasks[i].start_until) {
 				start = 0;
 			}
 			if (start > 0 && !indigo_scheduler_run_interrupted(start, tasks[i].duration, reserved) && (next == 0 || start < next)) {
@@ -1726,8 +1728,8 @@ bool indigo_scheduler_plan_account_full(const scheduler_plan_task *tasks, int co
 			continue;
 		}
 		if (runs[k].running) {
-			// an interrupted running run is a preemption, which is free
-			if (runs[k].end >= tasks[task].running_end) {
+			// an interrupted running run is a preemption, which is free; a run of an earlier semester is charged to that one
+			if (runs[k].end >= tasks[task].running_end && !tasks[task].running_uncharged) {
 				balance -= tasks[task].duration;
 			}
 		} else {

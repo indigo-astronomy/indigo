@@ -3025,7 +3025,7 @@ static void test_accounting_large_budget_is_identical(void) {
 	for (int i = 0; i < 6; i++) {
 		tasks[i].account = 1 + i % 2;
 		tasks[i].account_left = 1000LL * 3600;
-		tasks[i].latest_end = now + 30 * 86400;
+		tasks[i].start_until = now + 30 * 86400;
 	}
 	int count = plan(6, now);
 	ASSERT_EQ_INT(plain_count, count);
@@ -3038,7 +3038,7 @@ static void test_accounting_large_budget_is_identical(void) {
 	for (int i = 0; i < 6; i++) {
 		tasks[i].account = 0;
 		tasks[i].account_left = 0;
-		tasks[i].latest_end = 0;
+		tasks[i].start_until = 0;
 	}
 	count = indigo_scheduler_plan_visibility(&sky, tasks, 6, NULL, 0, now, indigo_scheduler_night_end(&sky, now), 1, 1, NULL, NULL, 0, runs, 512, &info);
 	ASSERT_EQ_INT(plain_visibility, count);
@@ -3117,30 +3117,127 @@ static void test_accounting_urgent_counted(void) {
 	ASSERT_EQ_INT(0, runs_of(runs, count, 0));
 }
 
-// no run of an account ends after the semester END
-static void test_accounting_latest_end(void) {
+// no run of an account starts at or after start_until, the first second after the semester END; a run may end after it
+static void test_accounting_start_until(void) {
 	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
 	time_t now = dark_from(T_NOVEMBER_NOON) + 3600;
+	time_t end = indigo_scheduler_night_end(&sky, now);
+	scheduler_plan_info info;
 	budget_tasks(3, 60, 100 * 3600);
-	for (int i = 0; i < 3; i++) {
-		tasks[i].latest_end = now + 150 * 60;
+	for (int i = 0; i < 4; i++) {
+		build_task(i);
 	}
-	int count = plan(4, now);
-	ASSERT_EQ_INT(2, runs_of(runs, count, 0) + runs_of(runs, count, 1) + runs_of(runs, count, 2));
+	for (int visibility = 0; visibility < 2; visibility++) {
+		// the third run starts at 120 minutes, half an hour before END, and ends after it
+		for (int i = 0; i < 3; i++) {
+			tasks[i].start_until = now + 150 * 60;
+		}
+		int count = visibility ? indigo_scheduler_plan_visibility(&sky, tasks, 4, NULL, 0, now, end, 1, 1, NULL, NULL, 0, runs, 512, &info) : plan(4, now);
+		ASSERT_EQ_INT(3, runs_of(runs, count, 0) + runs_of(runs, count, 1) + runs_of(runs, count, 2));
+		int crossing = 0;
+		for (int r = 0; r < count; r++) {
+			if (runs[r].task >= 0 && runs[r].task < 3) {
+				ASSERT_TRUE(runs[r].start < now + 150 * 60);
+				crossing += runs[r].end > now + 150 * 60;
+			}
+		}
+		ASSERT_EQ_INT(1, crossing);
+		ASSERT_EQ_INT(1, runs_of(runs, count, 3));
+		// a run starts in the last second of the semester, not in the first one after it
+		for (int i = 0; i < 3; i++) {
+			tasks[i].start_until = now + 120 * 60 + 1;
+		}
+		count = visibility ? indigo_scheduler_plan_visibility(&sky, tasks, 4, NULL, 0, now, end, 1, 1, NULL, NULL, 0, runs, 512, &info) : plan(4, now);
+		ASSERT_EQ_INT(3, runs_of(runs, count, 0) + runs_of(runs, count, 1) + runs_of(runs, count, 2));
+		for (int i = 0; i < 3; i++) {
+			tasks[i].start_until = now + 120 * 60;
+		}
+		count = visibility ? indigo_scheduler_plan_visibility(&sky, tasks, 4, NULL, 0, now, end, 1, 1, NULL, NULL, 0, runs, 512, &info) : plan(4, now);
+		ASSERT_EQ_INT(2, runs_of(runs, count, 0) + runs_of(runs, count, 1) + runs_of(runs, count, 2));
+		ASSERT_EQ_INT(1, runs_of(runs, count, 3));
+	}
+	ASSERT_TRUE(indigo_scheduler_next_start(&sky, tasks + 0, now + 120 * 60) == 0);
+	ASSERT_TRUE(indigo_scheduler_next_start(&sky, tasks + 0, now + 120 * 60 - 1) == now + 120 * 60 - 1);
+}
+
+// a previous VISIBILITY plan with a run across the end of the semester is kept at its starts, and no longer once its last run would start after the END
+static void test_accounting_visibility_previous_across_the_end(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	time_t now = dark_from(T_NOVEMBER_NOON) + 3600;
+	time_t end = indigo_scheduler_night_end(&sky, now);
+	static scheduler_plan_run previous[512];
+	scheduler_plan_info info;
+	budget_tasks(3, 60, 100 * 3600);
+	for (int i = 0; i < 4; i++) {
+		build_task(i);
+		tasks[i].start_until = i < 3 ? now + 150 * 60 : 0;
+	}
+	int previous_count = indigo_scheduler_plan_visibility(&sky, tasks, 4, NULL, 0, now, end, 1, 1, NULL, NULL, 0, previous, 512, &info);
+	ASSERT_EQ_INT(4, previous_count);
+	int count = indigo_scheduler_plan_visibility(&sky, tasks, 4, NULL, 0, now, end, 1, 1, NULL, previous, previous_count, runs, 512, &info);
+	ASSERT_EQ_INT(previous_count, count);
+	time_t last = 0;
 	for (int r = 0; r < count; r++) {
-		if (runs[r].task >= 0 && runs[r].task < 3) {
-			ASSERT_TRUE(runs[r].end <= now + 150 * 60);
+		ASSERT_EQ_INT(previous[r].task, runs[r].task);
+		ASSERT_TRUE(previous[r].start == runs[r].start);
+		if (runs[r].task < 3 && runs[r].start > last) {
+			last = runs[r].start;
 		}
 	}
-	ASSERT_EQ_INT(1, runs_of(runs, count, 3));
-	// a run that ends exactly at END may start
+	ASSERT_TRUE(last + 3600 > now + 150 * 60);
 	for (int i = 0; i < 3; i++) {
-		tasks[i].latest_end = now + 180 * 60;
+		tasks[i].start_until = now + 90 * 60;
 	}
-	count = plan(4, now);
-	ASSERT_EQ_INT(3, runs_of(runs, count, 0) + runs_of(runs, count, 1) + runs_of(runs, count, 2));
-	ASSERT_TRUE(indigo_scheduler_next_start(&sky, tasks + 0, now + 121 * 60) == 0);
-	ASSERT_TRUE(indigo_scheduler_next_start(&sky, tasks + 0, now + 120 * 60) == now + 120 * 60);
+	count = indigo_scheduler_plan_visibility(&sky, tasks, 4, NULL, 0, now, end, 1, 1, NULL, previous, previous_count, runs, 512, &info);
+	ASSERT_EQ_INT(2, runs_of(runs, count, 0) + runs_of(runs, count, 1) + runs_of(runs, count, 2));
+	for (int r = 0; r < count; r++) {
+		ASSERT_TRUE(runs[r].task == 3 || runs[r].start < now + 90 * 60);
+	}
+}
+
+// an urgent run reserves its start up to END: an ordinary run does not go on over it, after END there is no urgent start to keep free
+static void test_accounting_start_until_urgent(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	time_t now = dark_from(T_NOVEMBER_NOON) + 3600;
+	budget_tasks(1, 60, 100 * 3600);
+	headers[0].priority_class = SCHEDULER_PRIORITY_URGENT;
+	tasks[0].urgent_order = 1;
+	tasks[0].available_from = now + 3600;
+	tasks[1].duration = 90 * 60;
+	tasks[0].start_until = now + 3601;
+	int count = plan(2, now);
+	ASSERT_EQ_INT(0, runs[0].task);
+	ASSERT_TRUE(runs[0].start == now + 3600);
+	ASSERT_EQ_INT(1, runs_of(runs, count, 1));
+	tasks[0].start_until = now + 3600;
+	count = plan(2, now);
+	ASSERT_EQ_INT(0, runs_of(runs, count, 0));
+	ASSERT_EQ_INT(1, runs[0].task);
+	ASSERT_TRUE(runs[0].start == now);
+}
+
+// a running run of an earlier semester is charged to that one: it takes nothing from the account, in both plans
+static void test_accounting_running_uncharged(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	time_t now = dark_from(T_NOVEMBER_NOON) + 3600;
+	scheduler_plan_info info;
+	budget_tasks(2, 60, 3600);
+	for (int i = 0; i < 3; i++) {
+		build_task(i);
+	}
+	tasks[1].running = true;
+	tasks[1].running_start = now - 40 * 60;
+	tasks[1].running_end = now + 20 * 60;
+	for (int uncharged = 0; uncharged < 2; uncharged++) {
+		tasks[1].running_uncharged = uncharged == 1;
+		int count = plan(3, now);
+		ASSERT_EQ_INT(uncharged, runs_of(runs, count, 0));
+		scheduler_plan_run stored = { 1, -1, 1, now - 40 * 60, now + 20 * 60, true };
+		ASSERT_EQ_INT(!uncharged, indigo_scheduler_plan_account_full(tasks, 3, &stored, 1, 0, false));
+		ASSERT_EQ_INT(!uncharged, indigo_scheduler_plan_account_full(tasks, 3, &stored, 1, 0, true));
+		count = indigo_scheduler_plan_visibility(&sky, tasks, 3, NULL, 0, now, indigo_scheduler_night_end(&sky, now), 1, 1, NULL, NULL, 0, runs, 512, &info);
+		ASSERT_EQ_INT(uncharged, runs_of(runs, count, 0));
+	}
 }
 
 // VISIBILITY plans a set of runs of an account only when the runs less the shortest stay below the balance, so every order is within the budget
@@ -3312,7 +3409,10 @@ int main(void) {
 		{ "accounting_running_reservation", test_accounting_running_reservation },
 		{ "accounting_running_reservation_not_startable", test_accounting_running_reservation_not_startable },
 		{ "accounting_urgent_counted", test_accounting_urgent_counted },
-		{ "accounting_latest_end", test_accounting_latest_end },
+		{ "accounting_start_until", test_accounting_start_until },
+		{ "accounting_visibility_previous_across_the_end", test_accounting_visibility_previous_across_the_end },
+		{ "accounting_start_until_urgent", test_accounting_start_until_urgent },
+		{ "accounting_running_uncharged", test_accounting_running_uncharged },
 		{ "accounting_visibility_safe_set", test_accounting_visibility_safe_set },
 		{ "accounting_visibility_previous_plan", test_accounting_visibility_previous_plan },
 	};

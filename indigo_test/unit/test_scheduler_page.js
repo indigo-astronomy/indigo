@@ -1379,6 +1379,7 @@ const semesters = f => {
 	semester(f, '2021A', '2021-01-01T00:00:00Z', '2098-12-31T23:59:59Z');
 	current(f, { NAME: '2021A', START: '2021-01-01T00:00:00Z', END: '2098-12-31T23:59:59Z', LEFT: '10d 10h', NEXT: '2099A' });
 };
+const siteAt = (f, longitude) => f.publish('Mount Agent', 'GEOGRAPHIC_COORDINATES', { LATITUDE: 48.15, LONGITUDE: longitude, ELEVATION: 0 });
 const sample = f => {
 	accounting(f, true);
 	semesters(f);
@@ -1661,6 +1662,7 @@ test('the title is edited inline and sent as TITLE', () => {
 test('New semester checks the rules of the agent and sends ADD_SEMESTER', () => {
 	const f = fixture();
 	sample(f);
+	siteAt(f, 0);
 	f.js.schedulerOpenNewSemester();
 	assert.equal(f.modals.length, 1);
 	const dialog = f.view.newSemesterDialog;
@@ -1671,15 +1673,15 @@ test('New semester checks the rules of the agent and sends ADD_SEMESTER', () => 
 	assert.equal(check()[0], "'2021a' exists");
 	dialog.name = '2099B';
 	dialog.start = '2099-06-01';
-	// a date alone is the start of that day, the open last semester ends the second before
-	assert.deepEqual(check(), [ '', '', '', "'2099A' will end at 2099-05-31T23:59:59Z", true ]);
-	assert.equal(f.js.schedulerNewSemesterCheck().start, '2099-06-01T00:00:00Z');
+	// a date alone is local noon, the open last semester ends the second before
+	assert.deepEqual(check(), [ '', '', '', "'2099A' will end at 2099-06-01T11:59:59Z", true ]);
+	assert.equal(f.js.schedulerNewSemesterCheck().start, '2099-06-01T12:00:00Z');
 	dialog.end = '2099-12-31';
-	assert.equal(f.js.schedulerNewSemesterCheck().end, '2099-12-31T23:59:59Z');
+	assert.equal(f.js.schedulerNewSemesterCheck().end, '2100-01-01T11:59:59Z');
 	dialog.end = '2099-05-01';
 	assert.deepEqual(check(), [ '', '', 'END must be after START', '', false ]);
 	dialog.end = 'soon';
-	assert.equal(check()[2], "END 'soon' is not YYYY-MM-DDTHH:MM:SSZ");
+	assert.equal(check()[2], "END 'soon' is not YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ");
 	dialog.end = '';
 	dialog.start = '2020-12-01';
 	assert.equal(check()[2], "only the last semester can be open, '2021A' starts at 2021-01-01T00:00:00Z");
@@ -1694,13 +1696,117 @@ test('New semester checks the rules of the agent and sends ADD_SEMESTER', () => 
 	assert.equal(f.js.schedulerNewSemesterCheck().copy, 'the hours of 2 projects in 2021A become their hours in 2099B, with nothing used');
 	f.view.accountingNote = { name: 'AGENT_SCHEDULER_ADJUST', text: 'old', ok: true };
 	f.js.schedulerNewSemesterSend();
-	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_ADD_SEMESTER', values: { NAME: '2099B', START: '2019-01-01T00:00:00Z', END: '2019-12-31T23:59:59Z', COPY_FROM: '2021A' } });
+	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_ADD_SEMESTER', values: { NAME: '2099B', START: '2019-01-01T12:00:00Z', END: '2020-01-01T11:59:59Z', COPY_FROM: '2021A' } });
 	assert.equal(f.view.accountingNote, null);
+});
+
+test('a date without a time is the local noon of the site, as the agent reads it', () => {
+	const f = fixture();
+	sample(f);
+	const times = text => [ f.js.schedulerSemesterDate(text, false), f.js.schedulerSemesterDate(text, true) ];
+	// 17.11 degrees east is 1:08:26 ahead of UTC, 70.4 degrees west 4:41:36 behind it, also as 289.6
+	siteAt(f, 17.11);
+	assert.deepEqual(times(' 2027-02-01 '), [ '2027-02-01T10:51:34Z', '2027-02-02T10:51:33Z' ]);
+	siteAt(f, -70.4);
+	assert.deepEqual(times('2027-02-01'), [ '2027-02-01T16:41:36Z', '2027-02-02T16:41:35Z' ]);
+	siteAt(f, 289.6);
+	assert.deepEqual(times('2027-02-01'), [ '2027-02-01T16:41:36Z', '2027-02-02T16:41:35Z' ]);
+	// halves of a second are rounded away from zero, as lround() does
+	siteAt(f, -70.03125);
+	assert.equal(times('2027-02-01')[0], '2027-02-01T16:40:08Z');
+	// at every longitude START follows the END of the date before, and both are of the night of their date
+	for (let longitude = -180; longitude <= 360; longitude += 7.3) {
+		siteAt(f, longitude);
+		const end = f.js.schedulerSeconds(times('2028-02-29')[1]), start = f.js.schedulerSeconds(times('2028-03-01')[0]);
+		assert.equal(start, end + 1);
+		assert.deepEqual([ f.js.schedulerNightDate(end), f.js.schedulerNightDate(start) ], [ '2028-02-29', '2028-03-01' ]);
+	}
+	// a full time and any other text stay as they are
+	assert.deepEqual(times('2027-02-01T00:00:00Z'), [ '2027-02-01T00:00:00Z', '2027-02-01T00:00:00Z' ]);
+	assert.deepEqual(times('2027-02-30'), [ '2027-02-30', '2027-02-30' ]);
+	assert.deepEqual(times(''), [ '', '' ]);
+	// the inputs of both dialogs take a date and show the time it stands for
+	assert.equal((page.match(/placeholder="YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ(, empty = open)?"/g) || []).length, 4);
+	for (const dialog of [ 'newSemesterDialog', 'semesterDialog' ]) {
+		for (const item of [ 'start', 'end' ]) {
+			assert.ok(page.includes(`<div v-else-if="check.${item} != window.schedulerView.${dialog}.${item}.trim()" class="small scheduler-muted">{{check.${item}}}</div>`));
+		}
+	}
+});
+
+test('without a known site a date without a time is refused and a full time is taken', () => {
+	const f = fixture();
+	sample(f);
+	const message = (item, text) => item + " '" + text + "' without a time is local noon at the site, which is not known; give YYYY-MM-DDTHH:MM:SSZ";
+	const dialog = f.view.newSemesterDialog;
+	const check = () => { const value = f.js.schedulerNewSemesterCheck(); return [ value.startError, value.endError, value.ok ]; };
+	Object.assign(dialog, { name: '2019A', start: '2019-01-01', end: '', from: '' });
+	assert.deepEqual(check(), [ message('START', '2019-01-01'), '', false ]);
+	dialog.start = '2019-02-30';
+	assert.deepEqual(check(), [ "START '2019-02-30' is not YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ", '', false ]);
+	Object.assign(dialog, { start: '2019-01-01T00:00:00Z', end: '2019-06-30' });
+	assert.deepEqual(check(), [ '', message('END', '2019-06-30'), false ]);
+	f.js.schedulerNewSemesterSend();
+	assert.equal(f.changes.length, 0);
+	dialog.end = '2019-06-30T23:59:59Z';
+	assert.deepEqual(check(), [ '', '', true ]);
+	f.js.schedulerNewSemesterSend();
+	assert.deepEqual(f.changes.pop().values, { NAME: '2019A', START: '2019-01-01T00:00:00Z', END: '2019-06-30T23:59:59Z', COPY_FROM: '' });
+	f.js.schedulerOpenSemester('2021A');
+	f.view.semesterDialog.end = '2098-06-30';
+	assert.deepEqual([ f.js.schedulerSemesterDialogCheck().endError, f.js.schedulerSemesterDialogCheck().ok ], [ message('END', '2098-06-30'), false ]);
+	// the site becomes known: the same text is taken
+	siteAt(f, 17.11);
+	assert.deepEqual([ f.js.schedulerSemesterDialogCheck().end, f.js.schedulerSemesterDialogCheck().ok ], [ '2098-07-01T10:51:33Z', true ]);
+});
+
+test('a date whose local noon is after the year 9999 is refused with the text typed', () => {
+	const f = fixture();
+	sample(f);
+	siteAt(f, 17.11);
+	const message = (item, text) => item + " '" + text + "' as local noon is after 9999-12-31T23:59:59Z; give an earlier date";
+	const dialog = f.view.newSemesterDialog;
+	const check = () => { const value = f.js.schedulerNewSemesterCheck(); return [ value.start, value.startError, value.end, value.endError, value.ok ]; };
+	Object.assign(dialog, { name: '2019A', start: '2019-01-01', end: '9999-12-31', from: '' });
+	assert.deepEqual(check(), [ '2019-01-01T10:51:34Z', '', '9999-12-31', message('END', '9999-12-31'), false ]);
+	f.js.schedulerNewSemesterSend();
+	assert.equal(f.changes.length, 0);
+	f.js.schedulerOpenSemester('2021A');
+	f.view.semesterDialog.end = '9999-12-31';
+	assert.deepEqual([ f.js.schedulerSemesterDialogCheck().endError, f.js.schedulerSemesterDialogCheck().ok ], [ message('END', '9999-12-31'), false ]);
+	siteAt(f, -180);
+	Object.assign(dialog, { start: '9999-12-31', end: '' });
+	assert.deepEqual(check(), [ '9999-12-31', message('START', '9999-12-31'), '', '', false ]);
+	// the last time the texts can hold
+	siteAt(f, 180);
+	assert.equal(f.js.schedulerSemesterDate('9999-12-31', true), '9999-12-31T23:59:59Z');
+});
+
+test('the column header of a semester shows the evening dates of its first and its last night', () => {
+	const f = fixture();
+	sample(f);
+	const line = name => f.js.schedulerSemesterColumn(f.js.schedulerFindSemester(name)).line;
+	for (const longitude of [ 17.11, -70.4, 289.6, 170 ]) {
+		siteAt(f, longitude);
+		semester(f, '2020B', f.js.schedulerSemesterDate('2020-08-01', false), f.js.schedulerSemesterDate('2020-12-31', true));
+		semester(f, '2021A', f.js.schedulerSemesterDate('2021-01-01', false), f.js.schedulerSemesterDate('2098-01-31', true));
+		semester(f, '2098B', f.js.schedulerSemesterDate('2098-02-01', false), f.js.schedulerSemesterDate('2098-07-31', true));
+		assert.deepEqual([ line('2020B'), line('2021A'), line('2098B') ], [ 'ended 12-31', 'current, to 01-31', 'from 02-01' ], String(longitude));
+		// an END at the end of a UTC day keeps its date
+		semester(f, '2021A', '2021-01-01T00:00:00Z', '2098-01-31T23:59:59Z');
+		assert.equal(line('2021A'), 'current, to 01-31', String(longitude));
+	}
+	// without a site the nights are those of Greenwich, as for the agent
+	const unknown = fixture();
+	sample(unknown);
+	semester(unknown, '2021A', '2021-01-01T10:51:34Z', '2098-02-01T10:51:33Z');
+	assert.equal(unknown.js.schedulerSemesterColumn(unknown.js.schedulerFindSemester('2021A')).line, 'current, to 01-31');
 });
 
 test('the Semester dialog saves START and END of its property and deletes the semester after a confirmation', () => {
 	const f = fixture();
 	sample(f);
+	siteAt(f, 0);
 	f.js.schedulerOpenSemester('2021a');
 	assert.deepEqual(plain(f.view.semesterDialog), { name: '2021A', start: '2021-01-01T00:00:00Z', end: '2098-12-31T23:59:59Z' });
 	assert.equal(f.js.schedulerSemesterDialogCheck().ok, false);
@@ -1710,7 +1816,7 @@ test('the Semester dialog saves START and END of its property and deletes the se
 	assert.equal(f.js.schedulerSemesterDialogCheck().startError, "it overlaps '2099A', 2099-01-01T00:00:00Z to open");
 	f.view.semesterDialog.end = '2098-06-30';
 	f.js.schedulerSemesterDialogSend();
-	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_SEMESTER_2021A', values: { START: '2021-01-01T00:00:00Z', END: '2098-06-30T23:59:59Z' } });
+	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_SEMESTER_2021A', values: { START: '2021-01-01T00:00:00Z', END: '2098-07-01T11:59:59Z' } });
 	// the current semester gets the stronger wording; the page confirms, so the hint is not asked again
 	f.js.schedulerDeleteSemester('2021A');
 	assert.equal(f.view.confirm.title, "Delete the current semester '2021A'?");

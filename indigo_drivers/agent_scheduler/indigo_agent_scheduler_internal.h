@@ -512,6 +512,7 @@ extern void schedule_save(indigo_device *device);
 extern void schedule_save_now(indigo_device *device);
 extern void write_event(indigo_device *device, scheduler_record_kind kind, const char *project, bool charged, long long charge, const char *reason);
 extern bool history_log_path(indigo_device *device, char *path, size_t size);
+extern bool site_known(indigo_device *device, double *longitude);
 extern double site_longitude(indigo_device *device);
 extern void load_history(indigo_device *device);
 extern void set_history_length(indigo_device *device, int length);

@@ -128,9 +128,9 @@ extern int scheduler_semesters_next(const scheduler_semesters *set, time_t now);
  */
 extern int scheduler_semesters_due(const scheduler_semesters *set, time_t now, int *slots);
 
-/** A time from "YYYY-MM-DDTHH:MM:SSZ", trimmed; an empty text is 0 when optional. False for any other text.
+/** The START of a semester, or with end its END, from "YYYY-MM-DDTHH:MM:SSZ" or, with the longitude of the site (NULL while it is not known), from the evening date "YYYY-MM-DD" of its first or last night, trimmed: START is the local noon of the date, scheduler_date_noon(), END one second before the noon of the following date. An empty END is 0. False for any other text and for a date whose time is after 9999-12-31T23:59:59Z, which no text can hold.
  */
-extern bool scheduler_semester_time_parse(const char *text, bool optional, time_t *time);
+extern bool scheduler_semester_time_parse(const char *text, bool end, const double *longitude, time_t *time);
 
 /** A time as "YYYY-MM-DDTHH:MM:SSZ", empty for 0.
  */

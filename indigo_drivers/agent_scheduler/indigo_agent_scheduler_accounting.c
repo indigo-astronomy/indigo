@@ -39,7 +39,7 @@ void scheduler_accounting_init(scheduler_accounting *acc) {
 	scheduler_projects_init(&acc->projects);
 }
 
-scheduler_account_block scheduler_accounting_check(const scheduler_accounting *acc, scheduler_task *task, int duration, time_t now, char *reason, size_t size) {
+scheduler_account_block scheduler_accounting_check(const scheduler_accounting *acc, scheduler_task *task, time_t now, char *reason, size_t size) {
 	char iso[SCHEDULER_ISO_SIZE], hours[32];
 	if (*task->header.project == 0) {
 		snprintf(reason, size, "no project given, the accounting runs only tasks of known projects");
@@ -74,23 +74,17 @@ scheduler_account_block scheduler_accounting_check(const scheduler_accounting *a
 		snprintf(reason, size, "project '%s' hours exhausted in semester '%s' (%s)", project->id, semester->name, hours);
 		return ACCOUNT_EXHAUSTED;
 	}
-	// a run that ends exactly at the first second after END is allowed
-	if (semester->end != 0 && now + duration > scheduler_semester_until(semester)) {
-		scheduler_time_to_iso(semester->end, iso, sizeof(iso));
-		snprintf(reason, size, "semester '%s' ends at %s, before the run can finish", semester->name, iso);
-		return ACCOUNT_SEMESTER_ENDS;
-	}
 	*reason = 0;
 	return ACCOUNT_OK;
 }
 
 const char *scheduler_account_flag(scheduler_account_block block) {
-	static const char *flags[] = { NULL, "no project", "unknown project", "no semester", "no hours", "hours exhausted", "semester ends" };
+	static const char *flags[] = { NULL, "no project", "unknown project", "no semester", "no hours", "hours exhausted" };
 	return flags[block];
 }
 
 bool scheduler_accounting_waits(const scheduler_accounting *acc, scheduler_task *task, scheduler_account_block block, time_t now) {
-	if (block != ACCOUNT_NO_SEMESTER && block != ACCOUNT_SEMESTER_ENDS) {
+	if (block != ACCOUNT_NO_SEMESTER) {
 		return false;
 	}
 	int account = scheduler_projects_resolve(&acc->projects, task);
@@ -102,10 +96,10 @@ bool scheduler_accounting_waits(const scheduler_accounting *acc, scheduler_task 
 	return allocation->set && scheduler_allocation_remaining(allocation) > 0;
 }
 
-void scheduler_accounting_plan_task(const scheduler_accounting *acc, scheduler_task *task, time_t now, int *account, long long *left, time_t *latest_end) {
+void scheduler_accounting_plan_task(const scheduler_accounting *acc, scheduler_task *task, time_t now, int *account, long long *left, time_t *start_until) {
 	*account = 0;
 	*left = 0;
-	*latest_end = 0;
+	*start_until = 0;
 	int slot = scheduler_projects_resolve(&acc->projects, task);
 	int current = scheduler_semesters_at(&acc->semesters, now);
 	if (slot == 0 || current < 0 || !acc->ledger.cells[slot - 1][current].set) {
@@ -113,7 +107,7 @@ void scheduler_accounting_plan_task(const scheduler_accounting *acc, scheduler_t
 	}
 	*account = slot;
 	*left = scheduler_allocation_remaining(&acc->ledger.cells[slot - 1][current]);
-	*latest_end = scheduler_semester_until(acc->semesters.slots + current);
+	*start_until = scheduler_semester_until(acc->semesters.slots + current);
 }
 
 void scheduler_accounting_unplanned_text(const scheduler_accounting *acc, scheduler_task *task, int why, time_t now, char *text, size_t size) {
@@ -128,7 +122,7 @@ void scheduler_accounting_unplanned_text(const scheduler_accounting *acc, schedu
 	if (current >= 0) {
 		scheduler_time_to_iso(acc->semesters.slots[current].end, iso, sizeof(iso));
 	}
-	int length = snprintf(text, size, "semester '%s' ends at %s, before the run can finish", semester, iso);
+	int length = snprintf(text, size, "semester '%s' ends at %s, before the run can start", semester, iso);
 	int next = scheduler_semesters_next(&acc->semesters, now);
 	if (next >= 0 && length >= 0 && (size_t)length < size) {
 		scheduler_time_to_iso(acc->semesters.slots[next].start, next_iso, sizeof(next_iso));

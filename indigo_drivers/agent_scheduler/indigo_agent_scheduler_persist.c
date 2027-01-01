@@ -126,12 +126,20 @@ bool history_log_path(indigo_device *device, char *path, size_t size) {
 	return indigo_config_file_path(device->name, selected_profile(device), ".history", path, (int)size);
 }
 
-// the longitude of the site that dates the nights, 0 while the site is not known
-double site_longitude(indigo_device *device) {
+// whether the site is known and its longitude, 0 while it is not
+bool site_known(indigo_device *device, double *longitude) {
 	scheduler_observed *observed = &PRIVATE_DATA->observed;
 	pthread_mutex_lock(&observed->mutex);
-	double longitude = observed->site_known ? observed->longitude : 0;
+	bool known = observed->site_known;
+	*longitude = known ? observed->longitude : 0;
 	pthread_mutex_unlock(&observed->mutex);
+	return known;
+}
+
+// the longitude of the site that dates the nights, 0 while the site is not known
+double site_longitude(indigo_device *device) {
+	double longitude;
+	site_known(device, &longitude);
 	return longitude;
 }
 

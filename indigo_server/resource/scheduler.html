@@ -1231,11 +1231,11 @@
 								<input id="scheduler-new-semester-name" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': check.nameError != '' }" placeholder="2027A" :value="window.schedulerView.newSemesterDialog.name" @input="window.schedulerView.newSemesterDialog.name = $event.target.value">
 								<div v-if="check.nameError != ''" class="small text-danger">{{check.nameError}}</div>
 								<label class="form-label mb-1 mt-2" for="scheduler-new-semester-start">Start (UTC)</label>
-								<input id="scheduler-new-semester-start" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': check.startError != '' }" placeholder="YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ" :value="window.schedulerView.newSemesterDialog.start" @input="window.schedulerView.newSemesterDialog.start = $event.target.value">
+								<input id="scheduler-new-semester-start" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': check.startError != '' }" placeholder="YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ" title="A date without a time is the first night, the semester starts at local noon of that date" :value="window.schedulerView.newSemesterDialog.start" @input="window.schedulerView.newSemesterDialog.start = $event.target.value">
 								<div v-if="check.startError != ''" class="small text-danger">{{check.startError}}</div>
 								<div v-else-if="check.start != window.schedulerView.newSemesterDialog.start.trim()" class="small scheduler-muted">{{check.start}}</div>
 								<label class="form-label mb-1 mt-2" for="scheduler-new-semester-end">End (UTC)</label>
-								<input id="scheduler-new-semester-end" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': check.endError != '' }" placeholder="empty = open" :value="window.schedulerView.newSemesterDialog.end" @input="window.schedulerView.newSemesterDialog.end = $event.target.value">
+								<input id="scheduler-new-semester-end" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': check.endError != '' }" placeholder="YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ, empty = open" title="A date without a time is the last night, the semester ends at local noon of the following date" :value="window.schedulerView.newSemesterDialog.end" @input="window.schedulerView.newSemesterDialog.end = $event.target.value">
 								<div v-if="check.endError != ''" class="small text-danger">{{check.endError}}</div>
 								<div v-else-if="check.end != window.schedulerView.newSemesterDialog.end.trim()" class="small scheduler-muted">{{check.end}}</div>
 								<label class="form-label mb-1 mt-2" for="scheduler-new-semester-from">Copy hours from</label>
@@ -1261,11 +1261,13 @@
 							<div class="modal-body">
 								<h5 id="scheduler-semester-dialog-title" class="text-break">{{check.title}} <span v-if="check.semester != null && check.semester.current" class="badge scheduler-badge ok-state">current</span></h5>
 								<label class="form-label mb-1" for="scheduler-semester-dialog-start">Start (UTC)</label>
-								<input id="scheduler-semester-dialog-start" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': check.startError != '' }" placeholder="YYYY-MM-DDTHH:MM:SSZ" :value="window.schedulerView.semesterDialog.start" @input="window.schedulerView.semesterDialog.start = $event.target.value">
+								<input id="scheduler-semester-dialog-start" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': check.startError != '' }" placeholder="YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ" title="A date without a time is the first night, the semester starts at local noon of that date" :value="window.schedulerView.semesterDialog.start" @input="window.schedulerView.semesterDialog.start = $event.target.value">
 								<div v-if="check.startError != ''" class="small text-danger">{{check.startError}}</div>
+								<div v-else-if="check.start != window.schedulerView.semesterDialog.start.trim()" class="small scheduler-muted">{{check.start}}</div>
 								<label class="form-label mb-1 mt-2" for="scheduler-semester-dialog-end">End (UTC)</label>
-								<input id="scheduler-semester-dialog-end" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': check.endError != '' }" placeholder="YYYY-MM-DDTHH:MM:SSZ, empty = open" :value="window.schedulerView.semesterDialog.end" @input="window.schedulerView.semesterDialog.end = $event.target.value">
+								<input id="scheduler-semester-dialog-end" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': check.endError != '' }" placeholder="YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ, empty = open" title="A date without a time is the last night, the semester ends at local noon of the following date" :value="window.schedulerView.semesterDialog.end" @input="window.schedulerView.semesterDialog.end = $event.target.value">
 								<div v-if="check.endError != ''" class="small text-danger">{{check.endError}}</div>
+								<div v-else-if="check.end != window.schedulerView.semesterDialog.end.trim()" class="small scheduler-muted">{{check.end}}</div>
 								<div class="small scheduler-muted mt-2">The name cannot be changed. Hours are edited in Allocations.</div>
 							</div>
 							<div class="d-flex gap-2 p-3 pt-0">
@@ -1574,10 +1576,20 @@
 			return minutes < 60 ? minutes + "m" : Math.floor(minutes / 60) + "h " + String(minutes % 60).padStart(2, "0") + "m";
 		}
 
+		/* The whole seconds by which the local mean solar time at the site is ahead of UTC, as the agent rounds them; the
+		   longitude is -180 to 180 or 0 to 360; null while the site is not known */
+		function schedulerSolarOffset() {
+			var site = schedulerSite();
+			if (site == null) {
+				return null;
+			}
+			var offset = (site.longitude > 180 ? site.longitude - 360 : site.longitude) * 240;
+			return offset < 0 ? -Math.round(-offset) : Math.round(offset);
+		}
+
 		/* The date of the night of a time, from noon to noon at the site as in the NIGHT column of the views */
 		function schedulerNightDate(seconds) {
-			var site = schedulerSite();
-			return new Date((seconds + (site != null ? site.longitude * 240 : 0) - 43200) * 1000).toISOString().substring(0, 10);
+			return new Date((seconds + (schedulerSolarOffset() || 0) - 43200) * 1000).toISOString().substring(0, 10);
 		}
 
 		/* ---- State ---- */
@@ -2104,10 +2116,12 @@
 			return schedulerSemesters().find(function(semester) { return schedulerAsciiLower(semester.name) == key; }) || null;
 		}
 
-		/* The header of a semester column: the name, a short line, the full times in the tooltip */
+		/* The header of a semester column: the name, a short line with the evening date of its first or its last night, the
+		   full times in the tooltip */
 		function schedulerSemesterColumn(semester) {
 			var day = function(iso) { return iso.substring(5, 10); };
-			var line = semester.current ? (semester.open ? "current, open" : "current, to " + day(semester.end)) : semester.ended ? "ended " + day(semester.end) : "from " + day(semester.start) + (semester.open ? ", open" : "");
+			var last = semester.endSeconds != null ? day(schedulerNightDate(semester.endSeconds)) : "";
+			var line = semester.current ? (semester.open ? "current, open" : "current, to " + last) : semester.ended ? "ended " + last : "from " + day(semester.start) + (semester.open ? ", open" : "");
 			return { line: line, title: semester.name + ": " + schedulerUtc(semester.start) + " to " + (semester.open ? "open" : schedulerUtc(semester.end)) + (semester.current ? ", the current semester" : semester.ended ? ", ended" : "") + "; opens the semester" };
 		}
 
@@ -2131,10 +2145,28 @@
 			return bar;
 		}
 
-		/* A date alone is the start of that day for START and its end for END */
+		/* A date without a time, the evening date of a night, is the local noon of that date for START and the second before
+		   the local noon of the following date for END, as the agent reads it; the text as it is while the site is not known or
+		   when the time is after the year 9999, schedulerSemesterTimeError() tells why */
 		function schedulerSemesterDate(text, end) {
 			var value = String(text).trim();
-			return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value + (end ? "T23:59:59Z" : "T00:00:00Z") : value;
+			var offset = schedulerSolarOffset();
+			var seconds = offset != null && schedulerDateValid(value) ? schedulerSeconds(value + "T12:00:00Z") - offset + (end ? 86399 : 0) : Infinity;
+			return seconds <= schedulerSeconds("9999-12-31T23:59:59Z") ? schedulerIso(seconds) : value;
+		}
+
+		/* Whether a text is a valid date "YYYY-MM-DD" */
+		function schedulerDateValid(text) {
+			var seconds = /^\d{4}-\d{2}-\d{2}$/.test(text) ? schedulerSeconds(text + "T00:00:00Z") : null;
+			return seconds != null && schedulerIso(seconds).substring(0, 10) == text;
+		}
+
+		/* Why the text of START or END is refused, in the words of the agent */
+		function schedulerSemesterTimeError(item, text) {
+			if (schedulerDateValid(text) && schedulerSolarOffset() != null) {
+				return item + " '" + text + "' as local noon is after 9999-12-31T23:59:59Z; give an earlier date";
+			}
+			return item + " '" + text + (schedulerDateValid(text) ? "' without a time is local noon at the site, which is not known; give YYYY-MM-DDTHH:MM:SSZ" : "' is not YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ");
 		}
 
 		/* The rules of the agent for the times of a semester, in its order, against the other semesters; an open last semester
@@ -2148,12 +2180,12 @@
 			}
 			var startSeconds = iso.test(start) ? schedulerSeconds(start) : null;
 			if (startSeconds == null) {
-				check.startError = check.error = "START '" + start + "' is not YYYY-MM-DDTHH:MM:SSZ";
+				check.startError = check.error = schedulerSemesterTimeError("START", start);
 				return check;
 			}
 			var endSeconds = end == "" ? Infinity : iso.test(end) ? schedulerSeconds(end) : null;
 			if (endSeconds == null) {
-				check.endError = check.error = "END '" + end + "' is not YYYY-MM-DDTHH:MM:SSZ";
+				check.endError = check.error = schedulerSemesterTimeError("END", end);
 				return check;
 			}
 			if (endSeconds < startSeconds) {

@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x03000070
+#define DRIVER_VERSION 0x03000071
 #define CONFLICTING_DRIVER "indigo_agent_planner"
 
 #include <indigo/indigo_client.h>
@@ -73,6 +73,7 @@ void build_model(indigo_device *device, scheduler_model *model) {
 	model->current = PRIVATE_DATA->current;
 	model->run_start = PRIVATE_DATA->run_start;
 	model->run_to_end = !preemption_allowed(device);
+	model->run_serial = PRIVATE_DATA->accounting.run_bound ? PRIVATE_DATA->accounting.run_serial : 0;
 	model->paused = PRIVATE_DATA->paused;
 	model->conditions = &PRIVATE_DATA->conditions;
 	model->conditions_hold = SETTINGS_CONDITIONS_HOLD_ITEM->number.value * 60;
