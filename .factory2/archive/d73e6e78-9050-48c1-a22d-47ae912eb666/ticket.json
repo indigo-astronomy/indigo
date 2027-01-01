@@ -1,0 +1,405 @@
+{
+  "schema_version": 1,
+  "ticket_id": "d73e6e78-9050-48c1-a22d-47ae912eb666",
+  "revision": 16,
+  "title": "run_planner_simulators.py times out waiting for site when started between 00:00 and 12:00 UTC",
+  "description": "Symptom: the Planner simulator suite indigo_test/integration/run_planner_simulators.py intermittently fails at the start with \"timed out waiting for site\".\n\nCause (from source reading and a numeric calculation, the suite itself was not run): lines 252-256 round the longitude to 4 decimals and subtract 360 afterwards, which leaves floating-point noise, e.g. -46.84500000000003. The server serializes numbers with %.10g (indigo_dtoa() in indigo_libs/indigo_bus.c) and returns -46.845, so the exact == comparison never holds and the wait ends after 20 s. Evaluated for every second of a day, the comparison fails for 24064 of 43200 start times (56 %) between 00:00 and 12:00 UTC and for none between 12:00 and 24:00 UTC. run_scheduler_simulators.py does not subtract 360 and is not affected by this.\n\nProposed fix: round after the subtraction, longitude = round(longitude - 360, 4). Test-only change; no driver change and no driver version bump.\n\nAcceptance: the calculated longitude survives the %.10g round trip for every second of a day, and the suite passes the site step with a longitude that fails today, independently of the time of the run.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2027-01-01T09:15:04.020171Z",
+  "status": "closed",
+  "branch": "ticket/d73e6e78-9050-48c1-a22d-47ae912eb666",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "8f45dde3-8127-4019-a545-f1374d3700d5",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "196b6540-5f68-442d-bddb-f8e36b24bcd0",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2027-01-01T09:15:32.843586Z",
+          "last_activity_at": "2027-01-01T09:21:34.911206Z",
+          "ended_at": "2027-01-01T09:21:34.911206Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 362067.62,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T09:15:32.843586Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/d73e6e78-9050-48c1-a22d-47ae912eb666"
+        },
+        {
+          "at": "2027-01-01T09:21:34.911206Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 362067.62,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "a7314288-e697-4d30-a1e0-046781517e85",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "e1c0ce7d-4ff4-459b-8d49-e414d8f02dbe",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2027-01-01T09:21:34.911374Z",
+          "last_activity_at": "2027-01-01T09:22:47.780537Z",
+          "ended_at": "2027-01-01T09:22:47.780537Z",
+          "outcome": {
+            "summary": "Read the diff, the server formatting (indigo_dtoa) and the Mount Agent site path, and the retained logs of the implementer's runs (before/after at UTC second 30718, control at 64800, full run 4 of 4). Own numeric probe: old code 24064 of 86400 seconds fail the %.10g round trip, new code 0; 0 of 2,000,000 random fractional times; 0 of all 4-decimal longitudes from -180 to 180. Not rerun by the reviewer: the simulator suite. At the previously failing instant only the first suite case was run after the fix; the full run used a start time at which the old code also passed. Unit check not selected and not run.",
+            "recorded_by": "claude-opus-5-6",
+            "source": "human_report"
+          },
+          "duration_ms": 72869.163,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T09:21:34.911374Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-01T09:22:47.780537Z",
+          "status": "succeeded",
+          "actor": "claude-opus-5-6",
+          "reason": "Read the diff, the server formatting (indigo_dtoa) and the Mount Agent site path, and the retained logs of the implementer's runs (before/after at UTC second 30718, control at 64800, full run 4 of 4). Own numeric probe: old code 24064 of 86400 seconds fail the %.10g round trip, new code 0; 0 of 2,000,000 random fractional times; 0 of all 4-decimal longitudes from -180 to 180. Not rerun by the reviewer: the simulator suite. At the previously failing instant only the first suite case was run after the fix; the full run used a start time at which the old code also passed. Unit check not selected and not run."
+        }
+      ],
+      "result": {
+        "summary": "Read the diff, the server formatting (indigo_dtoa) and the Mount Agent site path, and the retained logs of the implementer's runs (before/after at UTC second 30718, control at 64800, full run 4 of 4). Own numeric probe: old code 24064 of 86400 seconds fail the %.10g round trip, new code 0; 0 of 2,000,000 random fractional times; 0 of all 4-decimal longitudes from -180 to 180. Not rerun by the reviewer: the simulator suite. At the previously failing instant only the first suite case was run after the fix; the full run used a start time at which the old code also passed. Unit check not selected and not run.",
+        "source": "review",
+        "recorded_by": "claude-opus-5-6"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 72869.163,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "1837dc5b-7a10-411f-a453-5cc1218b1703",
+      "event": "ticket/created",
+      "at": "2027-01-01T09:15:04.021350Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "dbd9bdcf-8866-4828-8e91-751d8d024186",
+      "event": "ticket/description_changed",
+      "at": "2027-01-01T09:15:09.826301Z",
+      "actor": "human/Peter Polakovic",
+      "previous_description": "Symptom: the Planner simulator suite indigo_test/integration/run_planner_simulators.py intermittently fails at the start with \\\"timed out waiting for site\\\".\n\nCause (from source reading and a numeric calculation, the suite itself was not run): lines 252-256 round the longitude to 4 decimals and subtract 360 afterwards, which leaves floating-point noise, e.g. -46.84500000000003. The server serializes numbers with %.10g (indigo_dtoa() in indigo_libs/indigo_bus.c) and returns -46.845, so the exact == comparison never holds and the wait ends after 20 s. Evaluated for every second of a day, the comparison fails for 24064 of 43200 start times (56 %) between 00:00 and 12:00 UTC and for none between 12:00 and 24:00 UTC. run_scheduler_simulators.py does not subtract 360 and is not affected by this.\n\nProposed fix: round after the subtraction, longitude = round(longitude - 360, 4). Test-only change; no driver change and no driver version bump.\n\nAcceptance: the calculated longitude survives the %.10g round trip for every second of a day, and the suite passes the site step with a longitude that fails today, independently of the time of the run.",
+      "description": "Symptom: the Planner simulator suite indigo_test/integration/run_planner_simulators.py intermittently fails at the start with \"timed out waiting for site\".\n\nCause (from source reading and a numeric calculation, the suite itself was not run): lines 252-256 round the longitude to 4 decimals and subtract 360 afterwards, which leaves floating-point noise, e.g. -46.84500000000003. The server serializes numbers with %.10g (indigo_dtoa() in indigo_libs/indigo_bus.c) and returns -46.845, so the exact == comparison never holds and the wait ends after 20 s. Evaluated for every second of a day, the comparison fails for 24064 of 43200 start times (56 %) between 00:00 and 12:00 UTC and for none between 12:00 and 24:00 UTC. run_scheduler_simulators.py does not subtract 360 and is not affected by this.\n\nProposed fix: round after the subtraction, longitude = round(longitude - 360, 4). Test-only change; no driver change and no driver version bump.\n\nAcceptance: the calculated longitude survives the %.10g round trip for every second of a day, and the suite passes the site step with a longitude that fails today, independently of the time of the run."
+    },
+    {
+      "event_id": "357178d7-59e5-44e6-a2b1-1ba747fc2c15",
+      "event": "ticket/confirmed",
+      "at": "2027-01-01T09:15:23.393561Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "52c06d99-4a18-4dc9-ba8d-73ce8f2c970c",
+      "event": "task/progress",
+      "at": "2027-01-01T09:15:32.845030Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8f45dde3-8127-4019-a545-f1374d3700d5",
+      "text": "Implementation started on branch ticket/d73e6e78-9050-48c1-a22d-47ae912eb666"
+    },
+    {
+      "event_id": "ddf7bd9a-bd9d-482c-ac98-a8c4159826bc",
+      "event": "ticket/started",
+      "at": "2027-01-01T09:15:32.850225Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/d73e6e78-9050-48c1-a22d-47ae912eb666",
+      "base": "master"
+    },
+    {
+      "event_id": "45fdc4f8-233b-447e-9448-8aa1ec722cb4",
+      "event": "task/progress",
+      "at": "2027-01-01T09:16:17.193478Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8f45dde3-8127-4019-a545-f1374d3700d5",
+      "text": "Implementer started: building the server and simulator drivers in the worktree",
+      "attempt_id": "196b6540-5f68-442d-bddb-f8e36b24bcd0",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f5a3e7c9-9475-4704-995d-6bb821fb5b2f",
+      "event": "task/progress",
+      "at": "2027-01-01T09:18:00.778818Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8f45dde3-8127-4019-a545-f1374d3700d5",
+      "text": "Reproducing the site timeout before the fix at fixed UTC times 08:31:58 and 18:00:00"
+    },
+    {
+      "event_id": "a9fa716e-0f85-4edc-ab0d-6c386e654ac2",
+      "event": "task/progress",
+      "at": "2027-01-01T09:18:38.175656Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8f45dde3-8127-4019-a545-f1374d3700d5",
+      "text": "Fix applied; repeating the failing instant, then one normal full Planner simulator run"
+    },
+    {
+      "event_id": "f6adabe5-f766-4c70-92f9-66f4c2b792b9",
+      "event": "task/progress",
+      "at": "2027-01-01T09:21:06.452875Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8f45dde3-8127-4019-a545-f1374d3700d5",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f618815f-67f7-4f83-8f8f-ef95cb5b7cab",
+      "event": "task/progress",
+      "at": "2027-01-01T09:21:06.476282Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8f45dde3-8127-4019-a545-f1374d3700d5",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "3078072f-6c57-49c4-a2d7-d5e94adb06c2",
+      "event": "check/passed",
+      "at": "2027-01-01T09:21:06.477940Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "ab32cbb972483e3cecc125584a1cd9de8fe441c6",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "e00a0f73-dbd8-4cc2-b78b-48955a924a7a",
+      "event": "ticket/note",
+      "at": "2027-01-01T09:21:13.518359Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Implementation evidence. Mode: non-interactive simulator, server and drivers built in the worktree, private HOME, no hardware.\nBefore the fix: with time.time() replaced only in the longitude calculation by UTC second of day 30718 (08:31:58), the suite sent LONGITUDE -127.99170000000001, the server returned -127.9917 in state Ok and the site step timed out after 20.1 s ('timed out waiting for site'). Control at 18:00:00 UTC (longitude 90): site step passed. The statements taken from the source and evaluated for all 86400 whole seconds of a day: 24064 values do not survive %.10g, all before 12:00 UTC.\nChange: longitude = round(longitude - 360, 4).\nAfter the fix: the same instant sends -127.9917, the site step passes at once and the first case passes; 0 of 86400 seconds fail the round trip, and 0 of all 4-decimal longitudes that take the subtraction branch. One normal full run with the real clock (started 09:18:42 UTC): 4 of 4 cases passed, server exit code 0. That start time lies in a part of the morning where the old code also passed (no failing second between 08:31:58 and 12:00 UTC), so the proof of the fix is the fixed-time run, not the full run.\nThe fixed-time wrapper was temporary and is not part of the change. flow check selected only whitespace for this file: passed; the unit check was not selected and not run.",
+      "tokens": null
+    },
+    {
+      "event_id": "1c0b5dfb-7cf3-4dd4-8ddf-4e8b137bb054",
+      "event": "task/progress",
+      "at": "2027-01-01T09:21:34.911449Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a7314288-e697-4d30-a1e0-046781517e85",
+      "text": "Review started"
+    },
+    {
+      "event_id": "6b6f89d1-07b9-409d-83fe-8adcc881f9f8",
+      "event": "review/started",
+      "at": "2027-01-01T09:21:34.912692Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "47fdb4e2-1af3-47fc-8acf-9771822f74d4",
+      "event": "task/progress",
+      "at": "2027-01-01T09:21:50.786498Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a7314288-e697-4d30-a1e0-046781517e85",
+      "text": "Independent review started",
+      "attempt_id": "e1c0ce7d-4ff4-459b-8d49-e414d8f02dbe",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9e481ff3-b938-4913-afaa-45df23ad8911",
+      "event": "task/progress",
+      "at": "2027-01-01T09:22:47.780643Z",
+      "actor": "claude-opus-5-6",
+      "task_id": "a7314288-e697-4d30-a1e0-046781517e85",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "24e4176b-3609-46be-bace-6ddab1a2ea92",
+      "event": "review/passed",
+      "at": "2027-01-01T09:22:47.782484Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a7314288-e697-4d30-a1e0-046781517e85",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "ab32cbb972483e3cecc125584a1cd9de8fe441c6",
+      "returned": 0
+    },
+    {
+      "event_id": "1e9fde1d-3397-40a2-8c24-5b6f8e6fe6df",
+      "event": "ticket/closed",
+      "at": "2027-01-01T09:23:24.692791Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2027-01-01T09:23:24.692766Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "e74014a2e113425928934aaa5bb3149188d87fc1"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ab32cbb972483e3cecc125584a1cd9de8fe441c6",
+        "tree": "24e2d06f438a041d0de7a7d4e86c970840fda663",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-01T09:21:06.475599Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/d73e6e78-9050-48c1-a22d-47ae912eb666/24e2d06f438a-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the diff, the server formatting (indigo_dtoa) and the Mount Agent site path, and the retained logs of the implementer's runs (before/after at UTC second 30718, control at 64800, full run 4 of 4). Own numeric probe: old code 24064 of 86400 seconds fail the %.10g round trip, new code 0; 0 of 2,000,000 random fractional times; 0 of all 4-decimal longitudes from -180 to 180. Not rerun by the reviewer: the simulator suite. At the previously failing instant only the first suite case was run after the fix; the full run used a start time at which the old code also passed. Unit check not selected and not run.",
+        "returned": [],
+        "reviewer": "claude-opus-5-6",
+        "commit": "ab32cbb972483e3cecc125584a1cd9de8fe441c6",
+        "tree": "24e2d06f438a041d0de7a7d4e86c970840fda663",
+        "at": "2027-01-01T09:22:47.780221Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2027-01-01T09:21:13.516634Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Implementation evidence. Mode: non-interactive simulator, server and drivers built in the worktree, private HOME, no hardware.\nBefore the fix: with time.time() replaced only in the longitude calculation by UTC second of day 30718 (08:31:58), the suite sent LONGITUDE -127.99170000000001, the server returned -127.9917 in state Ok and the site step timed out after 20.1 s ('timed out waiting for site'). Control at 18:00:00 UTC (longitude 90): site step passed. The statements taken from the source and evaluated for all 86400 whole seconds of a day: 24064 values do not survive %.10g, all before 12:00 UTC.\nChange: longitude = round(longitude - 360, 4).\nAfter the fix: the same instant sends -127.9917, the site step passes at once and the first case passes; 0 of 86400 seconds fail the round trip, and 0 of all 4-decimal longitudes that take the subtraction branch. One normal full run with the real clock (started 09:18:42 UTC): 4 of 4 cases passed, server exit code 0. That start time lies in a part of the morning where the old code also passed (no failing second between 08:31:58 and 12:00 UTC), so the proof of the fix is the fixed-time run, not the full run.\nThe fixed-time wrapper was temporary and is not part of the change. flow check selected only whitespace for this file: passed; the unit check was not selected and not run.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "e74014a2e113425928934aaa5bb3149188d87fc1",
+      "tree": "24e2d06f438a041d0de7a7d4e86c970840fda663",
+      "base": "master",
+      "at": "2027-01-01T09:23:24.592336Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2027-01-01T09:15:04.020171Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2027-01-01T09:15:23.393410Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 434936.783,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 22,
+    "sha256": "4f0dbff9157fd8787dc1c77db583e4259b1e73511c1f986919bc382d420e7d98"
+  }
+}
