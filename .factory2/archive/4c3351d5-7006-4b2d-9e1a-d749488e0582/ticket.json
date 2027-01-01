@@ -1,0 +1,741 @@
+{
+  "schema_version": 1,
+  "ticket_id": "4c3351d5-7006-4b2d-9e1a-d749488e0582",
+  "revision": 30,
+  "title": "indigo_agent_guider: widen the randomized spiral dithering to 1.5 px outside the first ring and seed its random numbers",
+  "description": "Agreed with the owner, who designed the pattern. The X shape of the two spiral strategies (four corners per ring, positions along the diagonals) is intended and stays.\n\n1. Randomized spiral (spiral_dither_values() in indigo_agent_guider.c): the random inward shift of each coordinate stays up to 1/1.1 px on ring 1 and becomes up to 1.5 px on every ring from 2 outward, independent for X and Y. The order of the quarters, four dithers per ring, the wrap after the last ring and the limit of the max amount are unchanged; a point never leaves its quarter. With the default max amount of 1 px (ring 1 only) nothing changes. The plain spiral and the random strategy keep their formulas.\n\n2. Random seed: the agent calls srand() but draws from drand48(), which ignores that seed on Linux, so every start of the agent repeats the same sequence (verified on Linux: drand48() gives the same values after srand(1) and srand(12345)). Seed the generator that is actually used, also when the agent starts and not only on a change of the strategy or a dithering reset, portably for Linux, macOS and Windows (Windows maps drand48() to rand()).\n\n3. indigo_docs/INDIGO_GUIDER_DITHERING.md: describe both spirals as X-shaped on purpose, with the reason (every point is shifted equally in X and Y, so the dithers spread evenly over rows and columns, which helps against row and column noise), give the new formula, and remove the claims of coverage of the full dither area without large gaps.\n\n4. Tests and proofs: unit or integration tests for the bounds per ring, the quarter of every point, the unchanged ring 1, the unchanged plain spiral and zero amount, and a seed that differs between starts; update proofs/DitherGeometry.lean and the text on it in INDIGO_GUIDER_CORRECTION_MODES.md to the new bounds and run verify.py.\n\nIncrement the driver version.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2027-01-01T02:30:33.671076Z",
+  "status": "closed",
+  "branch": "ticket/4c3351d5-7006-4b2d-9e1a-d749488e0582",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "b79cc320-87be-4a71-abcd-b18d82368eb5",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "fcc78d0d-1a82-44ed-8fd3-409a2b46b764",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2027-01-01T02:31:09.711854Z",
+          "last_activity_at": "2027-01-01T03:05:59.416765Z",
+          "ended_at": "2027-01-01T03:05:59.416765Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2089704.911,
+          "tokens": null
+        },
+        {
+          "attempt_id": "0d5ce27c-9ebb-46bb-a2f6-e71a9d1ec125",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2027-01-01T03:38:27.420371Z",
+          "last_activity_at": "2027-01-01T03:47:44.319584Z",
+          "ended_at": "2027-01-01T03:47:44.319584Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "claude-opus-5-6",
+            "source": "human_report"
+          },
+          "duration_ms": 556899.213,
+          "tokens": null
+        },
+        {
+          "attempt_id": "794c8ce8-4924-48b5-bd7c-189a7487cb40",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2027-01-01T03:47:44.319691Z",
+          "last_activity_at": "2027-01-01T04:41:47.674702Z",
+          "ended_at": "2027-01-01T04:41:47.674702Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3243355.011,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T02:31:09.711854Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/4c3351d5-7006-4b2d-9e1a-d749488e0582"
+        },
+        {
+          "at": "2027-01-01T03:05:59.416765Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2027-01-01T03:38:27.420371Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2027-01-01T03:47:44.319584Z",
+          "status": "succeeded",
+          "actor": "claude-opus-5-6",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2027-01-01T03:47:44.319691Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2027-01-01T04:41:47.674702Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 5889959.135,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    },
+    {
+      "task_id": "eee66227-9cc7-4d16-9eb1-0cfeece69587",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2e1916a3-26da-45c4-bec1-dfedbe3ab721",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2027-01-01T03:05:59.416816Z",
+          "last_activity_at": "2027-01-01T03:38:27.420285Z",
+          "ended_at": "2027-01-01T03:38:27.420285Z",
+          "outcome": {
+            "summary": "1. Low, caused by this change: indigo_test/integration/test_agent_guider_cleanup.c:113-120, dither_seed_differs_between_starts does not test the seeding at agent start (indigo_agent_guider.c:6314), which the ticket asks for explicitly.\nBoth child processes share one private home. The first one saves the configuration on detach, so the second one restores AGENT_GUIDER_DITHERING_STRATEGY through agent_change_property() and is seeded by the strategy branch (line 5983), not by INDIGO_DRIVER_INIT.\nReproduced: with seed_dithering() removed from INDIGO_DRIVER_INIT all 14 cases still pass (15 further repeats, no failure), although the first start draws the unseeded sequence (x = -0.99999999999996447 every time). With an empty home for the second child the same mutant fails as it should (both starts give that value) and the real code passes.\nFailure scenario: the start seeding is lost in a later edit, every start without a saved configuration repeats the same dithers again, and the suite stays green.\nFix: give each of the two starts its own empty home, e.g. indigo_test_set_private_home() on a fresh subdirectory in the child, or remove the saved configuration between them, and confirm that the case fails without the call in INDIGO_DRIVER_INIT.\nNo other defect found; the driver code, the proofs and the documentation need no change.\n",
+            "recorded_by": "claude-opus-5-6",
+            "source": "human_report"
+          },
+          "duration_ms": 1948003.469,
+          "tokens": null
+        },
+        {
+          "attempt_id": "966a49a4-f923-41ac-961e-16901b117773",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "failed",
+          "started_at": "2027-01-01T03:47:44.319595Z",
+          "last_activity_at": "2027-01-01T03:47:44.319620Z",
+          "ended_at": "2027-01-01T03:47:44.319620Z",
+          "outcome": {
+            "summary": "This replaces the changes verdict recorded a few minutes earlier, which said there was no other defect; the full suite had not been evaluated then.\n\n1. High (test suite), caused by this change: indigo_test/integration/test_agent_guider.c:1772, the existing case \"dither strategies\" is now flaky.\nIt triggers RANDOMIZED_SPIRAL, RANDOM and SPIRAL in turn and requires each trigger to end OK within 20 s. It passed until now only because drand48() gave the same numbers in every run; sw(DITHERING_STRATEGY) at line 1771 now seeds from the clock.\nMeasured on the same machine, runs interleaved: 22 of 124 failed with this change, 0 of 128 with the master driver. The full driver run failed on this case as well (run_driver_test.py agent_guider: 1 failed case), so the recorded 247/247 is not reproducible.\nCause: the model camera has no noise, the residual left after a dither can be too small for a correction pulse but above the settle threshold (1.5 x previous RMSE + min error / 2, here 0.04 to 0.18 px), so it never changes and the dither never settles. Example: drift stays at 0.024 / 0.094 px with thresholds 0.153 / 0.084. The settle rule is not part of this change: the master driver with only its seeding made effective fails the same way (9 of 47).\nFix: make the case deterministic, as indigo_test/AGENTS.md asks, e.g. srand48() with a fixed value after each strategy change, or a MIN_ERROR / DITHERING_LIMIT setup in which every offset up to 1 px settles. Repeat the case at least 100 times and record the driver run again.\n\n2. Low, caused by this change: indigo_test/integration/test_agent_guider_cleanup.c:113-120, dither_seed_differs_between_starts does not test the seeding at agent start (indigo_agent_guider.c:6314), which the ticket asks for explicitly.\nBoth child processes share one private home. The first saves the configuration on detach, the second restores the strategy through agent_change_property() and is seeded there (line 5983), not in INDIGO_DRIVER_INIT.\nReproduced: with",
+            "recorded_by": "claude-opus-5-6",
+            "source": "human_report"
+          },
+          "duration_ms": 0.025,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a60b823e-ee67-41a4-896e-b6f166985929",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2027-01-01T04:41:47.674721Z",
+          "last_activity_at": "2027-01-01T05:25:03.285303Z",
+          "ended_at": "2027-01-01T05:25:03.285303Z",
+          "outcome": {
+            "summary": "Linux x64 only. macOS judged from the documented seed48/drand48 behaviour, not run. Windows generator compared with glibc on Linux, not compiled with MSVC. No 32 bit build, no hardware; scheduler, planner and sequencer suites not run (they start no guider dither).",
+            "recorded_by": "claude-opus-5-6",
+            "source": "human_report"
+          },
+          "duration_ms": 2595610.582,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T03:05:59.416816Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-01T03:38:27.420285Z",
+          "status": "failed",
+          "actor": "claude-opus-5-6",
+          "reason": "1. Low, caused by this change: indigo_test/integration/test_agent_guider_cleanup.c:113-120, dither_seed_differs_between_starts does not test the seeding at agent start (indigo_agent_guider.c:6314), which the ticket asks for explicitly.\nBoth child processes share one private home. The first one saves the configuration on detach, so the second one restores AGENT_GUIDER_DITHERING_STRATEGY through agent_change_property() and is seeded by the strategy branch (line 5983), not by INDIGO_DRIVER_INIT.\nReproduced: with seed_dithering() removed from INDIGO_DRIVER_INIT all 14 cases still pass (15 further repeats, no failure), although the first start draws the unseeded sequence (x = -0.99999999999996447 every time). With an empty home for the second child the same mutant fails as it should (both starts give that value) and the real code passes.\nFailure scenario: the start seeding is lost in a later edit, every start without a saved configuration repeats the same dithers again, and the suite stays green.\nFix: give each of the two starts its own empty home, e.g. indigo_test_set_private_home() on a fresh subdirectory in the child, or remove the saved configuration between them, and confirm that the case fails without the call in INDIGO_DRIVER_INIT.\nNo other defect found; the driver code, the proofs and the documentation need no change.\n"
+        },
+        {
+          "at": "2027-01-01T03:47:44.319595Z",
+          "status": "running",
+          "actor": "claude-opus-5-6",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-01T03:47:44.319620Z",
+          "status": "failed",
+          "actor": "claude-opus-5-6",
+          "reason": "This replaces the changes verdict recorded a few minutes earlier, which said there was no other defect; the full suite had not been evaluated then.\n\n1. High (test suite), caused by this change: indigo_test/integration/test_agent_guider.c:1772, the existing case \"dither strategies\" is now flaky.\nIt triggers RANDOMIZED_SPIRAL, RANDOM and SPIRAL in turn and requires each trigger to end OK within 20 s. It passed until now only because drand48() gave the same numbers in every run; sw(DITHERING_STRATEGY) at line 1771 now seeds from the clock.\nMeasured on the same machine, runs interleaved: 22 of 124 failed with this change, 0 of 128 with the master driver. The full driver run failed on this case as well (run_driver_test.py agent_guider: 1 failed case), so the recorded 247/247 is not reproducible.\nCause: the model camera has no noise, the residual left after a dither can be too small for a correction pulse but above the settle threshold (1.5 x previous RMSE + min error / 2, here 0.04 to 0.18 px), so it never changes and the dither never settles. Example: drift stays at 0.024 / 0.094 px with thresholds 0.153 / 0.084. The settle rule is not part of this change: the master driver with only its seeding made effective fails the same way (9 of 47).\nFix: make the case deterministic, as indigo_test/AGENTS.md asks, e.g. srand48() with a fixed value after each strategy change, or a MIN_ERROR / DITHERING_LIMIT setup in which every offset up to 1 px settles. Repeat the case at least 100 times and record the driver run again.\n\n2. Low, caused by this change: indigo_test/integration/test_agent_guider_cleanup.c:113-120, dither_seed_differs_between_starts does not test the seeding at agent start (indigo_agent_guider.c:6314), which the ticket asks for explicitly.\nBoth child processes share one private home. The first saves the configuration on detach, the second restores the strategy through agent_change_property() and is seeded there (line 5983), not in INDIGO_DRIVER_INIT.\nReproduced: with"
+        },
+        {
+          "at": "2027-01-01T04:41:47.674721Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-01T05:25:03.285303Z",
+          "status": "succeeded",
+          "actor": "claude-opus-5-6",
+          "reason": "Linux x64 only. macOS judged from the documented seed48/drand48 behaviour, not run. Windows generator compared with glibc on Linux, not compiled with MSVC. No 32 bit build, no hardware; scheduler, planner and sequencer suites not run (they start no guider dither)."
+        }
+      ],
+      "result": {
+        "summary": "Linux x64 only. macOS judged from the documented seed48/drand48 behaviour, not run. Windows generator compared with glibc on Linux, not compiled with MSVC. No 32 bit build, no hardware; scheduler, planner and sequencer suites not run (they start no guider dither).",
+        "source": "review",
+        "recorded_by": "claude-opus-5-6"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 4543614.076,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "a92b0ff3-9b7d-4030-9b7e-9eef3272510f",
+      "event": "ticket/created",
+      "at": "2027-01-01T02:30:33.672211Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "98ba00b4-e52e-4cd6-bbac-2b677eb7c6c0",
+      "event": "ticket/confirmed",
+      "at": "2027-01-01T02:30:58.686087Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "457bf861-deb9-43f7-b228-36715798bf7e",
+      "event": "task/progress",
+      "at": "2027-01-01T02:31:09.711982Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b79cc320-87be-4a71-abcd-b18d82368eb5",
+      "text": "Implementation started on branch ticket/4c3351d5-7006-4b2d-9e1a-d749488e0582"
+    },
+    {
+      "event_id": "c102918a-4bd9-4a4e-af92-148bcd749fc2",
+      "event": "ticket/started",
+      "at": "2027-01-01T02:31:09.712986Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/4c3351d5-7006-4b2d-9e1a-d749488e0582",
+      "base": "master"
+    },
+    {
+      "event_id": "001f5a37-b2ee-443d-822e-90420b6ae7d0",
+      "event": "task/progress",
+      "at": "2027-01-01T02:31:40.384082Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b79cc320-87be-4a71-abcd-b18d82368eb5",
+      "text": "Implementer launched",
+      "attempt_id": "fcc78d0d-1a82-44ed-8fd3-409a2b46b764",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d35c8309-39ee-40b7-b174-580fb67f2025",
+      "event": "task/progress",
+      "at": "2027-01-01T02:32:50.298042Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b79cc320-87be-4a71-abcd-b18d82368eb5",
+      "text": "Changing the spiral shift and the seed, writing the lifecycle tests"
+    },
+    {
+      "event_id": "13ebe134-36ca-492e-b9c8-f950ba0f230c",
+      "event": "task/progress",
+      "at": "2027-01-01T02:34:57.034155Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b79cc320-87be-4a71-abcd-b18d82368eb5",
+      "text": "Running test_agent_guider_cleanup with the change, sanitized and on the old source"
+    },
+    {
+      "event_id": "0670034e-db12-41d1-a0f3-cf9b2dbd7dc8",
+      "event": "task/progress",
+      "at": "2027-01-01T02:35:36.574297Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b79cc320-87be-4a71-abcd-b18d82368eb5",
+      "text": "Running the full agent_guider suite once, not recorded"
+    },
+    {
+      "event_id": "7d272fd2-04a3-45ee-ad11-83c827c0d462",
+      "event": "task/progress",
+      "at": "2027-01-01T02:39:24.652375Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b79cc320-87be-4a71-abcd-b18d82368eb5",
+      "text": "Recorded run: tools/run_driver_test.py agent_guider, about 20 minutes"
+    },
+    {
+      "event_id": "d472c95c-5fb7-4cef-9a35-924e3bb01954",
+      "event": "task/progress",
+      "at": "2027-01-01T03:05:29.273225Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b79cc320-87be-4a71-abcd-b18d82368eb5",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "9956938e-8931-445d-88bb-fc132fb917c7",
+      "event": "task/progress",
+      "at": "2027-01-01T03:05:29.323760Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b79cc320-87be-4a71-abcd-b18d82368eb5",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b7c1136b-b66e-4fac-ada7-b27906a88154",
+      "event": "check/passed",
+      "at": "2027-01-01T03:05:29.335455Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "06b19146cb322e1c16851beb5e66c64aa4b61e78",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "41f359a7-c024-41ff-a0c7-e1f81daf7c8a",
+      "event": "ticket/note",
+      "at": "2027-01-01T03:05:35.901397Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Seed defect reproduced: with the new tests on the old source, two agent starts in fresh processes drew the same dithers and neither a strategy change nor a dithering reset changed the sequence. After the fix all three pass. Windows rand() is seeded per thread, so the replacement there keeps a process wide drand48 state; its sequence was compared with glibc on Linux, a Windows build was not made. Recorded run 247/247, cooperation suites 10/10 and 8/8, Lean 16/16.",
+      "tokens": null
+    },
+    {
+      "event_id": "d3a3647f-2e02-438f-8ca3-378aeb16fd69",
+      "event": "task/progress",
+      "at": "2027-01-01T03:05:59.416882Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "eee66227-9cc7-4d16-9eb1-0cfeece69587",
+      "text": "Review started"
+    },
+    {
+      "event_id": "a0d9a81d-f758-44ed-9f18-cde950afb4f1",
+      "event": "review/started",
+      "at": "2027-01-01T03:05:59.417430Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "f7ac527d-729c-4f71-bddd-42e86fa227e1",
+      "event": "task/progress",
+      "at": "2027-01-01T03:06:06.508913Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "eee66227-9cc7-4d16-9eb1-0cfeece69587",
+      "text": "Reviewer launched",
+      "attempt_id": "2e1916a3-26da-45c4-bec1-dfedbe3ab721",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d348456c-b0d4-4569-817b-cfbe1df94c0c",
+      "event": "task/progress",
+      "at": "2027-01-01T03:06:12.595186Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "eee66227-9cc7-4d16-9eb1-0cfeece69587",
+      "text": "Reading the diff",
+      "attempt_id": "2e1916a3-26da-45c4-bec1-dfedbe3ab721",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "3511392c-203d-4a9c-acd4-ebf7b1ece2b0",
+      "event": "task/progress",
+      "at": "2027-01-01T03:15:02.427748Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "eee66227-9cc7-4d16-9eb1-0cfeece69587",
+      "text": "Running the full agent_guider suite in a scratch copy"
+    },
+    {
+      "event_id": "3a165f0c-bf4b-4dc9-b8e6-99a45918a134",
+      "event": "task/progress",
+      "at": "2027-01-01T03:38:27.420361Z",
+      "actor": "claude-opus-5-6",
+      "task_id": "eee66227-9cc7-4d16-9eb1-0cfeece69587",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "d99df0ee-bdc1-4a06-a4c4-311fa03d5e18",
+      "event": "task/progress",
+      "at": "2027-01-01T03:38:27.420400Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b79cc320-87be-4a71-abcd-b18d82368eb5",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "38540f83-bf35-4336-8338-bc4a64c553df",
+      "event": "review/changes_requested",
+      "at": "2027-01-01T03:38:27.421041Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "eee66227-9cc7-4d16-9eb1-0cfeece69587",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "06b19146cb322e1c16851beb5e66c64aa4b61e78",
+      "returned": 0
+    },
+    {
+      "event_id": "09f46367-ea06-4138-8482-6aae540722fb",
+      "event": "task/progress",
+      "at": "2027-01-01T03:47:44.319683Z",
+      "actor": "claude-opus-5-6",
+      "task_id": "eee66227-9cc7-4d16-9eb1-0cfeece69587",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "5a01bca6-213c-428a-9e5e-11fdd8353dd6",
+      "event": "task/progress",
+      "at": "2027-01-01T03:47:44.319718Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b79cc320-87be-4a71-abcd-b18d82368eb5",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "8267dbe1-597f-431b-af5f-aaaa57c30122",
+      "event": "review/changes_requested",
+      "at": "2027-01-01T03:47:44.320373Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "eee66227-9cc7-4d16-9eb1-0cfeece69587",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "06b19146cb322e1c16851beb5e66c64aa4b61e78",
+      "returned": 0
+    },
+    {
+      "event_id": "5a221f22-064b-4244-8ce9-d580adf2c927",
+      "event": "task/progress",
+      "at": "2027-01-01T03:48:28.970775Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b79cc320-87be-4a71-abcd-b18d82368eb5",
+      "text": "Round 2: making the dither tests deterministic, seed test with its own homes",
+      "attempt_id": "794c8ce8-4924-48b5-bd7c-189a7487cb40",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "3101ac1c-36ad-4bb0-8550-a40f6e1a00af",
+      "event": "task/progress",
+      "at": "2027-01-01T03:51:16.343012Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b79cc320-87be-4a71-abcd-b18d82368eb5",
+      "text": "Repeating every dither case of the three agent suites in parallel"
+    },
+    {
+      "event_id": "bd21d9c1-07e5-434a-b43f-ecc36e52f3da",
+      "event": "task/progress",
+      "at": "2027-01-01T04:08:28.163753Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b79cc320-87be-4a71-abcd-b18d82368eb5",
+      "text": "Recorded run: tools/run_driver_test.py agent_guider, about 25 minutes"
+    },
+    {
+      "event_id": "ca6f0535-79ba-43c5-95dd-c5a847dd6540",
+      "event": "task/progress",
+      "at": "2027-01-01T04:33:43.848822Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b79cc320-87be-4a71-abcd-b18d82368eb5",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "0a7ba667-e303-4282-8df4-d074a284308f",
+      "event": "task/progress",
+      "at": "2027-01-01T04:33:43.887274Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b79cc320-87be-4a71-abcd-b18d82368eb5",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b21869ff-0dac-4ea3-8e4d-7f89e7fb4968",
+      "event": "check/passed",
+      "at": "2027-01-01T04:33:43.893030Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "8c295717dd8c2901771457368a252502c3798e9c",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "6a4ff033-8cfe-4767-a229-4eeb06285851",
+      "event": "task/progress",
+      "at": "2027-01-01T04:41:47.674797Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "eee66227-9cc7-4d16-9eb1-0cfeece69587",
+      "text": "Review started"
+    },
+    {
+      "event_id": "3a0b495c-d8fe-478e-8eb0-55dab93775de",
+      "event": "review/started",
+      "at": "2027-01-01T04:41:47.675433Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "4635e456-8eb3-4270-886c-47dace26a50a",
+      "event": "task/progress",
+      "at": "2027-01-01T04:41:54.176225Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "eee66227-9cc7-4d16-9eb1-0cfeece69587",
+      "text": "Re-review started",
+      "attempt_id": "a60b823e-ee67-41a4-896e-b6f166985929",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "da97546d-97c3-4d80-9bc2-2ae65579ba46",
+      "event": "task/progress",
+      "at": "2027-01-01T04:42:27.659870Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "eee66227-9cc7-4d16-9eb1-0cfeece69587",
+      "text": "Building a scratch copy and repeating the dither cases"
+    },
+    {
+      "event_id": "3c614110-e5f0-4aa1-af9e-40d92b232b30",
+      "event": "task/progress",
+      "at": "2027-01-01T05:25:03.285376Z",
+      "actor": "claude-opus-5-6",
+      "task_id": "eee66227-9cc7-4d16-9eb1-0cfeece69587",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "ff6bf330-a76e-454b-82fe-93a04c782af1",
+      "event": "review/passed",
+      "at": "2027-01-01T05:25:03.286097Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "eee66227-9cc7-4d16-9eb1-0cfeece69587",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "8c295717dd8c2901771457368a252502c3798e9c",
+      "returned": 0
+    },
+    {
+      "event_id": "f4d930d8-2bee-4012-81e5-e49c827f39fa",
+      "event": "ticket/closed",
+      "at": "2027-01-01T08:51:26.181733Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2027-01-01T08:51:26.181707Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "ceee5e0e3b3926bbef86b258680774b575c63112"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2027-01-01T02:30:33.671076Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2027-01-01T02:30:58.686059Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 10433573.211,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 47,
+    "sha256": "2bfa54719b6fa3defbb51653f076536a99b8195c8efb53289edc95c8b058d6c3"
+  },
+  "flow": {
+    "profile": null,
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "06b19146cb322e1c16851beb5e66c64aa4b61e78",
+        "tree": "869d8bcb37acfb23f29ab3861b2003f9671f9d06",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-01T03:05:29.322966Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/4c3351d5-7006-4b2d-9e1a-d749488e0582/869d8bcb37ac-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "8c295717dd8c2901771457368a252502c3798e9c",
+        "tree": "e29451c94f87608577025b6fed45ac4ab7400d02",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-01T04:33:43.886218Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/4c3351d5-7006-4b2d-9e1a-d749488e0582/e29451c94f87-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. Low, caused by this change: indigo_test/integration/test_agent_guider_cleanup.c:113-120, dither_seed_differs_between_starts does not test the seeding at agent start (indigo_agent_guider.c:6314), which the ticket asks for explicitly.\nBoth child processes share one private home. The first one saves the configuration on detach, so the second one restores AGENT_GUIDER_DITHERING_STRATEGY through agent_change_property() and is seeded by the strategy branch (line 5983), not by INDIGO_DRIVER_INIT.\nReproduced: with seed_dithering() removed from INDIGO_DRIVER_INIT all 14 cases still pass (15 further repeats, no failure), although the first start draws the unseeded sequence (x = -0.99999999999996447 every time). With an empty home for the second child the same mutant fails as it should (both starts give that value) and the real code passes.\nFailure scenario: the start seeding is lost in a later edit, every start without a saved configuration repeats the same dithers again, and the suite stays green.\nFix: give each of the two starts its own empty home, e.g. indigo_test_set_private_home() on a fresh subdirectory in the child, or remove the saved configuration between them, and confirm that the case fails without the call in INDIGO_DRIVER_INIT.\nNo other defect found; the driver code, the proofs and the documentation need no change.\n",
+        "coverage": "Linux x64 only. Windows code read and its generator compared with glibc on Linux, not compiled with MSVC; no 32 bit build (no multilib), no macOS run, no hardware.",
+        "returned": [],
+        "reviewer": "claude-opus-5-6",
+        "commit": "06b19146cb322e1c16851beb5e66c64aa4b61e78",
+        "tree": "869d8bcb37acfb23f29ab3861b2003f9671f9d06",
+        "at": "2027-01-01T03:38:27.420258Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "This replaces the changes verdict recorded a few minutes earlier, which said there was no other defect; the full suite had not been evaluated then.\n\n1. High (test suite), caused by this change: indigo_test/integration/test_agent_guider.c:1772, the existing case \"dither strategies\" is now flaky.\nIt triggers RANDOMIZED_SPIRAL, RANDOM and SPIRAL in turn and requires each trigger to end OK within 20 s. It passed until now only because drand48() gave the same numbers in every run; sw(DITHERING_STRATEGY) at line 1771 now seeds from the clock.\nMeasured on the same machine, runs interleaved: 22 of 124 failed with this change, 0 of 128 with the master driver. The full driver run failed on this case as well (run_driver_test.py agent_guider: 1 failed case), so the recorded 247/247 is not reproducible.\nCause: the model camera has no noise, the residual left after a dither can be too small for a correction pulse but above the settle threshold (1.5 x previous RMSE + min error / 2, here 0.04 to 0.18 px), so it never changes and the dither never settles. Example: drift stays at 0.024 / 0.094 px with thresholds 0.153 / 0.084. The settle rule is not part of this change: the master driver with only its seeding made effective fails the same way (9 of 47).\nFix: make the case deterministic, as indigo_test/AGENTS.md asks, e.g. srand48() with a fixed value after each strategy change, or a MIN_ERROR / DITHERING_LIMIT setup in which every offset up to 1 px settles. Repeat the case at least 100 times and record the driver run again.\n\n2. Low, caused by this change: indigo_test/integration/test_agent_guider_cleanup.c:113-120, dither_seed_differs_between_starts does not test the seeding at agent start (indigo_agent_guider.c:6314), which the ticket asks for explicitly.\nBoth child processes share one private home. The first saves the configuration on detach, the second restores the strategy through agent_change_property() and is seeded there (line 5983), not in INDIGO_DRIVER_INIT.\nReproduced: with seed_dithering() removed from INDIGO_DRIVER_INIT all 14 cases still pass, although the first start draws the unseeded sequence. With an empty home for the second child that mutant fails and the real code passes.\nFix: give each of the two starts its own empty home and confirm that the case fails without the call in INDIGO_DRIVER_INIT.\n\nThe driver code, the proofs and the documentation need no change.\n",
+        "coverage": "Linux x64 only. Windows code read and its generator compared with glibc on Linux, not compiled with MSVC; no 32 bit build (no multilib), no macOS run, no hardware, cooperation suites not repeated.",
+        "returned": [],
+        "reviewer": "claude-opus-5-6",
+        "commit": "06b19146cb322e1c16851beb5e66c64aa4b61e78",
+        "tree": "869d8bcb37acfb23f29ab3861b2003f9671f9d06",
+        "at": "2027-01-01T03:47:44.319563Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Linux x64 only. macOS judged from the documented seed48/drand48 behaviour, not run. Windows generator compared with glibc on Linux, not compiled with MSVC. No 32 bit build, no hardware; scheduler, planner and sequencer suites not run (they start no guider dither).",
+        "returned": [],
+        "reviewer": "claude-opus-5-6",
+        "commit": "8c295717dd8c2901771457368a252502c3798e9c",
+        "tree": "e29451c94f87608577025b6fed45ac4ab7400d02",
+        "at": "2027-01-01T05:25:03.285278Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2027-01-01T03:05:35.900535Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Seed defect reproduced: with the new tests on the old source, two agent starts in fresh processes drew the same dithers and neither a strategy change nor a dithering reset changed the sequence. After the fix all three pass. Windows rand() is seeded per thread, so the replacement there keeps a process wide drand48 state; its sequence was compared with glibc on Linux, a Windows build was not made. Recorded run 247/247, cooperation suites 10/10 and 8/8, Lean 16/16.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "ceee5e0e3b3926bbef86b258680774b575c63112",
+      "tree": "e29451c94f87608577025b6fed45ac4ab7400d02",
+      "base": "master",
+      "at": "2027-01-01T08:51:26.016622Z"
+    }
+  }
+}
