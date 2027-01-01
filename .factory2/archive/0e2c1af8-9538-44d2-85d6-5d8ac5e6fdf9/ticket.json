@@ -1,0 +1,712 @@
+{
+  "schema_version": 1,
+  "ticket_id": "0e2c1af8-9538-44d2-85d6-5d8ac5e6fdf9",
+  "revision": 32,
+  "title": "indigo_server: scheduler page side panel and Tasks tab laid out like Ain, tabs stay beside the panel",
+  "description": "Bring the layout of the Scheduler web page (indigo_server/resource/scheduler.html) closer to the Scheduler tab of Ain INDIGO Imager. The owner approved mock-ups of it. The tables of Tasks, Night plan and History, all tabs and sub-tabs (Current semester and Allocations; the pages of the task editor), the light and dark appearance and the colours of the web interface stay.\n\nSide panel:\n1. Order: agent, Scheduler status (Now, Next, Tonight), command buttons, Task progress with the total exposure, counter tiles, Tonight chart.\n2. The state of the scheduler stays a coloured badge as it is now (no LED).\n3. The five command buttons fit on one row in the side panel on a large screen; Abort stays red. Abort task and Abort have no icon.\n4. The text of a progress bar is inside the bar, readable over the filled and the empty part in both appearances; the bars stay green and still empty at once.\n5. The Semester block is replaced by one line at the right of the \"Tonight (UTC)\" title, \"Semester 2027A, 30d 08h left\", shown only while the accounting is on, in the alert colour when no semester is current, with the dates in the tool-tip. The \"projects exhausted\" tile goes away. Code that becomes unused is removed.\n6. The captions of the counter tiles fit on one line.\n\nLayout: on large screens (992 px and wider) the side panel has a fixed width of about 400 px and the tabs take the rest, so the tabs never drop below the panel (now they do between about 1200 and 1440 px). Below that they are stacked. Only the Scheduler page changes, not the shared indigo.css rules of the other pages.\n\nTasks tab:\n7. Above the table: a Filter field (a part of the name without regard to case, or \"#\" and the beginning of an ID; \"#15.\" only task 15), the Project list as now, Order by as now.\n8. Groups fold and unfold with a click or the keyboard on their header row, with an arrow and aria-expanded. While a filter is set, the tasks found in folded groups are shown too.\n9. The buttons New, Edit, Duplicate, Reset, Delete move below the table, \"All tasks\" becomes \"Manage\" at the right of that row; its menu must open fully visible.\n10. An empty result of the filter says so.\n\nTables of Tasks, Night plan and History: every row stays on one line; a long reason is cut with an ellipsis and its full text is in the tool-tip.\n\nProjects tab, Current semester: the Tasks column moves before Hours (Project, Title, Tasks, Hours, Used, Planned, Remaining, Use, State), also in the total row. The Use bar shows used time in the OK green (#5cb85c) and planned time in the busy orange (#f0ad4e) instead of the pale yellow-green; over 100 % stays red as it is.\n\nUpdate indigo_docs/INDIGO_SCHEDULER_GUIDE.md and the scheduler design document where they describe the page, and extend indigo_test/unit/test_scheduler_page.js. No change of the agent, its properties or its version.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2027-01-01T15:36:17.730541Z",
+  "status": "closed",
+  "branch": "ticket/0e2c1af8-9538-44d2-85d6-5d8ac5e6fdf9",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "d676d816-65f0-40f9-bfe1-ce960e3d03a0",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b255e5bf-393c-4a98-b52a-e8f9cddf955f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2027-01-01T15:36:32.381045Z",
+          "last_activity_at": "2027-01-01T15:58:51.941580Z",
+          "ended_at": "2027-01-01T15:58:51.941580Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1339560.535,
+          "tokens": null
+        },
+        {
+          "attempt_id": "1efcc631-acdd-4b32-952a-4d41c33cdd82",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2027-01-01T16:05:18.199153Z",
+          "last_activity_at": "2027-01-01T16:13:32.833757Z",
+          "ended_at": "2027-01-01T16:13:32.833757Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 494634.604,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T15:36:32.381045Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/0e2c1af8-9538-44d2-85d6-5d8ac5e6fdf9"
+        },
+        {
+          "at": "2027-01-01T15:58:51.941580Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2027-01-01T16:05:18.199153Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2027-01-01T16:13:32.833757Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1834195.139,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "74c47d2d-2007-4aae-b4a5-ef1d1fdbbf09",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "4cde6350-891e-4d67-bd54-131df00976cd",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2027-01-01T15:58:51.941615Z",
+          "last_activity_at": "2027-01-01T16:05:18.199072Z",
+          "ended_at": "2027-01-01T16:05:18.199072Z",
+          "outcome": {
+            "summary": "1. indigo_server/resource/scheduler.html:58-61, .scheduler-text-color .form-control::placeholder applies in both appearances and to every input of the page cards (history and project filters, hours cells, Settings, task editor), not only the new Filter. In the light appearance it replaces the bootstrap placeholder rgba(33,37,41,0.75) by the same colour at opacity 0.55: contrast on the white input falls from 6.8:1 to 3.6:1, so the existing hints ('off', 'estimated', 'A name, #15 ...') became fainter, while the ticket keeps the light and dark appearance. Measured in Chrome with and without the rule. The rule is useful in dark only (1.25:1 to 4.5:1); limit it to [data-theme=\"dark\"]. 2. scheduler.html:2198, the comment of schedulerSemesterBar() still says 'The semester bar and the side panel block'; the side panel block was removed by this change, now it is the line beside the Tonight title.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 386257.457,
+          "tokens": null
+        },
+        {
+          "attempt_id": "6952c9c1-8e8e-41ae-9140-757cf52ca3de",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2027-01-01T16:13:32.833801Z",
+          "last_activity_at": "2027-01-01T16:14:52.271656Z",
+          "ended_at": "2027-01-01T16:14:52.271656Z",
+          "outcome": {
+            "summary": "Recheck of the changes since 64c91787a, both earlier findings are fixed. Headless Chrome at 1400 px on live data, read only: placeholder in both appearances, folding by real keys, headers while a filter is set (hover, click, Tab order). The other widths were probed on 64c91787a and not repeated. No screen reader, Firefox, Safari or touch device, no really running task, and no button that commands the scheduler.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 79437.855,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T15:58:51.941615Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-01T16:05:18.199072Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1. indigo_server/resource/scheduler.html:58-61, .scheduler-text-color .form-control::placeholder applies in both appearances and to every input of the page cards (history and project filters, hours cells, Settings, task editor), not only the new Filter. In the light appearance it replaces the bootstrap placeholder rgba(33,37,41,0.75) by the same colour at opacity 0.55: contrast on the white input falls from 6.8:1 to 3.6:1, so the existing hints ('off', 'estimated', 'A name, #15 ...') became fainter, while the ticket keeps the light and dark appearance. Measured in Chrome with and without the rule. The rule is useful in dark only (1.25:1 to 4.5:1); limit it to [data-theme=\"dark\"]. 2. scheduler.html:2198, the comment of schedulerSemesterBar() still says 'The semester bar and the side panel block'; the side panel block was removed by this change, now it is the line beside the Tonight title."
+        },
+        {
+          "at": "2027-01-01T16:13:32.833801Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-01T16:14:52.271656Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of the changes since 64c91787a, both earlier findings are fixed. Headless Chrome at 1400 px on live data, read only: placeholder in both appearances, folding by real keys, headers while a filter is set (hover, click, Tab order). The other widths were probed on 64c91787a and not repeated. No screen reader, Firefox, Safari or touch device, no really running task, and no button that commands the scheduler."
+        }
+      ],
+      "result": {
+        "summary": "Recheck of the changes since 64c91787a, both earlier findings are fixed. Headless Chrome at 1400 px on live data, read only: placeholder in both appearances, folding by real keys, headers while a filter is set (hover, click, Tab order). The other widths were probed on 64c91787a and not repeated. No screen reader, Firefox, Safari or touch device, no really running task, and no button that commands the scheduler.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 465695.312,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "63a4849b-4ec9-4039-820e-ea6db2729a42",
+      "event": "ticket/created",
+      "at": "2027-01-01T15:36:17.731942Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "b7998fe3-1274-4860-8946-5918bea4f24b",
+      "event": "ticket/confirmed",
+      "at": "2027-01-01T15:36:21.122754Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "3bc653eb-a736-453f-95d3-949cebfc48cc",
+      "event": "task/progress",
+      "at": "2027-01-01T15:36:32.381138Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d676d816-65f0-40f9-bfe1-ce960e3d03a0",
+      "text": "Implementation started on branch ticket/0e2c1af8-9538-44d2-85d6-5d8ac5e6fdf9"
+    },
+    {
+      "event_id": "64461518-bf67-4464-9b08-72e399889afe",
+      "event": "ticket/started",
+      "at": "2027-01-01T15:36:32.381692Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/0e2c1af8-9538-44d2-85d6-5d8ac5e6fdf9",
+      "base": "master"
+    },
+    {
+      "event_id": "76015ed4-dffc-4d39-8b91-08b8beafc0fd",
+      "event": "task/progress",
+      "at": "2027-01-01T15:36:52.309333Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d676d816-65f0-40f9-bfe1-ce960e3d03a0",
+      "text": "Reading the Scheduler page, its tests and the docs that describe it",
+      "attempt_id": "b255e5bf-393c-4a98-b52a-e8f9cddf955f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ad39b708-9859-444e-9d16-4598cc073158",
+      "event": "task/progress",
+      "at": "2027-01-01T15:38:12.655312Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d676d816-65f0-40f9-bfe1-ce960e3d03a0",
+      "text": "Changing the side panel, the Tasks tab, the tables and the Use bar of the page"
+    },
+    {
+      "event_id": "df1aecc3-f2f1-46f1-ae28-7b7b8ba1683f",
+      "event": "task/progress",
+      "at": "2027-01-01T15:40:52.500121Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d676d816-65f0-40f9-bfe1-ce960e3d03a0",
+      "text": "Looking at the page in a browser at six widths, dark and light"
+    },
+    {
+      "event_id": "b08a40db-4ce5-4639-9436-981b68b3959f",
+      "event": "task/progress",
+      "at": "2027-01-01T15:42:11.792135Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d676d816-65f0-40f9-bfe1-ce960e3d03a0",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "1fd23569-6fd7-4aac-97b1-22c0646ac517",
+      "event": "task/progress",
+      "at": "2027-01-01T15:42:11.813286Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d676d816-65f0-40f9-bfe1-ce960e3d03a0",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b2ffe076-8877-4399-9e65-c202e24861f8",
+      "event": "task/progress",
+      "at": "2027-01-01T15:42:11.818521Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d676d816-65f0-40f9-bfe1-ce960e3d03a0",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0e099123-fb66-4719-90c7-434633cb9c79",
+      "event": "task/progress",
+      "at": "2027-01-01T15:51:02.605590Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d676d816-65f0-40f9-bfe1-ce960e3d03a0",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "f007bf18-82f9-4b83-a0de-341eb250b1c9",
+      "event": "check/passed",
+      "at": "2027-01-01T15:51:02.611021Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "7ef833348d59dc8079ccbacfad29097a598e8ee7",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "dd793210-bf1e-4fe3-b90d-8ebc358eb5b3",
+      "event": "task/progress",
+      "at": "2027-01-01T15:51:15.048984Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d676d816-65f0-40f9-bfe1-ce960e3d03a0",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "eb4a9b54-3f1f-488a-be4d-f8fadb4651fe",
+      "event": "task/progress",
+      "at": "2027-01-01T15:51:15.070026Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d676d816-65f0-40f9-bfe1-ce960e3d03a0",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "217f1aa8-925e-41a1-a826-f784f3199bb0",
+      "event": "task/progress",
+      "at": "2027-01-01T15:51:15.074631Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d676d816-65f0-40f9-bfe1-ce960e3d03a0",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "8904f10c-6854-4ecc-9116-8d417283b1cc",
+      "event": "task/progress",
+      "at": "2027-01-01T15:58:14.190041Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d676d816-65f0-40f9-bfe1-ce960e3d03a0",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "d376788b-76a3-45dd-996d-9242bb6b1dab",
+      "event": "check/passed",
+      "at": "2027-01-01T15:58:14.195647Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "64c91787a82c5585c8130301f52c62c232562ee2",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "3cce054c-1662-44ad-bd76-dfe769e37051",
+      "event": "task/progress",
+      "at": "2027-01-01T15:58:51.941680Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "74c47d2d-2007-4aae-b4a5-ef1d1fdbbf09",
+      "text": "Review started"
+    },
+    {
+      "event_id": "532953fc-0be4-4d41-a470-b7123749b507",
+      "event": "review/started",
+      "at": "2027-01-01T15:58:51.942252Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "3077e308-f078-4008-b31a-bf422d37fdce",
+      "event": "task/progress",
+      "at": "2027-01-01T15:59:11.103535Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "74c47d2d-2007-4aae-b4a5-ef1d1fdbbf09",
+      "text": "Reviewing the diff against the ticket",
+      "attempt_id": "4cde6350-891e-4d67-bd54-131df00976cd",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c62b8b2b-ce3f-42e3-bd53-5bfb7724169b",
+      "event": "task/progress",
+      "at": "2027-01-01T15:59:52.423541Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "74c47d2d-2007-4aae-b4a5-ef1d1fdbbf09",
+      "text": "Probing the page in a browser: real keys on the headers, widths, both appearances"
+    },
+    {
+      "event_id": "7a045680-f29e-4e67-b4e6-dd8476d9b079",
+      "event": "task/progress",
+      "at": "2027-01-01T16:05:18.199145Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "74c47d2d-2007-4aae-b4a5-ef1d1fdbbf09",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "d6fbf954-254c-46eb-ba95-31f6e6210f6d",
+      "event": "task/progress",
+      "at": "2027-01-01T16:05:18.199181Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d676d816-65f0-40f9-bfe1-ce960e3d03a0",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "76309c47-9b79-4c04-996f-9240bab772ce",
+      "event": "review/changes_requested",
+      "at": "2027-01-01T16:05:18.199790Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "74c47d2d-2007-4aae-b4a5-ef1d1fdbbf09",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "64c91787a82c5585c8130301f52c62c232562ee2",
+      "returned": 0
+    },
+    {
+      "event_id": "7cc4ab32-fa2e-4c75-a763-4431ca1c269a",
+      "event": "task/progress",
+      "at": "2027-01-01T16:05:50.826280Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d676d816-65f0-40f9-bfe1-ce960e3d03a0",
+      "text": "Fixing the three review findings: placeholder, comment, headers while filtered"
+    },
+    {
+      "event_id": "b52a5107-7d93-440e-9214-75eb3aa581a7",
+      "event": "task/progress",
+      "at": "2027-01-01T16:06:13.884399Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d676d816-65f0-40f9-bfe1-ce960e3d03a0",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "01bde38b-6137-47f5-8aee-1b55e9bc79b1",
+      "event": "task/progress",
+      "at": "2027-01-01T16:06:13.909532Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d676d816-65f0-40f9-bfe1-ce960e3d03a0",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e930873c-a067-415c-a485-8cc54b2f05d2",
+      "event": "task/progress",
+      "at": "2027-01-01T16:06:13.914615Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d676d816-65f0-40f9-bfe1-ce960e3d03a0",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "4d7c1e45-653d-4492-a940-892a5dc689b6",
+      "event": "task/progress",
+      "at": "2027-01-01T16:13:14.282133Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d676d816-65f0-40f9-bfe1-ce960e3d03a0",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "0e759839-39ad-4ed8-8f01-1b538b6ea0e9",
+      "event": "check/passed",
+      "at": "2027-01-01T16:13:14.288320Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3cd05d66080ea04a696baab9c490e21204f9fe9d",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "034d505b-98cd-499b-968f-1a602d97d9b7",
+      "event": "task/progress",
+      "at": "2027-01-01T16:13:32.833881Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "74c47d2d-2007-4aae-b4a5-ef1d1fdbbf09",
+      "text": "Review started"
+    },
+    {
+      "event_id": "c925c9cc-b8e2-4eb5-8b48-2d5c0a911dd5",
+      "event": "review/started",
+      "at": "2027-01-01T16:13:32.834514Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "c0d4e68e-dac4-443e-b400-5e730707282c",
+      "event": "task/progress",
+      "at": "2027-01-01T16:13:38.690327Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "74c47d2d-2007-4aae-b4a5-ef1d1fdbbf09",
+      "text": "Rechecking the fixes since 64c91787a",
+      "attempt_id": "6952c9c1-8e8e-41ae-9140-757cf52ca3de",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ae115782-2e97-4979-8427-9509343b497e",
+      "event": "task/progress",
+      "at": "2027-01-01T16:14:52.271729Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "74c47d2d-2007-4aae-b4a5-ef1d1fdbbf09",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "bf1f7300-2851-4504-a0a5-750edef4a044",
+      "event": "review/passed",
+      "at": "2027-01-01T16:14:52.272414Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "74c47d2d-2007-4aae-b4a5-ef1d1fdbbf09",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "3cd05d66080ea04a696baab9c490e21204f9fe9d",
+      "returned": 0
+    },
+    {
+      "event_id": "08fac47a-50a4-4199-b104-ba28117e9d7d",
+      "event": "ticket/title_changed",
+      "at": "2027-01-01T17:13:37.286192Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "Scheduler web page: lay out the side panel and the Tasks tab like Ain and keep the tabs beside the panel",
+      "title": "indigo_server: scheduler page side panel and Tasks tab laid out like Ain, tabs stay beside the panel"
+    },
+    {
+      "event_id": "ebb79e92-3e01-4ae0-9766-d9e9c02c21ee",
+      "event": "ticket/closed",
+      "at": "2027-01-01T17:13:41.569536Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2027-01-01T17:13:41.569509Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "7e1b7b9fc8bdd59d6f03a3e6bffbfdd9f3d6f3cb"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "7ef833348d59dc8079ccbacfad29097a598e8ee7",
+        "tree": "b7ecd09c790e5553bffe40927c5914b25826c1b3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-01T15:42:11.812549Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/0e2c1af8-9538-44d2-85d6-5d8ac5e6fdf9/b7ecd09c790e-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "7ef833348d59dc8079ccbacfad29097a598e8ee7",
+        "tree": "b7ecd09c790e5553bffe40927c5914b25826c1b3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-01T15:51:02.604905Z",
+        "duration_s": 530.8,
+        "log": "/tmp/factory-flow/0e2c1af8-9538-44d2-85d6-5d8ac5e6fdf9/b7ecd09c790e-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "64c91787a82c5585c8130301f52c62c232562ee2",
+        "tree": "69ef7309f2f12f68a5bab223b09cf3184692c988",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-01T15:51:15.069301Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/0e2c1af8-9538-44d2-85d6-5d8ac5e6fdf9/69ef7309f2f1-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "64c91787a82c5585c8130301f52c62c232562ee2",
+        "tree": "69ef7309f2f12f68a5bab223b09cf3184692c988",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-01T15:58:14.189189Z",
+        "duration_s": 419.1,
+        "log": "/tmp/factory-flow/0e2c1af8-9538-44d2-85d6-5d8ac5e6fdf9/69ef7309f2f1-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3cd05d66080ea04a696baab9c490e21204f9fe9d",
+        "tree": "97687ba6b4e3c422d150c2f1415d75533219bf36",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-01T16:06:13.908600Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/0e2c1af8-9538-44d2-85d6-5d8ac5e6fdf9/97687ba6b4e3-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "3cd05d66080ea04a696baab9c490e21204f9fe9d",
+        "tree": "97687ba6b4e3c422d150c2f1415d75533219bf36",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-01T16:13:14.281162Z",
+        "duration_s": 420.4,
+        "log": "/tmp/factory-flow/0e2c1af8-9538-44d2-85d6-5d8ac5e6fdf9/97687ba6b4e3-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. indigo_server/resource/scheduler.html:58-61, .scheduler-text-color .form-control::placeholder applies in both appearances and to every input of the page cards (history and project filters, hours cells, Settings, task editor), not only the new Filter. In the light appearance it replaces the bootstrap placeholder rgba(33,37,41,0.75) by the same colour at opacity 0.55: contrast on the white input falls from 6.8:1 to 3.6:1, so the existing hints ('off', 'estimated', 'A name, #15 ...') became fainter, while the ticket keeps the light and dark appearance. Measured in Chrome with and without the rule. The rule is useful in dark only (1.25:1 to 4.5:1); limit it to [data-theme=\"dark\"]. 2. scheduler.html:2198, the comment of schedulerSemesterBar() still says 'The semester bar and the side panel block'; the side panel block was removed by this change, now it is the line beside the Tonight title.",
+        "coverage": "Probed in headless Chrome 360-1920 px, dark and light, on live data read only: real Tab/Enter/Space and mouse on the group headers, the filter, the Manage menu, rows, ellipsis, editor at 1000 px. Progress, paused and semester variants were simulated in the page. No command was sent to the scheduler; no screen reader, Firefox, Safari or touch device.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "64c91787a82c5585c8130301f52c62c232562ee2",
+        "tree": "69ef7309f2f12f68a5bab223b09cf3184692c988",
+        "at": "2027-01-01T16:05:18.199048Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck of the changes since 64c91787a, both earlier findings are fixed. Headless Chrome at 1400 px on live data, read only: placeholder in both appearances, folding by real keys, headers while a filter is set (hover, click, Tab order). The other widths were probed on 64c91787a and not repeated. No screen reader, Firefox, Safari or touch device, no really running task, and no button that commands the scheduler.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "3cd05d66080ea04a696baab9c490e21204f9fe9d",
+        "tree": "97687ba6b4e3c422d150c2f1415d75533219bf36",
+        "at": "2027-01-01T16:14:52.271632Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "7e1b7b9fc8bdd59d6f03a3e6bffbfdd9f3d6f3cb",
+      "tree": "97687ba6b4e3c422d150c2f1415d75533219bf36",
+      "base": "master",
+      "at": "2027-01-01T17:13:41.455990Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2027-01-01T15:36:17.730541Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2027-01-01T15:36:21.122726Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2299890.451,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 45,
+    "sha256": "534ec4e5229907025fd89fcb8afa010c3669e9aff0bd02981ecc87bcef81cf59"
+  }
+}
