@@ -1,6 +1,6 @@
 # INDIGO Scheduler Agent - User Guide
 
-Revision: 30.12.2026 (draft)
+Revision: 02.01.2027 (draft)
 
 Author: **Rumen G. Bogdanovski**
 
@@ -17,6 +17,8 @@ e-mail: *rumenastro@gmail.com*
   - [The web page](#the-web-page)
   - [A first task in five minutes](#a-first-task-in-five-minutes)
 - [Concepts](#concepts)
+  - [How the scheduler works](#how-the-scheduler-works)
+  - [The life of a task](#the-life-of-a-task)
   - [Tasks](#tasks)
   - [Constraints](#constraints)
   - [Task duration](#task-duration)
@@ -35,6 +37,10 @@ e-mail: *rumenastro@gmail.com*
   - [Urgent tasks](#urgent-tasks)
   - [Repeats, retries and the history](#repeats-retries-and-the-history)
   - [Projects, semesters and hours](#projects-semesters-and-hours)
+    - [What projects and semesters are](#what-projects-and-semesters-are)
+    - [How tasks belong to projects](#how-tasks-belong-to-projects)
+    - [How the accounting changes scheduling](#how-the-accounting-changes-scheduling)
+    - [Setting up the accounting](#setting-up-the-accounting)
   - [Starting, stopping and restarting](#starting-stopping-and-restarting)
   - [More examples](#more-examples)
 - [Reference](#reference)
@@ -75,7 +81,7 @@ e-mail: *rumenastro@gmail.com*
 
 The INDIGO Scheduler Agent runs your imaging tasks unattended. Each task says what to observe, when it may run and how important it is. The scheduler decides which task runs next and when, over as many nights as the tasks need. An observatory that awards observing time to projects can also let it keep the account of their hours.
 
-[Features](#features) lists what the scheduler can do.
+[Features](#features) lists what the scheduler can do. [How the scheduler works](#how-the-scheduler-works) explains the ideas behind it for a first-time user.
 
 A task is a short text. A few `// @key value` header lines tell the scheduler when and how to run it. An ordinary `Sequencer.js` sequence follows and does the work. The scheduler runs that sequence in the Scripting Agent.
 
@@ -275,6 +281,63 @@ This walk-through needs only the Scheduler and Scripting Agents. The test task w
    ```
 
 ## Concepts
+
+### How the scheduler works
+
+This section explains the ideas behind the scheduler in plain words, for a reader who has never used one. Each paragraph links to the section with the details.
+
+**A queue, not a timetable.** You do not tell the scheduler at what time to observe what. You give it a list of tasks, and each task says what to do and under which conditions it may run. The scheduler keeps the list and decides by itself, again and again, which task runs next. When the sky, the weather or the list changes, the next decision simply takes the change into account. A task that is not finished tonight stays in the list and continues on a later night.
+
+**Tasks and runs.** A task is a short text: a few header lines with its conditions, then an ordinary sequence that does the work, see [Tasks](#tasks). Each time the scheduler executes the sequence is a *run*; [The life of a task](#the-life-of-a-task) shows the states a task goes through. The task keeps its task ID, for example `#3`, for good. Each run gets a run ID made of the task ID and the number of the run: `#3.1`, `#3.2` and so on, failed runs included. The run ID is in the history and in the FITS keyword `SCHRUN` of every frame, so every image leads back to the run that took it, see [Where the data goes](#where-the-data-goes).
+
+**Constraints decide whether a task can run.** The constraints are the conditions in the header: how high the target must stand, how far from the Moon, how dark the sky must be, within which time window. They are yes-or-no rules. A task starts only when all of them hold from its start until its expected end, see [Constraints](#constraints). To know the end, the scheduler needs the duration of a run: from the header, from the last successful run or from an estimate of the sequence, see [Task duration](#task-duration).
+
+**Priority and score decide which one.** When several tasks can run at the same moment, the priority class decides first: `high` before `normal` before `low`. Within a class the score decides: the level you give the task, plus bonuses for a target that is about to set, for a target near its highest point and for a task with few good nights left. The score only orders the tasks that can run. It never lets a task run whose constraints do not hold, see [Priorities](#priorities).
+
+**A decision at every pass.** The scheduler decides while nothing runs: when a run ends, when you change a task or a setting, and every `IDLE_CHECK_INTERVAL` seconds (30 by default) while it waits. A running task is not stopped for a better one. Only an urgent task, unsafe weather, the task's own `@conditions abort` or you stop a run early. See [How the next task is chosen](#how-the-next-task-is-chosen).
+
+**The night.** The *scheduler night* lasts from dusk to dawn at the night limit you choose, nautical twilight by default. It times the night hooks, the `SAFE` hook runs only in a scheduler night with work, and the night can make the night plan last beyond sunrise. It does not limit the tasks: each task has its own darkness requirement, `@twilight`, which is astronomical darkness by default for a task with a target. With the default nautical night limit such a task starts later than the scheduler night begins, and a task without a target and without `@twilight` may even run in daylight. A night is dated by its evening: a run at 02:00 belongs to the night of the day before, because the date changes at local noon. See [Hooks and the night](#hooks-and-the-night).
+
+**The night plan is a forecast.** The scheduler also plays its own decisions forward for the rest of the night and shows the result as the night plan: which runs it expects, and when. The plan assumes that every run succeeds and takes its expected time, and it is made again whenever something changes. What really ran is in the history. A task for which the plan finds no room tonight is `UNPLANNED`, with the reason. That is no error, the task waits for a better night. See [The night plan](#the-night-plan).
+
+**Two strategies.** `COMPACT`, the default, starts the best task that can run now, so the night fills from dusk. `VISIBILITY` plans the whole night first and moves the runs to the times when their targets stand highest, even if that means waiting. See [Choosing a strategy](#choosing-a-strategy).
+
+**Hooks.** Hooks are tasks that the scheduler does not choose but runs at fixed moments: when it starts and stops, when a night with work begins and ends, after a while without work, before work resumes, and when the weather turns unsafe or safe again. They cool the camera, open the dome or park the mount. The restore defaults task puts the camera and mount settings back to known values before every task. See [Hooks and the night](#hooks-and-the-night).
+
+**Urgent tasks.** An urgent task, for example a new supernova, starts before every other task as soon as its constraints hold, and it interrupts a running task that is not urgent. The interrupted task runs again later by default. See [Urgent tasks](#urgent-tasks).
+
+**Repeats, retries and the history.** A task can ask for several successful runs with a pause between them, `@repeat`, and for reruns after a failure, `@retry`. Every finished run, successful or not, is a row of the history. See [Repeats, retries and the history](#repeats-retries-and-the-history).
+
+**Projects and hours.** An observatory that shares the telescope time among projects can turn on the project time accounting. It adds one more condition: a task of a project starts only while its project has hours left in the current semester, and every successful run is charged to the project. The constraints, the priorities and the score stay as they are; with `VISIBILITY` the night plan also keeps to the remaining hours and the end of the semester. The accounting is off by default. See [Projects, semesters and hours](#projects-semesters-and-hours).
+
+### The life of a task
+
+From the upload until it is finished, a task goes through these states:
+
+```
+upload ──> waiting to run ──> RUNNING ──┬──> DONE       every run of the repeat succeeded
+              ^     │                   ├──> REPEAT ──┐ a run succeeded, more runs follow
+              │     │                   ├──> RETRY ───┤ a run failed or was interrupted
+              │     │                   ├──> FAILED     a run failed and no retry is left
+              │     │                   └──> ABORTED    you stopped it with ABORT_TASK
+              │     └──────────────────────> EXPIRED    its @window ended first
+              └───────────────────────────────────────┘ after the pause or the delay
+```
+
+**Waiting to run.** While a task waits, the task list shows what keeps it waiting or what the scheduler expects of it:
+
+- `PLANNED`: the night plan has a run of it, at the time in the `NEXT` column.
+- `UNPLANNED`: it could run, but tonight's plan has no run of it. The reason says why, for example that the target stays too low. It is looked at again at every decision.
+- `QUEUED`: no night plan has looked at it yet, for example right after an upload.
+- `DEFERRED`: the project time accounting does not let it start.
+- `DISABLED`, `ERROR` and `UNREACHABLE` need you: the task is disabled, its body has an error, or its target can never stand within the altitude limits.
+- `HOOK`: a hook task. It runs only as a hook.
+
+**After a run.** A successful run counts towards `@repeat`: the task becomes `DONE` after the last run, or `REPEAT` until the pause of `@repeat every` is over. A failed run uses one of the `@retry` reruns: the task becomes `RETRY` until the delay is over, or `FAILED` when no retry is left. A run interrupted by an urgent task, by unsafe weather or by its own `@conditions abort` becomes `RETRY` without using a retry, or `FAILED` with `@preempted fail`. A run stopped by `ABORT` of the scheduler always becomes `RETRY`, without using a retry. `ABORT_TASK` makes it `ABORTED`, and it waits for a reset or an edit. A task whose absolute `@window` ends before it is done becomes `EXPIRED`, also while it waits for a repeat or a retry.
+
+`DONE`, `FAILED`, `EXPIRED` and `ABORTED` are final: the task stays in the list and does not run again until you reset it, which also clears its counters. An `ABORTED` task also runs again after an edit. Nothing is deleted by itself, except a one-off urgent task, see [Urgent task rules](#urgent-task-rules) for when it leaves the list.
+
+Details: [The task list](#the-task-list) lists every state and flag, [Managing tasks](#managing-tasks) the reset and the edit.
 
 ### Tasks
 
@@ -1106,7 +1169,78 @@ Details: [The history](#the-history).
 
 ### Projects, semesters and hours
 
-An observatory that awards observing time per project and semester, for example by a time allocation committee, can let the scheduler keep the books. There are three things: the semesters, the projects, and the hours of each project in each semester. The accounting is off by default; while it is off, `@project` only labels the data, nothing is held back, charged or balanced, and the semesters, projects and hours can still be edited, so you can prepare everything before you turn it on.
+Many observatories do not give the telescope to whoever asks first. A committee, the *time allocation committee*, or the observatory itself shares the observing time among *projects*, as a number of hours for each *semester*. The scheduler can keep the account of these hours: it lets the tasks of a project run while the project has time left, and it charges every successful run to the project.
+
+You do not need any of this to observe for yourself. The accounting is off by default. While it is off, the scheduler runs every task exactly as without the accounting: nothing is held back, charged or balanced, and `@project` only labels the data, with the FITS keyword `PROPID` and, if you ask, a folder, see [Where the data goes](#where-the-data-goes). The semesters, projects and hours can still be edited, so you can prepare everything before you turn the accounting on.
+
+#### What projects and semesters are
+
+- **A project** is a body of observing work that was awarded time: a survey, a monitoring campaign, a student's thesis. It has an ID, usually the one the committee or the observatory gave it, such as `2026B-017`, and a title for people, such as `M31 survey`. A project holds no tasks itself: the tasks name their project.
+- **A semester** is a period for which the time is awarded, often half a year. It has a name, such as `2026B`, a start and an end. The scheduler puts the boundaries at local noon, so a night is never split between two semesters. At any moment a semester is *current*, *future* or *ended*. There may be gaps between semesters, in which no semester is current, and the last semester may be *open*, without an end.
+- **The hours** of a project are given per semester: 20 hours in `2026B`, 12 hours in `2027A`. A project may have hours in several semesters, or in none yet. Each semester has its own account: hours that are not used in a semester are not carried into the next one.
+- **Used, planned and remaining.** *Used* is what the successful runs of the project were charged, plus your corrections. *Remaining* is the hours less the used time; it can become negative, see below. *Planned* is the time of the runs of the project in the current [night plan](#the-night-plan): what the scheduler expects to use tonight, not charged yet.
+
+The pieces fit together like this:
+
+```
+semester 2026B, 2026-08-01 to 2027-01-31, local noon to local noon
+└── project 2026B-017 "M31 survey", 20h00 in 2026B
+    ├── task "M31 LRGB", @project 2026B-017
+    │   ├── run #3.1  SUCCEEDED  1h52   charged 1h52
+    │   └── run #3.2  FAILED            free
+    └── task "M31 Ha", @project 2026B-017
+        └── run #8.1  SUCCEEDED  1h08   charged 1h08
+    used 3h00, remaining 17h00
+```
+
+#### How tasks belong to projects
+
+A task names its project with one header line:
+
+```
+// @project 2026B-017
+```
+
+A task belongs to one project at most, and a project can have any number of tasks. The name is matched without regard to case, so `2026b-017` works too; the scheduler never changes the task text.
+
+While the accounting is on, a task needs a known project to run:
+
+- A task without `@project` never starts. It is `DEFERRED` with the flag `no project`.
+- A task whose `@project` names no known project never starts either, flag `unknown project`. The web page warns about it in the task editor.
+
+This includes calibration and test tasks: give them a project of their own, with hours, or they wait. Hook tasks need no project: they are never held back and never charged. The restore defaults task needs no project of its own either; its steps run at the start of every task run, so their time counts in the run they precede and is charged with it.
+
+#### How the accounting changes scheduling
+
+**It only decides whether a task may start.** While the accounting is on, a task of a project, an urgent task too, may start only when all of these hold:
+
+1. its project is known,
+2. a semester is current,
+3. the project has hours in that semester,
+4. and the remaining time of the project there is above zero.
+
+The first condition that fails gives the task the state `DEFERRED` in the task list, with a flag and a reason, for example `project '2026B-017' hours exhausted in semester '2026B' (-1h00)`. A deferred task is not failed: it keeps its counters and starts again once the conditions hold, at the next decision. Its `@window` still expires as usual.
+
+**The priorities stay the same.** The accounting does not change the constraints, the priority classes, the levels or the score. A project with many hours left does not get ahead of a project with few, and a task is not preferred because its project is behind. To favour the tasks of a project, raise their `@priority`.
+
+**What it does to the choice depends on the strategy.** With `COMPACT` the accounting only removes the deferred tasks; among the tasks that may start, the best one starts as always, see [How the next task is chosen](#how-the-next-task-is-chosen). With `VISIBILITY` the scheduler starts the runs of its night plan, and that plan also keeps to the accounting: it plans the runs of a project only while its remaining time lasts and none that would start after the end of the semester. The planned order and times can therefore differ from a night without the accounting. They are the same when no project runs out of time tonight and the semester lasts beyond the plan.
+
+**The duration need not fit.** Only the start is checked. With 30 minutes left, a task of three hours may start, and when it succeeds the remaining time becomes negative: the project is *exhausted*, and its next task is `DEFERRED`. A running task is never stopped by the accounting.
+
+**What is charged.** When a run succeeds, its run time from start to end without the time it was paused is charged to the project the task had when the run started, in the semester in which it started. Slews, focusing and meridian flips are part of the run, so they are charged too. Failed, interrupted and aborted runs are free, and so are hooks. A run is charged only while the accounting is on at its start and at its end.
+
+**`DEFERRED` and `UNPLANNED`.** `DEFERRED` means that the accounting does not let the task start now; the night plan leaves it out. `UNPLANNED` means that the task may start, but tonight's plan has no room for it. The accounting adds two reasons for that:
+
+- `the hours of project '<id>' in semester '<sem>' are taken by the planned runs`: the plan gives a project only as many runs as its remaining time allows, and the runs the plan chooses first take it. The last of them may run over the remaining time.
+- `semester '<sem>' ends at <time>, before the run can start`: the plan plans no run that would start after the end of the current semester.
+
+**The end of a semester.** A run only has to start before the end of the semester, so the last night is used in full; a run still going at the end is charged to the old semester. After the end, the hours of the next semester apply at once. When no run charged to the ended semester is still going, the scheduler writes the balance of each of its projects to the history. In a gap between two semesters the tasks of the projects are `DEFERRED` with `no semester`.
+
+**When only deferred tasks are left,** the scheduler runs its `SHUTDOWN` hook and stops, unless a task waits for the next semester and its project has hours left there. See the warning in [Setting up the accounting](#setting-up-the-accounting).
+
+#### Setting up the accounting
+
+There are three things to set up: the semesters, the projects, and the hours of each project in each semester. Then you turn the accounting on.
 
 **1. Add the semesters.** `AGENT_SCHEDULER_ADD_SEMESTER` with `NAME` `2026B`, `START` `2026-08-01` and `END` `2027-01-31`: the evenings of its first and its last night. The semester runs from local noon before the first night to local noon after the last one, so no night is divided, and a semester with the `START` `2027-02-01` follows without a gap. Local noon is the mean solar noon at the longitude of the site; the agent converts a date to UTC once, when you give it, and shows and saves the UTC time: at 17.11° E this semester is `2026-08-01T10:51:34Z` to `2027-02-01T10:51:33Z`. A site that changes later does not move it. While the site is not known a date alone is refused. You can always give a full UTC time instead, such as `2026-08-01T12:00:00Z`; `START` and `END` are both included. An empty `END` is an open semester. The name is 1 to 32 ASCII letters, digits, dots and dashes, such as `2026B`, `2026.2` or `2027-spring`, and never changes. Semesters may not overlap, gaps are allowed, and only the last one may be open. Each semester gets its own property, `AGENT_SCHEDULER_SEMESTER_2026B`, where `START` and `END` can be changed later; in the property name every `.` of the name is written as `_`, so `2026.2` gives `AGENT_SCHEDULER_SEMESTER_2026_2`. `AGENT_SCHEDULER_CURRENT_SEMESTER` shows the semester that contains now, the time it has left and the next one.
 
@@ -1121,7 +1255,7 @@ An observatory that awards observing time per project and semester, for example 
 // @project 2026B-017
 ```
 
-From now on a task starts only when its project is known, a semester is current, and the project has hours in it with time left. Each successful run is charged with its run time without pauses to the semester it started in. A task that may not start is `DEFERRED` in the task list with the reason, for example `project '2026B-017' hours exhausted in semester '2026B' (-1h00)`; it is not failed, and it starts again once it may. Hooks are never held back and never charged. `AGENT_SCHEDULER_PROJECTS` shows every project for the current semester; `USED` is `RUNS` plus `ADJUSTED`, and `REMAINING` is `HOURS` less `USED`:
+From now on the rules of [How the accounting changes scheduling](#how-the-accounting-changes-scheduling) apply: a task starts only while its project has time left in the current semester, and each successful run is charged. `AGENT_SCHEDULER_PROJECTS` shows every project for the current semester; `USED` is `RUNS` plus `ADJUSTED`, and `REMAINING` is `HOURS` less `USED`:
 
 ```
 PROJECT | TITLE | HOURS | RUNS | ADJUSTED | USED | PLANNED | REMAINING | TASKS | STATE
@@ -1142,7 +1276,7 @@ The night plan shows no run of a project that starts after `END` until the next 
 
 **Deleting.** `AGENT_SCHEDULER_DELETE_SEMESTER` removes a semester and the hours of every project in it; a semester that has begun and is not balanced gets its balances first. `AGENT_SCHEDULER_DELETE_PROJECT` removes a project and its hours in every semester, after writing its balances; its tasks become `DEFERRED` as `unknown project`. Clearing the hours of a project in a semester is refused while it used time there: set `0` instead.
 
-While the accounting is on, the task list has a `PROJECT` column and the history the columns `PROJECT` and `CHARGE`.
+While the accounting is on, the task list has a `PROJECT` column and the history the columns `PROJECT` and `CHARGE`. On the [web page](#the-web-page) the Projects tab shows the same: the switch, the current semester with the time it has left, a row per project with its hours, used, planned and remaining time, and a table of the hours of every project in every semester, where you can change them. The chart Tonight names the current semester.
 
 ### Starting, stopping and restarting
 
@@ -1594,7 +1728,7 @@ An interruption remains possible when the urgent task was not known at the start
 
 **A sequence started by hand.** When a sequence started outside the scheduler occupies the Scripting Agent, `REASON` is `another sequence is running`. An urgent task that can run aborts that sequence. A sequence that another client starts just when the scheduler starts a task or hook does not become that run: the scheduler says `Task '<name>' not started, another sequence is running` (`Hook '<name>' ...`), the task uses no retry and no run number and gets no history row, and it runs once that sequence ended. At a stop, the `SHUTDOWN` hook waits for the end of such a sequence, see [Hook rules](#hook-rules). The same holds when `ABORT`, the delete of the task or the unsafe hold comes at that moment: the scheduler waits for the Scripting Agent to report before it aborts anything, so `ABORT` and the delete leave the other client's sequence alone.
 
-**One-off urgent tasks.** `@repeat` and `@retry` have no effect. The task is removed when it ends: succeeded, failed, aborted or expired. `ABORT` discards it, and a server restart loses it. It cannot have `@priority hook`.
+**One-off urgent tasks.** `@repeat` and `@retry` have no effect. The task leaves the list when its run ends, whatever the result: succeeded, failed or stopped by `ABORT`, which discards it. It also leaves the list when its `@window` expires before it runs, and a server restart loses it. It stays in the list after `ABORT_TASK`, as `ABORTED`, and when the unsafe hold or its `@conditions abort` interrupts it with `@preempted retry`: it then runs again, see [Safety rules](#safety-rules) and [Sky condition rules](#sky-condition-rules). It cannot have `@priority hook`.
 
 **Order.** Urgent tasks start in the order of submission. A stored urgent task that becomes ready again, after a repeat or retry delay or after a reset with `AGENT_SCHEDULER_RESET_TASK`, queues behind the urgent tasks already waiting.
 
@@ -1665,9 +1799,10 @@ See also: [Where the data goes](#where-the-data-goes).
 | Property names | `AGENT_SCHEDULER_SEMESTER_<name>` and `AGENT_SCHEDULER_PROJECT_<id>`, each `.` written as `_` |
 | Hours | per project and semester, decimal hours 0 to 100000, empty for none; `USED` = `RUNS` + `ADJUSTED`, `REMAINING` = `HOURS` − `USED`; not cleared while `USED` is not 0 |
 | A task starts when | it has a known project, a semester is current, the project has hours in it, and `REMAINING` is above 0; the run may end after the `END` of the semester; urgent tasks too, hooks and the restore defaults task always |
+| Choice among tasks | the constraints, the class, the level and the score are as without the accounting; `COMPACT` starts the best task that may start; the `VISIBILITY` plan plans a project's runs only while its `REMAINING` lasts and none starting after `END`, so its order and times can differ |
 | Overrun | allowed: the duration need not fit into `REMAINING`, which may become negative |
-| Charged | a SUCCEEDED run, its time without pauses, to the project it had at its start and the semester it started in; failed, preempted, aborted and unsafe runs and hooks are free |
-| Not started | `DEFERRED`, flags `no project`, `unknown project`, `no semester`, `no hours`, `hours exhausted`; the scheduler stops when only deferred tasks are left, unless one with `no semester` has a project with hours left in the next semester |
+| Charged | a SUCCEEDED run, its time without pauses, to the project it had at its start and the semester it started in, when the accounting is on at its start and at its end; failed, preempted, aborted and unsafe runs and hooks are free |
+| Not started | `DEFERRED`, flags `no project`, `unknown project`, `no semester`, `no hours`, `hours exhausted`; not planned, its `@window` still expires; the scheduler stops when only deferred tasks are left, unless one with `no semester` has a project with hours left in the next semester |
 | Adjustments | `ADJUST` −100000 to 100000 hours with a `NOTE`, the current semester or a named one, never making `USED` negative |
 | End of a semester | the balances in the history once per semester, while the accounting is on, after a run charged to it ends; semesters that ended while it was off are balanced when it is turned on |
 | Plans | a project's runs are planned only while its time in the current semester lasts, none starting after its `END`, so none in the next semester |
@@ -1914,7 +2049,7 @@ The examples of the night of 2026-11-20 in this guide are snapshots taken at dif
 
 - **ID.** The task ID, `#<id>`.
 - **State.** The state of the task, see the table below. A task waiting to run shows whether the night plan runs it, or what keeps it from running; the other states are the states of the scheduler's state machine.
-- **Flags.** The conditions that keep a task from running and are not states, separated by commas without a space (`disabled,hook`), `-` for none: `disabled`, `script error`, `unreachable`, `hook`, `unplanned` and the flags of the [project time accounting](#projects-semesters-and-hours), see the table below.
+- **Flags.** The conditions of a task that are not states, mostly what keeps it from running, separated by commas without a space (`disabled,hook`), `-` for none: `disabled`, `script error`, `unreachable`, `hook`, `unplanned`, the flags of the [project time accounting](#projects-semesters-and-hours) and `no defaults`, see the table below.
 - **Priority.** `urgent`, or the class and level such as `normal 60`. A task that serves as a hook shows its hook: `hook startup`, `hook shutdown`, `hook night start`, `hook night end`, `hook idle`, `hook resume`, `hook unsafe` or `hook safe`. A task with `@priority hook` that no hook names shows `hook`.
 - **Runs.** `<done>/<repeat>`, `-` for a hook.
 - **Retries.** The retries left, `-` for a hook.
@@ -1959,8 +2094,9 @@ A task waiting to run shows the first of `DISABLED`, `ERROR`, `UNREACHABLE`, `HO
 | `no semester` | No semester is current |
 | `no hours` | The project has no hours in the current semester |
 | `hours exhausted` | The project has no time left in the current semester |
+| `no defaults` | `@defaults no` in the header: its runs start without the steps of the [restore defaults task](#the-restore-defaults-task). It does not keep the task from running. A hook task never has it |
 
-A task has at most one of the last six flags, only while the accounting is on. A task in `RETRY` or `REPEAT` keeps that state and can have such a flag too: it does not start while it has it.
+A task has at most one of `unplanned` and the five flags of the accounting, `no project` to `hours exhausted`; these five only while the accounting is on. A task in `RETRY` or `REPEAT` keeps that state and can have such a flag too: it does not start while it has it.
 
 ### Night plan items
 
