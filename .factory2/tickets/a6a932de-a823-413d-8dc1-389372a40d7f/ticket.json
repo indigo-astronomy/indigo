@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "ticket_id": "a6a932de-a823-413d-8dc1-389372a40d7f",
+  "revision": 1,
+  "title": "User-set device name suffix is used as a printf format: indigo_init_text_item(..., \"Suffix\", PRIVATE_DATA->custom_suffi…",
+  "description": "User-set device name suffix is used as a printf format: indigo_init_text_item(..., \"Suffix\", PRIVATE_DATA->custom_suffix) in indigo_drivers/wheel_asi/indigo_wheel_asi.c:395, focuser_asi/indigo_focuser_asi.c:902, rotator_asi/indigo_rotator_asi.c:590, wheel_playerone/indigo_wheel_playerone.c:340, wheel_astroasis/indigo_wheel_astroasis.c:463 and focuser_astroasis/indigo_focuser_astroasis.c:966 (also bluetooth_name at :977). In wheel_asi the suffix is written by the client, stored in the device and read back on attach, so a suffix such as %s%n can crash the driver at every attach. Found by reading; only the wheel_asi path was traced. Fix: indigo_init_text_item_raw.",
+  "type": "reservation",
+  "discovered_at": null,
+  "created_at": "2027-01-01T12:02:36.849277Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "cd1bc1e4-2a0a-4b16-853d-8d7b4f8556ec",
+      "event": "ticket/created",
+      "at": "2027-01-01T12:02:36.849284Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "finding",
+      "origin_ticket_id": "e13e584a-5b19-42f8-8a0a-00b1c63e5f6a"
+    }
+  ],
+  "closure": null,
+  "origin": {
+    "ticket_id": "e13e584a-5b19-42f8-8a0a-00b1c63e5f6a"
+  },
+  "reservation": {
+    "kind": "finding",
+    "step": "The owner decides whether it becomes a ticket",
+    "reason": "Outside the scope of External text is used as a printf format in agents, ccd_ptp, ccd_apogee, focuser_dsd and the filter library"
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "d3b1fbf438b2f695f3513746355ba5ebc3a028f3f87c2ed13814cc8a7f5d954a"
+  }
+}
