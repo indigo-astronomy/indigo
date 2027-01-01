@@ -1,0 +1,696 @@
+{
+  "schema_version": 1,
+  "ticket_id": "1624d38d-d73d-435f-8035-e57cfece4034",
+  "revision": 34,
+  "title": "indigo_agent_scheduler: let runs cross the end of a semester and read a date without a time as local noon",
+  "description": "Two changes of the project time accounting of indigo_agent_scheduler, agreed with the owner.\n\n1. Runs may cross the end of a semester.\n- A run of a project only has to START in the current semester (up to and including END); it no longer has to finish by END. No switch or setting is added.\n- Start rule: the block 'semester ends' (ACCOUNT_SEMESTER_ENDS) and its flag and reason are removed; after END the rules of the next semester, or 'no semester', apply.\n- Planner (COMPACT and VISIBILITY): the checks against latest_end compare the start of a run instead of its end. The reason text of a task left out because of END is adapted.\n- The charge is unchanged: a run is charged to the semester it started in, also when it ends after END, and the balances wait for it.\n- Out of scope: planning runs that start in the next semester. The plan still shows no project run starting after END until the boundary passes.\n\n2. A date without a time in START or END of a semester (AGENT_SCHEDULER_ADD_SEMESTER and AGENT_SCHEDULER_SEMESTER_<name>) means local noon.\n- The date is the evening date of a night, as in scheduler_night_date(). START YYYY-MM-DD is noon of that date; END YYYY-MM-DD is one second before noon of the following date, so START 2027-02-01 follows END 2027-01-31 without a gap or an overlap.\n- Noon is local mean solar noon at the longitude of the site, consistent with scheduler_night_date(), including longitudes given as 0 to 360 and west of Greenwich.\n- While the site is not known, a date without a time is refused with a clear message.\n- The time is resolved once, at entry, and stored and saved as the exact UTC time; a later change of the site does not move semesters. Full UTC times keep working unchanged, existing semesters are not changed.\n- The agent does the conversion. The web page (scheduler.html), which today turns a date into T00:00:00Z / T23:59:59Z, shows and checks the same noon times as the agent.\n\nTests: unit (accounting, semesters, select, plan, page) and integration cases for both parts, including a run across END charged to the semester it started in, a run starting exactly at END, adjacent date-only semesters, unknown site, and east and west longitudes. Check whether the Lean proofs of the scheduler are affected.\nDocs: SCHEDULER.md, SCHEDULER_DATA_MODEL.md, INDIGO_SCHEDULER_GUIDE.md (semester examples use dates without a time) and PROPERTIES.md where they state the old rules. Increment the driver version.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-31T23:17:28.228845Z",
+  "status": "closed",
+  "branch": "ticket/1624d38d-d73d-435f-8035-e57cfece4034",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "d3b29bfe-f9c7-4217-a0ff-47e5d881357a",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f0729b69-d634-4af3-b0c1-3ab72752c886",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T23:24:53.234474Z",
+          "last_activity_at": "2027-01-01T00:07:45.897846Z",
+          "ended_at": "2027-01-01T00:07:45.897846Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2572663.372,
+          "tokens": null
+        },
+        {
+          "attempt_id": "2a6636c4-910f-4749-943e-815b1a26d50d",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2027-01-01T00:12:53.452367Z",
+          "last_activity_at": "2027-01-01T00:47:19.616541Z",
+          "ended_at": "2027-01-01T00:47:19.616541Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2066164.174,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T23:24:53.234474Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/1624d38d-d73d-435f-8035-e57cfece4034"
+        },
+        {
+          "at": "2027-01-01T00:07:45.897846Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2027-01-01T00:12:53.452367Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2027-01-01T00:47:19.616541Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 4638827.546,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "0c6ded1a-972e-4944-b1a9-822f71616b23",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a6b131bb-9a81-4826-b3ef-4f811007fe53",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2027-01-01T00:07:45.897893Z",
+          "last_activity_at": "2027-01-01T00:12:53.452166Z",
+          "ended_at": "2027-01-01T00:12:53.452166Z",
+          "outcome": {
+            "summary": "Four defects in scope, all caused by this change.\n\n1. medium/low - END 9999-12-31 is accepted by the agent and lost at the next restart. indigo_agent_scheduler_semesters.c:328 (scheduler_semester_time_parse). END as a date is the noon of the following day, so 9999-12-31 becomes year 10000, which the 20 character time text cannot hold. Reproduced with a temporary integration case in a private copy: ADD_SEMESTER FAR 2031-02-01 / 9999-12-31 answers Ok with \"Semester 'FAR' added, 2031-02-01T10:51:34Z to 10000-01-01T10:51:33\" (cut off, no Z), the same text is saved, and after a restart the semester is skipped and no longer defined; the saved hours and charged time of its projects go with it (add_project() skips hours of an unknown semester). START 9999-12-31 fails the same way at longitude -180. The web page refuses the same date with a text the user never typed: \"END '+010000-01-01T10:51Z' is not YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ\"; before this change it sent 9999-12-31T23:59:59Z, which worked. Correction: refuse a date whose time cannot be written as YYYY-MM-DDTHH:MM:SSZ, in the agent and with the same message in the page, and test it.\n\n2. low - The Allocations column header shows the day after the END date the user gave. indigo_server/resource/scheduler.html:2121-2122 (schedulerSemesterColumn). END 2027-01-31 is stored as 2027-02-01T10:51:33Z and the header cuts out the UTC date: \"current, to 02-01\" (later \"ended 02-01\") beside \"from 02-01\" of the next semester. Before this change the same input gave \"to 01-31\". Correction: show END as its night date (schedulerNightDate() of the end); the UTC date of START is already the evening date at every longitude, and an old END of 23:59:59Z keeps its date. Add a page test with date-only semesters.\n\n3. low - A start decided in the last second of END can be bound after END. indigo_agent_scheduler_exec.c:888 with indigo_agent_scheduler_accounting_props.c:1198. The start rule is judged at the time of the pass (idle->now), the run i",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 307554.273,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a0847c36-4fa9-4c91-8163-565d355de119",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2027-01-01T00:47:19.616640Z",
+          "last_activity_at": "2027-01-01T00:48:25.093380Z",
+          "ended_at": "2027-01-01T00:48:25.093380Z",
+          "outcome": {
+            "summary": "Recheck of the four findings of the previous round and of git diff 88cca11b3 HEAD; the unchanged part was reviewed in that round. Relied on the recorded whitespace and unit checks and on the recorded 447/447 integration run. Own run: page tests only, which the unit check does not include. macOS (the replaced library function with RTLD_NEXT and -ldl in the integration test) was judged by reading, not built; Windows, hardware and the Lean proofs were not run.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 65476.74,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T00:07:45.897893Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-01T00:12:53.452166Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Four defects in scope, all caused by this change.\n\n1. medium/low - END 9999-12-31 is accepted by the agent and lost at the next restart. indigo_agent_scheduler_semesters.c:328 (scheduler_semester_time_parse). END as a date is the noon of the following day, so 9999-12-31 becomes year 10000, which the 20 character time text cannot hold. Reproduced with a temporary integration case in a private copy: ADD_SEMESTER FAR 2031-02-01 / 9999-12-31 answers Ok with \"Semester 'FAR' added, 2031-02-01T10:51:34Z to 10000-01-01T10:51:33\" (cut off, no Z), the same text is saved, and after a restart the semester is skipped and no longer defined; the saved hours and charged time of its projects go with it (add_project() skips hours of an unknown semester). START 9999-12-31 fails the same way at longitude -180. The web page refuses the same date with a text the user never typed: \"END '+010000-01-01T10:51Z' is not YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ\"; before this change it sent 9999-12-31T23:59:59Z, which worked. Correction: refuse a date whose time cannot be written as YYYY-MM-DDTHH:MM:SSZ, in the agent and with the same message in the page, and test it.\n\n2. low - The Allocations column header shows the day after the END date the user gave. indigo_server/resource/scheduler.html:2121-2122 (schedulerSemesterColumn). END 2027-01-31 is stored as 2027-02-01T10:51:33Z and the header cuts out the UTC date: \"current, to 02-01\" (later \"ended 02-01\") beside \"from 02-01\" of the next semester. Before this change the same input gave \"to 01-31\". Correction: show END as its night date (schedulerNightDate() of the end); the UTC date of START is already the evening date at every longitude, and an old END of 23:59:59Z keeps its date. Add a page test with date-only semesters.\n\n3. low - A start decided in the last second of END can be bound after END. indigo_agent_scheduler_exec.c:888 with indigo_agent_scheduler_accounting_props.c:1198. The start rule is judged at the time of the pass (idle->now), the run i"
+        },
+        {
+          "at": "2027-01-01T00:47:19.616640Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-01T00:48:25.093380Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of the four findings of the previous round and of git diff 88cca11b3 HEAD; the unchanged part was reviewed in that round. Relied on the recorded whitespace and unit checks and on the recorded 447/447 integration run. Own run: page tests only, which the unit check does not include. macOS (the replaced library function with RTLD_NEXT and -ldl in the integration test) was judged by reading, not built; Windows, hardware and the Lean proofs were not run."
+        }
+      ],
+      "result": {
+        "summary": "Recheck of the four findings of the previous round and of git diff 88cca11b3 HEAD; the unchanged part was reviewed in that round. Relied on the recorded whitespace and unit checks and on the recorded 447/447 integration run. Own run: page tests only, which the unit check does not include. macOS (the replaced library function with RTLD_NEXT and -ldl in the integration test) was judged by reading, not built; Windows, hardware and the Lean proofs were not run.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 373031.013,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "86fcc402-f58e-465f-aa6c-30c85f408d37",
+      "event": "ticket/created",
+      "at": "2026-12-31T23:17:28.229878Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "b0e4934d-5991-40fc-89fa-00a805a71fca",
+      "event": "ticket/confirmed",
+      "at": "2026-12-31T23:24:38.622877Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "ce052b6b-e78e-4af9-b2a1-9fa22605fe38",
+      "event": "task/progress",
+      "at": "2026-12-31T23:24:53.234629Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d3b29bfe-f9c7-4217-a0ff-47e5d881357a",
+      "text": "Implementation started on branch ticket/1624d38d-d73d-435f-8035-e57cfece4034"
+    },
+    {
+      "event_id": "f438071f-f721-47bf-a881-f8ee69ebbc10",
+      "event": "ticket/started",
+      "at": "2026-12-31T23:24:53.235431Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/1624d38d-d73d-435f-8035-e57cfece4034",
+      "base": "master"
+    },
+    {
+      "event_id": "15a71bc7-609e-4ea4-850c-3c1fbf4fe380",
+      "event": "task/progress",
+      "at": "2026-12-31T23:25:16.876429Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d3b29bfe-f9c7-4217-a0ff-47e5d881357a",
+      "text": "Implementer launched",
+      "attempt_id": "f0729b69-d634-4af3-b0c1-3ab72752c886",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9ef3164e-a2a2-4a13-965b-edf60fed1c47",
+      "event": "task/progress",
+      "at": "2026-12-31T23:26:46.553447Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d3b29bfe-f9c7-4217-a0ff-47e5d881357a",
+      "text": "Building server, drivers and simulators in the worktree"
+    },
+    {
+      "event_id": "9ae8b02e-5ea4-48cf-8f52-db66a3e43295",
+      "event": "task/progress",
+      "at": "2026-12-31T23:31:52.640892Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d3b29bfe-f9c7-4217-a0ff-47e5d881357a",
+      "text": "Agent and page changed, writing the unit and page tests"
+    },
+    {
+      "event_id": "d2d109bf-5ecf-424f-a681-bb526142152d",
+      "event": "task/progress",
+      "at": "2026-12-31T23:35:12.805192Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d3b29bfe-f9c7-4217-a0ff-47e5d881357a",
+      "text": "Unit and page tests pass, writing the integration cases"
+    },
+    {
+      "event_id": "59172fa1-dcc6-4d7a-a682-12846833b538",
+      "event": "task/progress",
+      "at": "2026-12-31T23:38:19.457798Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d3b29bfe-f9c7-4217-a0ff-47e5d881357a",
+      "text": "Integration cases and docs written, 33 accounting cases pass; running the Lean proofs and the new tests against the old code"
+    },
+    {
+      "event_id": "03c1127f-a9cd-406c-b3ba-4f2de76593b0",
+      "event": "task/progress",
+      "at": "2026-12-31T23:40:26.495176Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d3b29bfe-f9c7-4217-a0ff-47e5d881357a",
+      "text": "Without the change 6 of 33 accounting cases, 4 page tests and 4 plan checks fail; Lean proofs verify. Recorded full test run started"
+    },
+    {
+      "event_id": "cdd37d4e-b35e-40d4-93c7-3ed90285f248",
+      "event": "task/progress",
+      "at": "2026-12-31T23:58:30.460823Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d3b29bfe-f9c7-4217-a0ff-47e5d881357a",
+      "text": "Recorded run 445/445 OK, running the page tests and flow check"
+    },
+    {
+      "event_id": "ddbcfd2a-4f6c-4a8b-aff0-f5f934486d8b",
+      "event": "task/progress",
+      "at": "2026-12-31T23:58:31.546875Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d3b29bfe-f9c7-4217-a0ff-47e5d881357a",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7d411927-5c73-4530-8eb9-4f3289c1026c",
+      "event": "task/progress",
+      "at": "2026-12-31T23:58:31.617007Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d3b29bfe-f9c7-4217-a0ff-47e5d881357a",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f9bc210d-b381-445e-b9ca-1310e4eeab20",
+      "event": "task/progress",
+      "at": "2026-12-31T23:58:31.624126Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d3b29bfe-f9c7-4217-a0ff-47e5d881357a",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "4cc30b3d-fef4-4c7d-8d0e-428f8be571ec",
+      "event": "task/progress",
+      "at": "2027-01-01T00:07:06.566689Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d3b29bfe-f9c7-4217-a0ff-47e5d881357a",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "1b7cc01f-97c4-4fc2-9453-b8ed9e4499de",
+      "event": "check/passed",
+      "at": "2027-01-01T00:07:06.573694Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "88cca11b31928fdd3b33136aa13e3a68c31d10d2",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "f6665bef-4a1d-4e32-a5ea-415506c01739",
+      "event": "task/progress",
+      "at": "2027-01-01T00:07:45.897963Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c6ded1a-972e-4944-b1a9-822f71616b23",
+      "text": "Review started"
+    },
+    {
+      "event_id": "6d2460b3-c19d-4ae5-afa0-0ff6e2811a6f",
+      "event": "review/started",
+      "at": "2027-01-01T00:07:45.898578Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "3cafb08f-09c5-4ae7-8e46-04a072028c7a",
+      "event": "task/progress",
+      "at": "2027-01-01T00:07:50.264511Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c6ded1a-972e-4944-b1a9-822f71616b23",
+      "text": "Reviewer launched",
+      "attempt_id": "a6b131bb-9a81-4826-b3ef-4f811007fe53",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "076c4b88-67a2-4082-bad8-e2e0999a00f9",
+      "event": "task/progress",
+      "at": "2027-01-01T00:09:57.839009Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c6ded1a-972e-4944-b1a9-822f71616b23",
+      "text": "Diff read; checking JSON precision, far dates, labels, docs and proofs"
+    },
+    {
+      "event_id": "536cc980-15e4-4d24-b2d8-151c4320b62a",
+      "event": "task/progress",
+      "at": "2027-01-01T00:10:44.636583Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c6ded1a-972e-4944-b1a9-822f71616b23",
+      "text": "Running the page tests, no count is recorded for this tree"
+    },
+    {
+      "event_id": "a96cd05e-f26c-4181-950d-5b78433c18b5",
+      "event": "task/progress",
+      "at": "2027-01-01T00:11:27.480216Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c6ded1a-972e-4944-b1a9-822f71616b23",
+      "text": "Probing END 9999-12-31 and the gap between decision and binding in a private copy"
+    },
+    {
+      "event_id": "a2feeb75-6a46-4d6a-a3b9-e45d61aee9d4",
+      "event": "task/progress",
+      "at": "2027-01-01T00:12:53.452351Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c6ded1a-972e-4944-b1a9-822f71616b23",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "a033764b-5a30-4e47-977a-b3674e46d721",
+      "event": "task/progress",
+      "at": "2027-01-01T00:12:53.452407Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d3b29bfe-f9c7-4217-a0ff-47e5d881357a",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "6e60b768-6911-4c8d-91d5-294ee2210478",
+      "event": "review/changes_requested",
+      "at": "2027-01-01T00:12:53.453375Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c6ded1a-972e-4944-b1a9-822f71616b23",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "88cca11b31928fdd3b33136aa13e3a68c31d10d2",
+      "returned": 0
+    },
+    {
+      "event_id": "f19cd979-fa4b-4857-9c80-3adfe4105872",
+      "event": "task/progress",
+      "at": "2027-01-01T00:13:28.967501Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d3b29bfe-f9c7-4217-a0ff-47e5d881357a",
+      "text": "Fixing the four review findings"
+    },
+    {
+      "event_id": "982cab64-66c9-4e5d-84aa-cc8b0c1e5bbc",
+      "event": "task/progress",
+      "at": "2027-01-01T00:21:44.804763Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d3b29bfe-f9c7-4217-a0ff-47e5d881357a",
+      "text": "All four findings fixed, new tests pass and fail without the fixes; recorded full test run and flow check started"
+    },
+    {
+      "event_id": "2d6ec284-8e8d-4cbb-9734-1593ac4cbe6d",
+      "event": "task/progress",
+      "at": "2027-01-01T00:39:04.403004Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d3b29bfe-f9c7-4217-a0ff-47e5d881357a",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "42de0a52-b791-4167-baf4-5e8f24b65ef0",
+      "event": "task/progress",
+      "at": "2027-01-01T00:39:04.487507Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d3b29bfe-f9c7-4217-a0ff-47e5d881357a",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "3fd4dc70-430b-4c01-b1b5-fc9323c2b1da",
+      "event": "task/progress",
+      "at": "2027-01-01T00:39:04.500454Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d3b29bfe-f9c7-4217-a0ff-47e5d881357a",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0758a4b9-bb19-41e5-b9c6-2958da9380a6",
+      "event": "task/progress",
+      "at": "2027-01-01T00:46:53.187688Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d3b29bfe-f9c7-4217-a0ff-47e5d881357a",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "452b9a17-fba0-4084-81fa-3056827c2205",
+      "event": "check/passed",
+      "at": "2027-01-01T00:46:53.196157Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "6a9600fb6685782726bb5da09fd49c1a736ec702",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "7001248c-e11d-45d5-ad3a-f7f4dde3dcfe",
+      "event": "task/progress",
+      "at": "2027-01-01T00:47:19.616933Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c6ded1a-972e-4944-b1a9-822f71616b23",
+      "text": "Review started"
+    },
+    {
+      "event_id": "b1c8eb31-2dc9-45d5-8db4-0d02743b50e1",
+      "event": "review/started",
+      "at": "2027-01-01T00:47:19.617753Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "dc41b76a-c3cc-4d3d-ae73-30d7cc706b18",
+      "event": "task/progress",
+      "at": "2027-01-01T00:47:27.494394Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c6ded1a-972e-4944-b1a9-822f71616b23",
+      "text": "Re-review of 6a9600fb6 started",
+      "attempt_id": "a0847c36-4fa9-4c91-8163-565d355de119",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "931eea8d-2290-4e30-bf9e-8a0d519dcf8c",
+      "event": "task/progress",
+      "at": "2027-01-01T00:48:24.207798Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c6ded1a-972e-4944-b1a9-822f71616b23",
+      "text": "Running the page tests, they are not part of the unit check and have no record"
+    },
+    {
+      "event_id": "dd907506-84fc-45a8-aa2e-b7900e908c62",
+      "event": "task/progress",
+      "at": "2027-01-01T00:48:25.093456Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c6ded1a-972e-4944-b1a9-822f71616b23",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "c61af215-0230-4ea7-a5cc-d7f58778c104",
+      "event": "review/passed",
+      "at": "2027-01-01T00:48:25.094151Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0c6ded1a-972e-4944-b1a9-822f71616b23",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "6a9600fb6685782726bb5da09fd49c1a736ec702",
+      "returned": 0
+    },
+    {
+      "event_id": "88c5398b-19ae-47bb-80d3-0b41bbef4f50",
+      "event": "ticket/closed",
+      "at": "2027-01-01T01:00:06.067316Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2027-01-01T01:00:06.067290Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "040cd4e90c8a7abff9117804e8b914b3b18e3677"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-31T23:17:28.228845Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-31T23:24:38.622820Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 5011858.559,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 47,
+    "sha256": "5ec98846e50a02d00603d3b71b4a64533b12fdaa4ed5b19c4ebf14882efaf1a1"
+  },
+  "flow": {
+    "profile": null,
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "88cca11b31928fdd3b33136aa13e3a68c31d10d2",
+        "tree": "816cca0d78d633b3433f7ab60ca4aaf9de203770",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T23:58:31.616243Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/1624d38d-d73d-435f-8035-e57cfece4034/816cca0d78d6-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "88cca11b31928fdd3b33136aa13e3a68c31d10d2",
+        "tree": "816cca0d78d633b3433f7ab60ca4aaf9de203770",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-01T00:07:06.565433Z",
+        "duration_s": 514.9,
+        "log": "/tmp/factory-flow/1624d38d-d73d-435f-8035-e57cfece4034/816cca0d78d6-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "6a9600fb6685782726bb5da09fd49c1a736ec702",
+        "tree": "b4ad715a49e322cffcd187787e18e1cd8ce58a1e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-01T00:39:04.486193Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/1624d38d-d73d-435f-8035-e57cfece4034/b4ad715a49e3-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "6a9600fb6685782726bb5da09fd49c1a736ec702",
+        "tree": "b4ad715a49e322cffcd187787e18e1cd8ce58a1e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-01T00:46:53.186034Z",
+        "duration_s": 468.7,
+        "log": "/tmp/factory-flow/1624d38d-d73d-435f-8035-e57cfece4034/b4ad715a49e3-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Four defects in scope, all caused by this change.\n\n1. medium/low - END 9999-12-31 is accepted by the agent and lost at the next restart. indigo_agent_scheduler_semesters.c:328 (scheduler_semester_time_parse). END as a date is the noon of the following day, so 9999-12-31 becomes year 10000, which the 20 character time text cannot hold. Reproduced with a temporary integration case in a private copy: ADD_SEMESTER FAR 2031-02-01 / 9999-12-31 answers Ok with \"Semester 'FAR' added, 2031-02-01T10:51:34Z to 10000-01-01T10:51:33\" (cut off, no Z), the same text is saved, and after a restart the semester is skipped and no longer defined; the saved hours and charged time of its projects go with it (add_project() skips hours of an unknown semester). START 9999-12-31 fails the same way at longitude -180. The web page refuses the same date with a text the user never typed: \"END '+010000-01-01T10:51Z' is not YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ\"; before this change it sent 9999-12-31T23:59:59Z, which worked. Correction: refuse a date whose time cannot be written as YYYY-MM-DDTHH:MM:SSZ, in the agent and with the same message in the page, and test it.\n\n2. low - The Allocations column header shows the day after the END date the user gave. indigo_server/resource/scheduler.html:2121-2122 (schedulerSemesterColumn). END 2027-01-31 is stored as 2027-02-01T10:51:33Z and the header cuts out the UTC date: \"current, to 02-01\" (later \"ended 02-01\") beside \"from 02-01\" of the next semester. Before this change the same input gave \"to 01-31\". Correction: show END as its night date (schedulerNightDate() of the end); the UTC date of START is already the evening date at every longitude, and an old END of 23:59:59Z keeps its date. Add a page test with date-only semesters.\n\n3. low - A start decided in the last second of END can be bound after END. indigo_agent_scheduler_exec.c:888 with indigo_agent_scheduler_accounting_props.c:1198. The start rule is judged at the time of the pass (idle->now), the run is bound with the later run_start = time(NULL). When END passes in between, the run starts after END without the rules of the next semester being checked: with no semester after END it is not bound and a successful run is silently not charged (no message); with a next semester it is charged there, also when the project has no hours left in it, and not at all when it has no allocation. Before this change a run had to end by END, at least a minute after the decision, so this was not reachable. The gap is one pass only: hooks and the validation of the task defaults end the pass and the task is selected again after them. In that pass are the plan (SCHEDULER.md: at most 39 ms measured on a desktop, about 0.5 s estimated on a Raspberry Pi 4) and now and then the hourly sky refresh, so it needs a decision within that time before END. The effect was shown with a delay of 1.1 s injected before run_start in a private copy: the run started 1 s after END, succeeded, was not charged and no message said so. Correction: bind the run to the semester the decision was made in, or judge the start rule again at run_start and leave the start to the next pass.\n\n4. low - indigo_drivers/agent_scheduler/doc/SCHEDULER_COMPARISON.md:231 still states the removed rule: \"A task starts only while a semester is current, its project has time left in it and the run ends before the semester does\". It is now wrong. It is the only leftover found in the documentation, the code comments and the page.\n",
+        "coverage": "Whole diff read, with the surrounding planner, selection, pass, accounting and page code. Relied on the recorded unit check and the recorded 445/445 integration run. Own runs: page tests 78/78 (no count was recorded for this tree); agent and page date conversion compared for 15000 date and longitude pairs, no difference for the 12000 from 1970 on; temporary probes in a private copy for findings 1 and 3. Lean proofs, hardware, macOS and Windows not run.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "88cca11b31928fdd3b33136aa13e3a68c31d10d2",
+        "tree": "816cca0d78d633b3433f7ab60ca4aaf9de203770",
+        "at": "2027-01-01T00:12:53.452083Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck of the four findings of the previous round and of git diff 88cca11b3 HEAD; the unchanged part was reviewed in that round. Relied on the recorded whitespace and unit checks and on the recorded 447/447 integration run. Own run: page tests only, which the unit check does not include. macOS (the replaced library function with RTLD_NEXT and -ldl in the integration test) was judged by reading, not built; Windows, hardware and the Lean proofs were not run.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "6a9600fb6685782726bb5da09fd49c1a736ec702",
+        "tree": "b4ad715a49e322cffcd187787e18e1cd8ce58a1e",
+        "at": "2027-01-01T00:48:25.093355Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "040cd4e90c8a7abff9117804e8b914b3b18e3677",
+      "tree": "b4ad715a49e322cffcd187787e18e1cd8ce58a1e",
+      "base": "master",
+      "at": "2027-01-01T01:00:05.929282Z"
+    }
+  }
+}
