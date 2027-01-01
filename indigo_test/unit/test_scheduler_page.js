@@ -237,6 +237,80 @@ test('the task list is parsed by the header and grouped by state', () => {
 	assert.deepEqual(plain(f.js.schedulerTaskGroups()[0].tasks.map(task => task.id)), [ '3', '4', '7', '9', '12', '15', '16' ]);
 });
 
+test('the tasks are filtered by a part of the name or the beginning of the ID, a folded group hides its tasks unless a filter finds them', () => {
+	const f = fixture();
+	f.agent('AGENT_SCHEDULER_TASKS', {
+		HEADER: TASKS,
+		1: '#1 | Jellyfish Nebula | PLANNED | - | normal 50 | 0/1 | 0 | 1h00 set | 2026-11-20T22:44:00Z | - | radec | -',
+		10: '#10 | M 64 | UNPLANNED | unplanned | normal 50 | 0/1 | 0 | 1h00 set | - | - | radec | no time left tonight',
+		15: '#15 | Seagull nebula | UNPLANNED | unplanned | normal 50 | 0/1 | 0 | 1h00 set | - | - | radec | no time left tonight',
+		20: '#20 | M 1 | DONE | - | normal 50 | 1/1 | 0 | 1h00 set | - | - | radec | -'
+	});
+	const ids = () => plain([].concat(...f.js.schedulerTaskGroups().map(group => f.js.schedulerGroupTasks(group).map(task => task.id))));
+	const filter = text => { f.view.taskFilter = text; return ids(); };
+	assert.deepEqual(filter(' NEBULA '), [ '1', '15' ]);
+	assert.deepEqual(filter('#1'), [ '1', '10', '15' ]);
+	assert.deepEqual(filter('#1.'), [ '1' ]);
+	assert.deepEqual(filter('#5'), []);
+	assert.deepEqual(filter('#'), [ '1', '10', '15', '20' ]);
+	assert.deepEqual(filter('m 1'), [ '20' ]);
+	assert.deepEqual(filter('nothing'), []);
+	assert.deepEqual(plain(f.js.schedulerTaskGroups()), []);
+	assert.match(page, /taskFilter\.trim\(\) != '' \? 'No task matches the filter\.' : 'No tasks of the selected project\.'/);
+	// a folded group keeps its header with the count; the others stay as they are
+	filter('');
+	const unplanned = () => f.js.schedulerTaskGroups().find(group => group.title == 'Unplanned');
+	f.js.schedulerFold(unplanned());
+	assert.deepEqual(ids(), [ '1', '20' ]);
+	assert.equal(f.js.schedulerFolded(unplanned()), true);
+	assert.equal(unplanned().tasks.length, 2);
+	// a filter shows the tasks it finds in the folded group, and a header does not fold then
+	assert.deepEqual(filter('#10'), [ '10' ]);
+	assert.equal(f.js.schedulerFolded(unplanned()), false);
+	f.js.schedulerFold(unplanned());
+	assert.deepEqual(filter(''), [ '1', '20' ]);
+	// by ID there are no groups, so nothing is folded
+	f.js.schedulerSetOrder('id');
+	assert.deepEqual(ids(), [ '1', '10', '15', '20' ]);
+	f.js.schedulerSetOrder('state');
+	f.js.schedulerFold(unplanned());
+	assert.deepEqual(ids(), [ '1', '10', '15', '20' ]);
+	// by click, Enter and Space; while a filter is set the header is no button
+	assert.deepEqual([ '', ' ', 'neb' ].map(text => { f.view.taskFilter = text; return f.js.schedulerCanFold(); }), [ true, true, false ]);
+	assert.match(page, /<td [^>]*:role="window\.schedulerCanFold\(\) \? 'button' : null" :tabindex="window\.schedulerCanFold\(\) \? 0 : null" :aria-expanded="window\.schedulerCanFold\(\) \? !window\.schedulerFolded\(group\) : null" @click="window\.schedulerFold\(group\)" @keydown\.enter="window\.schedulerFold\(group\)" @keydown\.space\.prevent="window\.schedulerFold\(group\)"/);
+});
+
+test('the task buttons act on the selected task only while its row is shown', () => {
+	const f = fixture();
+	f.agent('AGENT_SCHEDULER_TASKS', {
+		HEADER: ACCOUNTING_TASKS,
+		3: '#3 | M31 | PLANNED | - | normal 50 | 0/1 | 0 | 1h00 set | 2026-11-20T22:44:00Z | - | radec | P1 | -',
+		5: '#5 | M42 | UNPLANNED | unplanned | normal 50 | 0/1 | 0 | 1h00 set | - | - | radec | P2 | -'
+	});
+	const shown = () => { const task = f.js.schedulerShownTask(); return task != null ? task.id : null; };
+	assert.equal(shown(), null);
+	f.view.selected = '5';
+	assert.equal(shown(), '5');
+	f.view.taskFilter = 'm31';
+	assert.equal(shown(), null);
+	f.js.schedulerConfirmDelete();
+	f.js.schedulerConfirmReset();
+	f.js.schedulerDuplicate();
+	assert.deepEqual([ f.modals.length, f.view.editor.open ], [ 0, false ]);
+	f.view.taskFilter = '';
+	f.view.taskProject = 'P1';
+	assert.equal(shown(), null);
+	f.view.taskProject = '';
+	f.js.schedulerFold({ title: 'Unplanned' });
+	assert.equal(shown(), null);
+	// the selection itself stays and is back with its row
+	f.js.schedulerFold({ title: 'Unplanned' });
+	assert.equal(shown(), '5');
+	const tasks = page.match(/<template v-if="window\.schedulerView\.tab == 'tasks'">[^]*?<template v-else-if="window\.schedulerView\.tab == 'plan'">/)[0];
+	assert.equal(tasks.match(/:disabled="window\.schedulerShownTask\(\) == null/g).length, 4);
+	assert.ok(tasks.indexOf('window.schedulerNew()') > tasks.indexOf('</table>'));
+});
+
 test('a task deferred by the project time accounting is held back, the PROJECT column of the accounting is read by the header', () => {
 	const f = fixture();
 	f.agent('AGENT_SCHEDULER_TASKS', {
@@ -288,10 +362,10 @@ test('a view of an agent before TARGET and TARGET_TYPE has neither, the tables s
 	// the night plan and the history table: the Target type and Target headers and their cells right before Reason, in the history after them the PROJECT and CHARGE columns of the accounting while the agent publishes them
 	assert.equal((page.match(/<th>Quality<\/th><th>Target type<\/th><th>Target<\/th><th>Reason<\/th>/g) || []).length, 1);
 	assert.equal((page.match(/<th>Quality<\/th><th>Target type<\/th><th>Target<\/th><th v-if="window\.schedulerHasColumn\('AGENT_SCHEDULER_HISTORY', 'PROJECT'\)">Project<\/th><th v-if="window\.schedulerHasColumn\('AGENT_SCHEDULER_HISTORY', 'CHARGE'\)">Charge<\/th><th>Reason<\/th>/g) || []).length, 1);
-	assert.equal((page.match(/\{\{row\.QUALITY\}\}<\/td>\s*<td>\{\{row\.TARGET_TYPE\}\}<\/td>\s*<td class="scheduler-nowrap">\{\{row\.TARGET\}\}<\/td>\s*(<td v-if="window\.schedulerHasColumn\('AGENT_SCHEDULER_HISTORY', 'PROJECT'\)"[^>]*>\{\{row\.PROJECT\}\}<\/td>\s*<td v-if="window\.schedulerHasColumn\('AGENT_SCHEDULER_HISTORY', 'CHARGE'\)"[^>]*>\{\{row\.CHARGE\}\}<\/td>\s*)?<td>\{\{row\.REASON\}\}<\/td>/g) || []).length, 2);
+	assert.equal((page.match(/\{\{row\.QUALITY\}\}<\/td>\s*<td>\{\{row\.TARGET_TYPE\}\}<\/td>\s*<td class="scheduler-nowrap">\{\{row\.TARGET\}\}<\/td>\s*(<td v-if="window\.schedulerHasColumn\('AGENT_SCHEDULER_HISTORY', 'PROJECT'\)"[^>]*>\{\{row\.PROJECT\}\}<\/td>\s*<td v-if="window\.schedulerHasColumn\('AGENT_SCHEDULER_HISTORY', 'CHARGE'\)"[^>]*>\{\{row\.CHARGE\}\}<\/td>\s*)?<td class="scheduler-reason" :title="row\.REASON">\{\{row\.REASON\}\}<\/td>/g) || []).length, 2);
 	// the task list: a Target type header and a TARGET_TYPE cell right before Reason, between them the PROJECT column while the agent publishes it
 	assert.equal((page.match(/<th>Last<\/th><th>Target type<\/th><th v-if="window\.schedulerHasColumn\('AGENT_SCHEDULER_TASKS', 'PROJECT'\)">Project<\/th><th>Reason<\/th>/g) || []).length, 1);
-	assert.equal((page.match(/\{\{task\.LAST\}\}<\/td>\s*<td>\{\{task\.TARGET_TYPE\}\}<\/td>\s*<td v-if="window\.schedulerHasColumn\('AGENT_SCHEDULER_TASKS', 'PROJECT'\)"[^\n]*<\/td>\s*<td>\{\{task\.REASON\}\}<\/td>/g) || []).length, 1);
+	assert.equal((page.match(/\{\{task\.LAST\}\}<\/td>\s*<td>\{\{task\.TARGET_TYPE\}\}<\/td>\s*<td v-if="window\.schedulerHasColumn\('AGENT_SCHEDULER_TASKS', 'PROJECT'\)"[^\n]*<\/td>\s*<td class="scheduler-reason" :title="task\.REASON">\{\{task\.REASON\}\}<\/td>/g) || []).length, 1);
 	// a row that spans a table spans all its columns: a fixed span counts the headers, a computed one the columns the table shows
 	for (const table of page.match(/<table class="table table-sm[^]*?<\/table>/g).filter(table => table.includes('TARGET_TYPE'))) {
 		const columns = table.match(/<th>/g).length;
@@ -1437,7 +1511,6 @@ test('the projects table is read by its header, with the totals of the Current v
 	f.view.projectFilter = 'comet';
 	assert.deepEqual(plain(f.js.schedulerAllocationTotal()), { '2020B': '8h00', '2021A': '10h00', '2099A': '0h00' });
 	assert.equal(f.js.schedulerCurrentTotal().HOURS, '10h00');
-	assert.equal(f.js.schedulerExhausted(), 1);
 	// a pending draft does not change the totals: they use the values of the agent
 	f.view.projectFilter = '';
 	f.js.schedulerCellCommit(f.js.schedulerFindProject('M31-deep'), '2021A', '25');
@@ -1524,24 +1597,22 @@ test('the semesters come from their properties in START order, named by the labe
 test('the semester bar and the side panel follow AGENT_SCHEDULER_CURRENT_SEMESTER and its state', () => {
 	const f = fixture();
 	sample(f);
-	const bar = () => { const value = f.js.schedulerSemesterBar(); return [ value.name, value.light, value.span, value.left, value.next, value.detail, value.alert ]; };
-	assert.deepEqual(bar(), [ '2021A', 'ok-state', '2021-01-01 00:00 – 2098-12-31 23:59 UTC', '10d 10h left', 'next: 2099A from 2099-01-01 00:00 UTC', 'ends 2098-12-31 23:59 UTC · next 2099A', false ]);
+	const bar = () => { const value = f.js.schedulerSemesterBar(); return [ value.name, value.light, value.span, value.left, value.next, value.alert ]; };
+	const line = () => { const value = f.js.schedulerSemesterLine(); return [ value.text, value.title, value.alert ]; };
+	assert.deepEqual(bar(), [ '2021A', 'ok-state', '2021-01-01 00:00 – 2098-12-31 23:59 UTC', '10d 10h left', 'next: 2099A from 2099-01-01 00:00 UTC', false ]);
+	assert.deepEqual(line(), [ 'Semester 2021A, 10d 10h left', "'2021A' 2021-01-01 00:00 – 2098-12-31 23:59 UTC, 10d 10h left; next: 2099A from 2099-01-01 00:00 UTC", false ]);
 	current(f, { NAME: '2099A', START: '2099-01-01T00:00:00Z', END: '', LEFT: 'open', NEXT: '' }, 'Ok', false);
-	assert.deepEqual(bar(), [ '2099A', 'ok-state', 'from 2099-01-01 00:00 UTC', 'open', '', 'from 2099-01-01 00:00 UTC, no end', false ]);
+	assert.deepEqual(bar(), [ '2099A', 'ok-state', 'from 2099-01-01 00:00 UTC', 'open', '', false ]);
+	assert.equal(line()[0], 'Semester 2099A, open');
 	current(f, { NEXT: '2099A' }, 'Alert', false);
-	assert.deepEqual(bar(), [ 'none', 'alert-state', '', 'no current semester', 'next: 2099A from 2099-01-01 00:00 UTC', 'next: 2099A from 2099-01-01 00:00 UTC', true ]);
+	assert.deepEqual(bar(), [ 'none', 'alert-state', '', 'no current semester', 'next: 2099A from 2099-01-01 00:00 UTC', true ]);
+	assert.deepEqual(line(), [ 'No current semester', 'no current semester; next: 2099A from 2099-01-01 00:00 UTC', true ]);
 	// accounting off: the same values, the badge Idle
 	current(f, { NAME: '2021A', START: '2021-01-01T00:00:00Z', END: '2098-12-31T23:59:59Z', LEFT: '10d 10h', NEXT: '2099A' }, 'Idle', false);
 	assert.equal(f.js.schedulerSemesterBar().light, 'idle-state');
-	// the side panel block only while the accounting is on, the tile opens the Projects tab and an open editor stays open
-	assert.match(page, /<template v-if="window\.schedulerAccountingOn\(\)">\s*<template v-for="bar in \[ window\.schedulerSemesterBar\(\) \]" :key="'semester'">\s*<div class="scheduler-heading">\s*Semester/);
-	f.js.schedulerNew();
-	f.view.projectView = 'allocations';
-	f.js.schedulerShowProjects();
-	assert.equal(f.view.tab, 'projects');
-	assert.equal(f.view.projectView, 'current');
-	assert.equal(f.view.editor.open, true);
-	assert.match(page, /role="button" tabindex="0"[^>]*@click="window\.schedulerShowProjects\(\)" @keydown\.enter="window\.schedulerShowProjects\(\)"/);
+	// the line beside the title of the chart only while the accounting is on, in the alert colour without a current semester
+	assert.match(page, /Tonight <span[^>]*>\(UTC\)<\/span><\/div>\s*<template v-if="window\.schedulerAccountingOn\(\)">\s*<div v-for="line in \[ window\.schedulerSemesterLine\(\) \]" :key="'semester'" class="small text-truncate" :class="line\.alert \? 'scheduler-negative' : 'scheduler-muted'" :title="line\.title">\{\{line\.text\}\}<\/div>/);
+	assert.doesNotMatch(page, /projects exhausted/);
 });
 
 test('an hours cell sends its item alone, keeps the draft until the answer, and marks a refusal', () => {
@@ -2214,7 +2285,7 @@ test('the sub-tab starts in Current semester, is stored, and a project link open
 	assert.match(page, /<button type="button" class="btn btn-sm idle-state ms-auto" :disabled="!window\.schedulerCanEndNow\(\)"/);
 });
 
-test('the use bar is Used of Hours with Planned in pale yellow-green up to Hours, red with the tip over 100 %', () => {
+test('the use bar is Used of Hours with Planned in orange up to Hours, red with the tip over 100 %', () => {
 	const bar = (hours, used, planned) => plain(js.schedulerProjectBar({ hours, used, planned }));
 	assert.deepEqual(bar(1200, 750, 90), { used: 62.5, planned: 7.5, over: false, tip: 'used 12h30 + planned 1h30 of 20h00' });
 	// the plan is cut at Hours
@@ -2227,7 +2298,23 @@ test('the use bar is Used of Hours with Planned in pale yellow-green up to Hours
 	assert.equal(js.schedulerProjectUse({ hours: 600, used: 300 }), 0.5);
 	assert.match(page, /<div class="scheduler-use" role="img" :aria-label="row\.bar\.tip" :title="row\.bar\.tip">\s*<div class="scheduler-use-quota">\s*<div class="scheduler-use-used" :class="\{ 'scheduler-use-red': row\.bar\.over \}" :style="\{ width: row\.bar\.used \+ '%' \}"><\/div>\s*<div class="scheduler-use-planned" :style="\{ width: row\.bar\.planned \+ '%' \}"><\/div>\s*<\/div>\s*<div v-if="row\.bar\.over" class="scheduler-use-over">!<\/div>/);
 	assert.match(page, /\.scheduler-use-used\.scheduler-use-red \{\s*background-color: var\(--scheduler-failed\);/);
-	assert.match(page, /\.scheduler-use-planned \{\s*background-color: #dce775;\s*\}/);
+	assert.match(page, /\.scheduler-use-used \{\s*background-color: #5cb85c;\s*\}/);
+	assert.match(page, /\.scheduler-use-planned \{\s*background-color: #f0ad4e;\s*\}/);
+});
+
+test('the Current table has Tasks before Hours in the header, the rows and the total', () => {
+	const table = page.match(/<table v-for="current in \[ window\.schedulerCurrentSemesterEntry\(\) \]"[^]*?<\/table>/)[0];
+	assert.deepEqual([ ...table.matchAll(/<th[^>]*>([^<]*)<\/th>/g) ].map(match => match[1]), [ 'Project', 'Title', 'Tasks', 'Hours', 'Used', 'Planned', 'Remaining', 'Use', 'State' ]);
+	assert.match(table, /\{\{row\.TASKS\}\}<\/td>\s*<td v-for="cell in \[ window\.schedulerCell\(row, current\.name\) \]"/);
+	assert.match(table, /\{\{total\.TASKS\}\}<\/td>\s*<td[^>]*>\{\{total\.HOURS\}\}<\/td>/);
+});
+
+test('the side panel shows the status, the process buttons, the progress with its text in the bars, the counters and the chart', () => {
+	const marks = [ 'window.schedulerStatus()', 'window.schedulerStart()', 'window.schedulerConfirmAbort()', 'window.schedulerProgress()', 'window.schedulerExposure()', 'window.schedulerTiles()', "window.schedulerChart('panel')" ].map(mark => page.indexOf(mark));
+	assert.match(page, /\n\t*\[data-theme="dark"\] \.scheduler-text-color \.form-control::placeholder \{/);
+	assert.ok(marks.every((mark, index) => mark > (index > 0 ? marks[index - 1] : 0)), String(marks));
+	assert.match(page, /<span class="badge scheduler-badge text-truncate" :class="window\.schedulerStateLight\(\)"/);
+	assert.match(page, /<div class="progress-bar" :style="\{ width: bar\.percent \+ '%' \}"><\/div>\s*<div class="scheduler-progress-text text-truncate">\{\{bar\.text\}\}<\/div>/);
 });
 
 test('the progress bars have no width transition, a finished exposure, batch or task empties its bar at once', () => {
