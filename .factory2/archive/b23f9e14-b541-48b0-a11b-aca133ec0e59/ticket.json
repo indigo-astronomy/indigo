@@ -1,0 +1,1029 @@
+{
+  "schema_version": 1,
+  "ticket_id": "b23f9e14-b541-48b0-a11b-aca133ec0e59",
+  "revision": 55,
+  "title": "indigo_agent_scheduler: show the missed cadence windows in the REASON column of a finished series",
+  "description": "Owner decision Q9 of the cadence review (2027-01-02). The RUNS column of AGENT_SCHEDULER_TASKS stays the count of successful runs (for example 2/3). Today the REASON column shows 'next window <window>, k missed' only while a window is pending (scheduler_task_row() in indigo_agent_scheduler_select.c); once the series ends (DONE after missed continue, FAILED after missed fail or after failures) the reason is empty, so the list shows DONE 2/3 without explanation. Keep the note for a finished series too: REASON 'k missed' (for example '1 missed') for a task with a cadence in a terminal state whose series missed k > 0 windows, unless another reason takes precedence as today. Check that cadence_missed survives to the terminal state and across a restart (STATUS persistence), and is cleared by RESET and by missed restart as today. Update doc/SCHEDULER.md (task list REASON, Cadence section) and INDIGO_SCHEDULER_GUIDE.md where the reason column is described, the web page only if it filters the reason of finished tasks, unit tests in test_agent_scheduler_select and, if cheap, the integration test. Bump DRIVER_VERSION. Work is based on branch cadence (target_branch override).",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2027-01-02T09:48:52.149651Z",
+  "status": "closed",
+  "branch": "ticket/b23f9e14-b541-48b0-a11b-aca133ec0e59",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "cadence"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "9421fece-eb0e-49ad-8d91-483559a7315b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2027-01-02T09:49:07.109237Z",
+          "last_activity_at": "2027-01-02T11:14:16.769816Z",
+          "ended_at": "2027-01-02T11:14:16.769816Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 5109660.579,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ae749699-8f6f-46a3-8bb8-e6c14767de69",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2027-01-02T11:17:00.350289Z",
+          "last_activity_at": "2027-01-02T11:46:03.159192Z",
+          "ended_at": "2027-01-02T11:46:03.159192Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1742808.903,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-02T09:49:07.109237Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/b23f9e14-b541-48b0-a11b-aca133ec0e59"
+        },
+        {
+          "at": "2027-01-02T11:14:16.769816Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2027-01-02T11:17:00.350289Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2027-01-02T11:46:03.159192Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 6852469.482,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "9f61a679-b515-4862-922b-68f355720873",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "94cad75d-bea8-477e-862e-bc4cd9bc86a4",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2027-01-02T11:14:16.769849Z",
+          "last_activity_at": "2027-01-02T11:17:00.350206Z",
+          "ended_at": "2027-01-02T11:17:00.350206Z",
+          "outcome": {
+            "summary": "Code correct: missed fail increments cadence_missed after run/done are captured in task_missed() (indigo_agent_scheduler_task.c:407,424), so the MISSED history row and message run numbers are unchanged (unit test asserts missed_run=2); apply_status() restores missed for finished tasks and keeps the window only for unfinished ones; reset, missed restart and a header edit without cadence still clear it; DRIVER_VERSION 0x03000074 -> 0x03000075; web page does not filter REASON. Unit tests task/select rerun: all pass. One doc/code mismatch to fix: indigo_drivers/agent_scheduler/doc/SCHEDULER.md:495 says 'a disabled task, a task with a script error and a hook show -' and then that a finished series shows '<k> missed', but scheduler_task_row() (indigo_agent_scheduler_select.c:573-589) returns an empty reason for a disabled or script-error task and then fills the cadence note, so a disabled (or script-error) task shows 'next window ...' / '<k> missed' - the new in-process test even asserts FLAGS~disabled with REASON~next window (test_agent_scheduler.c:5998). State in SCHEDULER.md (and the guide if it repeats the rule) that the cadence notes are shown also for a disabled task and a task with a script error, or change the code so they show '-'; the doc fix matches the tested behaviour. Minor, no change required: the e2e case (run_scheduler_simulators.py cadence_series) relies on Blocker being uploaded and estimated before Cadence run 1 ends (every 0 opens window 2 at once); a very short run 1 could let run 2 start first and fail the case with an explicit timeout, not a false pass; margins of the 4-minute in-process case (window 2 missed ~120 s after run 1 within 150 s, window 3 ~120 s later within 180 s, case timeout 480 s) are adequate.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 163580.357,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a8f6816e-ce54-4cd1-ab7f-bb5f2801490b",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2027-01-02T11:46:03.159203Z",
+          "last_activity_at": "2027-01-02T11:46:03.159226Z",
+          "ended_at": "2027-01-02T11:46:03.159226Z",
+          "outcome": {
+            "summary": "Re-review of 72e463e39: checked the SCHEDULER.md:495 fix and the cadence_series e2e change by reading; the task and select unit tests were rerun in the first round; integration and simulator suites not rerun by the reviewer (implementer reports 432/432 and 15/15).",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.023,
+          "tokens": null
+        },
+        {
+          "attempt_id": "e7520fff-0500-4fd7-bbeb-b0d1de3c5fdd",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2027-01-02T13:44:46.304600Z",
+          "last_activity_at": "2027-01-02T13:44:46.304626Z",
+          "ended_at": "2027-01-02T13:44:46.304626Z",
+          "outcome": {
+            "summary": "Third review of 8b4794123 (diff 72e463e39..HEAD): code and docs read, select.c compiled by hand; unit, integration and e2e suites not rerun by the reviewer (coordinator reports flow check 1141 PASS, integration 432/432, simulators 15/15, two servers 10/10).",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.026,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-02T11:14:16.769849Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-02T11:17:00.350206Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Code correct: missed fail increments cadence_missed after run/done are captured in task_missed() (indigo_agent_scheduler_task.c:407,424), so the MISSED history row and message run numbers are unchanged (unit test asserts missed_run=2); apply_status() restores missed for finished tasks and keeps the window only for unfinished ones; reset, missed restart and a header edit without cadence still clear it; DRIVER_VERSION 0x03000074 -> 0x03000075; web page does not filter REASON. Unit tests task/select rerun: all pass. One doc/code mismatch to fix: indigo_drivers/agent_scheduler/doc/SCHEDULER.md:495 says 'a disabled task, a task with a script error and a hook show -' and then that a finished series shows '<k> missed', but scheduler_task_row() (indigo_agent_scheduler_select.c:573-589) returns an empty reason for a disabled or script-error task and then fills the cadence note, so a disabled (or script-error) task shows 'next window ...' / '<k> missed' - the new in-process test even asserts FLAGS~disabled with REASON~next window (test_agent_scheduler.c:5998). State in SCHEDULER.md (and the guide if it repeats the rule) that the cadence notes are shown also for a disabled task and a task with a script error, or change the code so they show '-'; the doc fix matches the tested behaviour. Minor, no change required: the e2e case (run_scheduler_simulators.py cadence_series) relies on Blocker being uploaded and estimated before Cadence run 1 ends (every 0 opens window 2 at once); a very short run 1 could let run 2 start first and fail the case with an explicit timeout, not a false pass; margins of the 4-minute in-process case (window 2 missed ~120 s after run 1 within 150 s, window 3 ~120 s later within 180 s, case timeout 480 s) are adequate."
+        },
+        {
+          "at": "2027-01-02T11:46:03.159203Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-02T11:46:03.159226Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of 72e463e39: checked the SCHEDULER.md:495 fix and the cadence_series e2e change by reading; the task and select unit tests were rerun in the first round; integration and simulator suites not rerun by the reviewer (implementer reports 432/432 and 15/15)."
+        },
+        {
+          "at": "2027-01-02T13:44:46.304600Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-02T13:44:46.304626Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Third review of 8b4794123 (diff 72e463e39..HEAD): code and docs read, select.c compiled by hand; unit, integration and e2e suites not rerun by the reviewer (coordinator reports flow check 1141 PASS, integration 432/432, simulators 15/15, two servers 10/10)."
+        }
+      ],
+      "result": {
+        "summary": "Third review of 8b4794123 (diff 72e463e39..HEAD): code and docs read, select.c compiled by hand; unit, integration and e2e suites not rerun by the reviewer (coordinator reports flow check 1141 PASS, integration 432/432, simulators 15/15, two servers 10/10).",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 163580.406,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "94ef30bc-dad7-4efb-9104-bc19bf800b10",
+      "event": "ticket/created",
+      "at": "2027-01-02T09:48:52.150453Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "329985d8-983f-4309-9e06-a7b1c9928487",
+      "event": "ticket/confirmed",
+      "at": "2027-01-02T09:48:57.383273Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "696b5db6-bcf3-4f29-9979-7569cb94ca15",
+      "event": "task/progress",
+      "at": "2027-01-02T09:49:07.109335Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Implementation started on branch ticket/b23f9e14-b541-48b0-a11b-aca133ec0e59"
+    },
+    {
+      "event_id": "4d685713-d232-4ec3-8061-da02ee21bf1a",
+      "event": "ticket/started",
+      "at": "2027-01-02T09:49:07.110129Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/b23f9e14-b541-48b0-a11b-aca133ec0e59",
+      "base": "cadence"
+    },
+    {
+      "event_id": "653c6001-689c-4468-b298-164122f13fac",
+      "event": "task/progress",
+      "at": "2027-01-02T09:49:35.482007Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Implementer launched",
+      "attempt_id": "9421fece-eb0e-49ad-8d91-483559a7315b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "284be67d-dcbb-4095-a4db-3fac053ecf14",
+      "event": "task/progress",
+      "at": "2027-01-02T09:51:46.553798Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Running the scheduler unit tests"
+    },
+    {
+      "event_id": "fd0b85c0-5aa1-4f6e-9e84-f11fbec92fd1",
+      "event": "task/progress",
+      "at": "2027-01-02T09:51:53.218579Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "73b08f69-254c-4500-849d-04696fff2db5",
+      "event": "task/progress",
+      "at": "2027-01-02T09:51:53.288221Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "57a239d0-eaf5-4e41-bcf1-9a5872716b14",
+      "event": "task/progress",
+      "at": "2027-01-02T09:51:53.293440Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "eecfa20a-cced-43de-88ad-aa316c655c0d",
+      "event": "ticket/note",
+      "at": "2027-01-02T09:52:56.453779Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner 2027-01-02: when the change is finished, rerun all scheduler tests including end-to-end ones, add missing tests especially for corner cases of the cadence feature, and propose a commit only when they all pass.",
+      "tokens": null
+    },
+    {
+      "event_id": "df313edf-b0a2-4dcc-90f1-97214c36d203",
+      "event": "task/progress",
+      "at": "2027-01-02T09:54:36.426843Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Check unit failed: exit code 2"
+    },
+    {
+      "event_id": "da8997db-dc9e-492e-96c4-babd4913c921",
+      "event": "check/failed",
+      "at": "2027-01-02T09:54:36.432115Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "fa364aebd89c92f0c6175d89bf6d1a5e338e3b62",
+      "checks": "whitespace passed, unit FAILED"
+    },
+    {
+      "event_id": "1dfe0f70-c697-4337-a053-25e3a829e2af",
+      "event": "task/progress",
+      "at": "2027-01-02T09:55:02.571743Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "9f03915b-8f86-4f6b-ba66-f7f8d8a72ea2",
+      "event": "task/progress",
+      "at": "2027-01-02T09:55:02.641390Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c772cbb4-e0e0-4427-88bb-a8caaf796ba3",
+      "event": "task/progress",
+      "at": "2027-01-02T09:55:02.646882Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "8e67c46d-52e5-499a-891b-975902947782",
+      "event": "task/progress",
+      "at": "2027-01-02T10:02:09.934024Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "632ee0b7-91e3-4be3-82e6-b9ce9b482056",
+      "event": "check/passed",
+      "at": "2027-01-02T10:02:09.939650Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "8377bab86dba8b555c2a51e3207e5b5f930ae4cf",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "08c8e8d2-3594-401a-b468-9aa5f14ca50a",
+      "event": "task/progress",
+      "at": "2027-01-02T10:04:21.251459Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Running make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "e1aad3f7-0981-4b68-9555-d95d70b5288f",
+      "event": "task/progress",
+      "at": "2027-01-02T10:17:52.710904Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "test-agent-scheduler: 431 run, 431 passed; flow check passed"
+    },
+    {
+      "event_id": "b04df8d7-d846-42c8-b144-e4f1b7b6278a",
+      "event": "task/progress",
+      "at": "2027-01-02T10:18:35.444930Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Phase 2: surveying cadence test gaps"
+    },
+    {
+      "event_id": "3b92f650-4408-4e71-be79-2d210dfbf3e5",
+      "event": "task/progress",
+      "at": "2027-01-02T10:21:35.307633Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Running the new in-process cadence test alone"
+    },
+    {
+      "event_id": "d0eeb7ce-8c72-466d-8a1c-dcdd0021273d",
+      "event": "task/progress",
+      "at": "2027-01-02T10:38:35.043748Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Running the new simulators e2e cadence case alone (private server)"
+    },
+    {
+      "event_id": "a210a63c-03c0-4f05-a849-1eb042e15260",
+      "event": "ticket/note",
+      "at": "2027-01-02T10:45:23.112877Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Phase 2 question (hooks and a series, gap 10): a hook (for example NIGHT_START, IDLE or a RESUME hook) that runs at the latest start of a pending cadence window makes the series miss it; the hold of a pending window (indigo_scheduler_run_interrupted) applies to task runs only, and SCHEDULER.md does not say whether hooks should respect a pending window. Behaviour left as it is, no test added; owner to decide whether hooks should be held back or the doc should state that they are not.",
+      "tokens": null
+    },
+    {
+      "event_id": "64e6afb1-a5d8-44b4-88ad-2c9ce6c6f7a6",
+      "event": "ticket/note",
+      "at": "2027-01-02T10:45:23.232536Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Phase 2 observation (no change): an UNPLANNED series whose pending window lies inside the plan but is taken by other planned runs shows the plan reason 'no time left tonight' instead of 'next window <w>, k missed', because the unplanned reason takes precedence over the window note (scheduler_task_row) and publish.c replaces it with a window text only when the window lies after the plan or has no start. Seen in the e2e case before its durations were fixed. Owner may want the window note or the missed count appended there too.",
+      "tokens": null
+    },
+    {
+      "event_id": "99b70d27-cd9a-4063-aeff-f9f80962f30d",
+      "event": "ticket/note",
+      "at": "2027-01-02T10:45:23.353186Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Phase 2 test notes: run labels (SCHTASK/SCHRUN) are set only while the Imager Agent has its camera (documented in SCHEDULER.md); the new e2e cadence case selects the camera itself so it also passes when run alone. Project accounting deferral at run time (gap 9) has no dedicated test: the window is missed by scheduler_task_tick() in update_task_states(), which does not consult the selection, so a deferred task misses it as the disabled task in the new tests does.",
+      "tokens": null
+    },
+    {
+      "event_id": "94fef07e-97ab-4be4-8f47-228155f3e3bf",
+      "event": "task/progress",
+      "at": "2027-01-02T10:45:28.999269Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Phase 2: flow check"
+    },
+    {
+      "event_id": "90421819-0b78-4187-9ff9-338d8fb7d14f",
+      "event": "task/progress",
+      "at": "2027-01-02T10:45:29.293998Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "812de903-dfa3-4437-959e-cb1d27143f64",
+      "event": "task/progress",
+      "at": "2027-01-02T10:45:29.364395Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b5d4179b-ffc6-4ca2-a34b-e2f0c47a1acc",
+      "event": "task/progress",
+      "at": "2027-01-02T10:45:29.370071Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "6860c23a-e389-49a3-a2bf-04ea8cd44324",
+      "event": "task/progress",
+      "at": "2027-01-02T10:45:33.764195Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Running the scheduler page tests"
+    },
+    {
+      "event_id": "3de922f7-5bae-45f8-b52d-6a4df8202c45",
+      "event": "task/progress",
+      "at": "2027-01-02T10:52:34.856002Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "8637f3a5-ad78-4ba3-8965-2be2fe78b34c",
+      "event": "check/passed",
+      "at": "2027-01-02T10:52:34.863581Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "77db1970b0ce2d9698914a303699c5697ca973f7",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "30a96ce2-fb75-42f1-b4aa-63d29bf6f978",
+      "event": "task/progress",
+      "at": "2027-01-02T10:52:47.246279Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Running test-agent-scheduler, planner-exclusion, simulators and two-servers suites"
+    },
+    {
+      "event_id": "0ee720fa-99d7-4d2c-b00d-c1ae6ead793c",
+      "event": "task/progress",
+      "at": "2027-01-02T11:13:42.498949Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Phase 2 done: 432/432 scheduler, exclusion pass, simulators 15/15, two servers 10/10, page 89/89"
+    },
+    {
+      "event_id": "ea5e1377-cf41-4293-8fb5-6648a5e6e454",
+      "event": "task/progress",
+      "at": "2027-01-02T11:14:16.769911Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9f61a679-b515-4862-922b-68f355720873",
+      "text": "Review started"
+    },
+    {
+      "event_id": "1b31d136-63a5-4b30-8daf-0bf158a3f6d9",
+      "event": "review/started",
+      "at": "2027-01-02T11:14:16.770503Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "e52fef99-b971-4f0d-aa67-641a3c8ab7c7",
+      "event": "task/progress",
+      "at": "2027-01-02T11:14:31.385835Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9f61a679-b515-4862-922b-68f355720873",
+      "text": "Reviewer launched",
+      "attempt_id": "94cad75d-bea8-477e-862e-bc4cd9bc86a4",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "378692f4-285c-4e78-9e63-ce40fe983572",
+      "event": "task/progress",
+      "at": "2027-01-02T11:16:11.076649Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9f61a679-b515-4862-922b-68f355720873",
+      "text": "Reviewer: rebuilding the scheduler and running the task and select unit tests"
+    },
+    {
+      "event_id": "b7e2a90d-c5a6-454e-8f67-3a232bd17456",
+      "event": "task/progress",
+      "at": "2027-01-02T11:17:00.350280Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9f61a679-b515-4862-922b-68f355720873",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "2f764372-deff-4f32-8b9b-20065365453a",
+      "event": "task/progress",
+      "at": "2027-01-02T11:17:00.350317Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "3bfd1454-8058-4f3a-a939-d1ca1f999973",
+      "event": "review/changes_requested",
+      "at": "2027-01-02T11:17:00.351001Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9f61a679-b515-4862-922b-68f355720873",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "77db1970b0ce2d9698914a303699c5697ca973f7",
+      "returned": 0
+    },
+    {
+      "event_id": "4a561d69-e935-4ab3-94da-6062ec376c10",
+      "event": "task/progress",
+      "at": "2027-01-02T11:18:04.924915Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Review fix: REASON rule in SCHEDULER.md, e2e race closed; rerunning flow check, scheduler suite, simulators"
+    },
+    {
+      "event_id": "e931aeb5-6374-4ca4-a219-8eeea8ac6fca",
+      "event": "task/progress",
+      "at": "2027-01-02T11:18:05.185092Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "654dce4e-e2ee-46d7-abcd-b9da31db1fda",
+      "event": "task/progress",
+      "at": "2027-01-02T11:18:05.255890Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "8283fab6-e264-49c2-94cf-73ea7b075063",
+      "event": "task/progress",
+      "at": "2027-01-02T11:18:05.261726Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "284bf281-82bf-42d2-ab41-c65ef5d557ac",
+      "event": "task/progress",
+      "at": "2027-01-02T11:25:09.634484Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "2768bd2c-7867-4813-9889-f01194d642f6",
+      "event": "check/passed",
+      "at": "2027-01-02T11:25:09.640842Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "72e463e3992070a1cbaf768914b19f988a165379",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "46a1ab5b-f019-44c1-8de6-0df47899a23d",
+      "event": "task/progress",
+      "at": "2027-01-02T11:45:24.378186Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5fe44297-bd25-4c0b-8587-688369587a11",
+      "text": "Review fix verified: flow check pass (1141 unit), scheduler 432/432, simulators 15/15"
+    },
+    {
+      "event_id": "f16d9017-1e96-463f-8b25-c5c5f9bd7f38",
+      "event": "task/progress",
+      "at": "2027-01-02T11:46:03.159287Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9f61a679-b515-4862-922b-68f355720873",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "ce91ff29-f3bc-4b2f-b832-9dd164b6db5a",
+      "event": "review/passed",
+      "at": "2027-01-02T11:46:03.160039Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9f61a679-b515-4862-922b-68f355720873",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "72e463e3992070a1cbaf768914b19f988a165379",
+      "returned": 0
+    },
+    {
+      "event_id": "b937c353-ff66-48a1-92ed-57a9103f311c",
+      "event": "ticket/note",
+      "at": "2027-01-02T13:07:25.364960Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner 2027-01-02: (1) hooks are mostly safety tasks and may take over even an urgent task, so a hook may make a series miss its window - by design. (2) an unplanned series keeps the plan's reason (for example 'no time left tonight'): better to tell the user why it cannot fit. (3) windows missed while disabled, stopped or paused: by design.",
+      "tokens": null
+    },
+    {
+      "event_id": "8fdade60-c0ae-4925-90b1-74869b2f7cfb",
+      "event": "task/progress",
+      "at": "2027-01-02T13:14:25.429816Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c9991b1a-b08e-430b-b75f-125bc502415c",
+      "event": "task/progress",
+      "at": "2027-01-02T13:14:25.501683Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9d7bd591-4226-4500-b8a7-3a457b92330e",
+      "event": "task/progress",
+      "at": "2027-01-02T13:14:25.508490Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "b748338d-412e-482b-b616-ad1dc1a7ad80",
+      "event": "task/progress",
+      "at": "2027-01-02T13:22:22.690370Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "d10c1d44-57cd-4054-b745-80fa56def1dc",
+      "event": "check/passed",
+      "at": "2027-01-02T13:22:22.698932Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "8b4794123a0bb644db0b33cdcab6f38dfa177b72",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "6f6f00ef-3400-45c6-85a6-a2f83a0fe955",
+      "event": "task/progress",
+      "at": "2027-01-02T13:22:28.876079Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Coordinator: REASON keeps the missed count after another reason; running integration and simulators end-to-end"
+    },
+    {
+      "event_id": "5c657dfa-c448-4abe-9b35-6c1041f6415a",
+      "event": "task/progress",
+      "at": "2027-01-02T13:44:46.304691Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9f61a679-b515-4862-922b-68f355720873",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "4e274033-6a8d-434c-9929-9f54f4ec7965",
+      "event": "review/passed",
+      "at": "2027-01-02T13:44:46.305468Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9f61a679-b515-4862-922b-68f355720873",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "8b4794123a0bb644db0b33cdcab6f38dfa177b72",
+      "returned": 0
+    },
+    {
+      "event_id": "4ce56687-34bc-4f7b-983d-cd7c46c883c9",
+      "event": "ticket/closed",
+      "at": "2027-01-02T14:03:58.596815Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2027-01-02T14:03:58.596763Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "cf3280e890ed7794e3e15c59c369eb4e46e41804"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "cadence",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "fa364aebd89c92f0c6175d89bf6d1a5e338e3b62",
+        "tree": "b39cbe6c7c2622ceb42883d3b5989e045c9b37c4",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-02T09:51:53.287499Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/b23f9e14-b541-48b0-a11b-aca133ec0e59/b39cbe6c7c26-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "fa364aebd89c92f0c6175d89bf6d1a5e338e3b62",
+        "tree": "b39cbe6c7c2622ceb42883d3b5989e045c9b37c4",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2027-01-02T09:54:36.426081Z",
+        "duration_s": 163.1,
+        "log": "/tmp/factory-flow/b23f9e14-b541-48b0-a11b-aca133ec0e59/b39cbe6c7c26-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "8377bab86dba8b555c2a51e3207e5b5f930ae4cf",
+        "tree": "eb7810ddc28aa6f8d436f4da5e121e311cb72a6c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-02T09:55:02.640643Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/b23f9e14-b541-48b0-a11b-aca133ec0e59/eb7810ddc28a-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "8377bab86dba8b555c2a51e3207e5b5f930ae4cf",
+        "tree": "eb7810ddc28aa6f8d436f4da5e121e311cb72a6c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-02T10:02:09.933235Z",
+        "duration_s": 427.3,
+        "log": "/tmp/factory-flow/b23f9e14-b541-48b0-a11b-aca133ec0e59/eb7810ddc28a-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "77db1970b0ce2d9698914a303699c5697ca973f7",
+        "tree": "697062a782b3dbc58c9006b7aa3e1d277af18e16",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-02T10:45:29.363494Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/b23f9e14-b541-48b0-a11b-aca133ec0e59/697062a782b3-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "77db1970b0ce2d9698914a303699c5697ca973f7",
+        "tree": "697062a782b3dbc58c9006b7aa3e1d277af18e16",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-02T10:52:34.854850Z",
+        "duration_s": 425.5,
+        "log": "/tmp/factory-flow/b23f9e14-b541-48b0-a11b-aca133ec0e59/697062a782b3-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "72e463e3992070a1cbaf768914b19f988a165379",
+        "tree": "745c983b4ec3a73815bd8b1e711d8985371bb9ba",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-02T11:18:05.254836Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/b23f9e14-b541-48b0-a11b-aca133ec0e59/745c983b4ec3-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "72e463e3992070a1cbaf768914b19f988a165379",
+        "tree": "745c983b4ec3a73815bd8b1e711d8985371bb9ba",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-02T11:25:09.633308Z",
+        "duration_s": 424.4,
+        "log": "/tmp/factory-flow/b23f9e14-b541-48b0-a11b-aca133ec0e59/745c983b4ec3-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "8b4794123a0bb644db0b33cdcab6f38dfa177b72",
+        "tree": "20632ec542d39149dcd272f61013a3ffc8ec5698",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-02T13:14:25.500265Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/b23f9e14-b541-48b0-a11b-aca133ec0e59/20632ec542d3-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "8b4794123a0bb644db0b33cdcab6f38dfa177b72",
+        "tree": "20632ec542d39149dcd272f61013a3ffc8ec5698",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-02T13:22:22.689091Z",
+        "duration_s": 477.2,
+        "log": "/tmp/factory-flow/b23f9e14-b541-48b0-a11b-aca133ec0e59/20632ec542d3-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Code correct: missed fail increments cadence_missed after run/done are captured in task_missed() (indigo_agent_scheduler_task.c:407,424), so the MISSED history row and message run numbers are unchanged (unit test asserts missed_run=2); apply_status() restores missed for finished tasks and keeps the window only for unfinished ones; reset, missed restart and a header edit without cadence still clear it; DRIVER_VERSION 0x03000074 -> 0x03000075; web page does not filter REASON. Unit tests task/select rerun: all pass. One doc/code mismatch to fix: indigo_drivers/agent_scheduler/doc/SCHEDULER.md:495 says 'a disabled task, a task with a script error and a hook show -' and then that a finished series shows '<k> missed', but scheduler_task_row() (indigo_agent_scheduler_select.c:573-589) returns an empty reason for a disabled or script-error task and then fills the cadence note, so a disabled (or script-error) task shows 'next window ...' / '<k> missed' - the new in-process test even asserts FLAGS~disabled with REASON~next window (test_agent_scheduler.c:5998). State in SCHEDULER.md (and the guide if it repeats the rule) that the cadence notes are shown also for a disabled task and a task with a script error, or change the code so they show '-'; the doc fix matches the tested behaviour. Minor, no change required: the e2e case (run_scheduler_simulators.py cadence_series) relies on Blocker being uploaded and estimated before Cadence run 1 ends (every 0 opens window 2 at once); a very short run 1 could let run 2 start first and fail the case with an explicit timeout, not a false pass; margins of the 4-minute in-process case (window 2 missed ~120 s after run 1 within 150 s, window 3 ~120 s later within 180 s, case timeout 480 s) are adequate.",
+        "coverage": "Integration and end-to-end suites not rerun by the reviewer (implementer reports 432/432, simulators 15/15); timing judged from code.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "77db1970b0ce2d9698914a303699c5697ca973f7",
+        "tree": "697062a782b3dbc58c9006b7aa3e1d277af18e16",
+        "at": "2027-01-02T11:17:00.350181Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Re-review of 72e463e39: checked the SCHEDULER.md:495 fix and the cadence_series e2e change by reading; the task and select unit tests were rerun in the first round; integration and simulator suites not rerun by the reviewer (implementer reports 432/432 and 15/15).",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "72e463e3992070a1cbaf768914b19f988a165379",
+        "tree": "745c983b4ec3a73815bd8b1e711d8985371bb9ba",
+        "at": "2027-01-02T11:46:03.159172Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Third review of 8b4794123 (diff 72e463e39..HEAD): code and docs read, select.c compiled by hand; unit, integration and e2e suites not rerun by the reviewer (coordinator reports flow check 1141 PASS, integration 432/432, simulators 15/15, two servers 10/10).",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "8b4794123a0bb644db0b33cdcab6f38dfa177b72",
+        "tree": "20632ec542d39149dcd272f61013a3ffc8ec5698",
+        "at": "2027-01-02T13:44:46.304575Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2027-01-02T09:52:56.453253Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner 2027-01-02: when the change is finished, rerun all scheduler tests including end-to-end ones, add missing tests especially for corner cases of the cadence feature, and propose a commit only when they all pass.",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-02T10:45:23.112296Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Phase 2 question (hooks and a series, gap 10): a hook (for example NIGHT_START, IDLE or a RESUME hook) that runs at the latest start of a pending cadence window makes the series miss it; the hold of a pending window (indigo_scheduler_run_interrupted) applies to task runs only, and SCHEDULER.md does not say whether hooks should respect a pending window. Behaviour left as it is, no test added; owner to decide whether hooks should be held back or the doc should state that they are not.",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-02T10:45:23.231979Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Phase 2 observation (no change): an UNPLANNED series whose pending window lies inside the plan but is taken by other planned runs shows the plan reason 'no time left tonight' instead of 'next window <w>, k missed', because the unplanned reason takes precedence over the window note (scheduler_task_row) and publish.c replaces it with a window text only when the window lies after the plan or has no start. Seen in the e2e case before its durations were fixed. Owner may want the window note or the missed count appended there too.",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-02T10:45:23.352585Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Phase 2 test notes: run labels (SCHTASK/SCHRUN) are set only while the Imager Agent has its camera (documented in SCHEDULER.md); the new e2e cadence case selects the camera itself so it also passes when run alone. Project accounting deferral at run time (gap 9) has no dedicated test: the window is missed by scheduler_task_tick() in update_task_states(), which does not consult the selection, so a deferred task misses it as the disabled task in the new tests does.",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-02T13:07:25.364151Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner 2027-01-02: (1) hooks are mostly safety tasks and may take over even an urgent task, so a hook may make a series miss its window - by design. (2) an unplanned series keeps the plan's reason (for example 'no time left tonight'): better to tell the user why it cannot fit. (3) windows missed while disabled, stopped or paused: by design.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "cf3280e890ed7794e3e15c59c369eb4e46e41804",
+      "tree": "20632ec542d39149dcd272f61013a3ffc8ec5698",
+      "base": "cadence",
+      "at": "2027-01-02T14:03:58.493915Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2027-01-02T09:48:52.149651Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2027-01-02T09:48:57.383190Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 7016049.888,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 5
+    }
+  },
+  "journal": {
+    "entries": 68,
+    "sha256": "707f76f20d1fc728162755d5eba74eba6c94a90cf8369c6e356e73c2305da8d7"
+  }
+}
