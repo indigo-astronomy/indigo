@@ -121,6 +121,20 @@ test('a form field writes only its key and keeps invalid input out of the text',
 	assert.equal(f.js.schedulerKeyValue(f.view.editor.text, 'task'), 'M42');
 });
 
+test('each input of the runs and retries fields has its own tool-tip', () => {
+	const f = fixture();
+	const repeat = f.js.schedulerFields.repeat, retry = f.js.schedulerFields.retry;
+	assert.ok(repeat.parts.every(part => typeof part.tip == 'string' && part.tip != ''));
+	assert.ok(retry.parts.every(part => typeof part.tip == 'string' && part.tip != ''));
+	// every tells the minimum pause from the earliest start of a cadence, tolerance makes the cadence
+	assert.match(repeat.parts[1].tip, /without a tolerance only the minimum pause, with a tolerance the earliest start/);
+	assert.match(repeat.parts[2].tip, /must start within/);
+	assert.match(repeat.parts[2].tip, /needs every/);
+	// the prefix, the text input and the select show the tip of their part, the field tip stays for the rest
+	const inputs = page.slice(page.indexOf('<template v-for="(part, index) in field.parts"'), page.indexOf('</template>', page.indexOf('<template v-for="(part, index) in field.parts"')));
+	assert.equal(inputs.split(':title="part.tip || null"').length - 1, 3);
+});
+
 test('the runs field writes the cadence of @repeat as the agent reads it', () => {
 	const f = fixture();
 	f.js.schedulerNew();
