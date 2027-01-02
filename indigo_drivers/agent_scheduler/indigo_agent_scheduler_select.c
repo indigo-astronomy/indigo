@@ -82,11 +82,25 @@ static bool eligible_now(const scheduler_model *model, scheduler_task *task, tim
 		*later = false;
 		return false;
 	}
+	// the first run of a cadence starts only when every later run of the series has a start in its window
+	if (indigo_scheduler_header_cadence(&task->header) && task->runs == 0 && task->cadence_missed == 0) {
+		int run = 0;
+		time_t from = 0, until = 0;
+		if (!indigo_scheduler_series_fits(model->sky, task_points(task), model->lookahead, task_lookahead_points(task), &task->header, now, duration, task->header.repeat - 1, &run, &from, &until)) {
+			char window[64];
+			scheduler_cadence_window_text(from, until, window, sizeof(window));
+			snprintf(buffer, size, "the series does not fit, run %d cannot start in %s", run, window);
+			*reason = buffer;
+			*later = false;
+			return false;
+		}
+	}
 	return true;
 }
 
+// the score, with the pull of an open cadence window
 static double score(const scheduler_model *model, scheduler_task *task, time_t now) {
-	return indigo_scheduler_score(model->sky, task_target(task), task_points(task), &task->header, now, model->setting_weight, model->altitude_weight, indigo_scheduler_lookahead_bonus(task_good_nights(task), model->lookahead_weight));
+	return indigo_scheduler_score(model->sky, task_target(task), task_points(task), &task->header, now, model->setting_weight, model->altitude_weight, indigo_scheduler_lookahead_bonus(task_good_nights(task), model->lookahead_weight)) + indigo_scheduler_cadence_pull(task->cadence_from, task->cadence_until, now);
 }
 
 // a task waits for its estimate, which also finds script errors before the first run
@@ -136,7 +150,12 @@ static void plan_task_input(const scheduler_model *model, int slot, time_t now, 
 		plan_task->running_uncharged = running && model->run_serial != 0 && scheduler_semesters_by_serial(&model->accounting->semesters, model->run_serial) != scheduler_semesters_at(&model->accounting->semesters, now);
 	}
 	plan_task->duration = task_duration(task, NULL);
-	plan_task->runs_left = task->header.repeat - task->runs;
+	plan_task->runs_left = task_runs_left(task);
+	plan_task->cadence_from = task->cadence_from;
+	plan_task->cadence_until = task->cadence_until;
+	plan_task->missed = task->cadence_missed;
+	plan_task->lookahead_grid = model->lookahead;
+	plan_task->lookahead_points = task_lookahead_points(task);
 	plan_task->available_from = (task->state == TASK_RETRY || task->state == TASK_REPEAT) ? task->delay_until : 0;
 	if (plan_task->available_from < hold_end) {
 		plan_task->available_from = hold_end;
@@ -194,14 +213,51 @@ static time_t next_urgent_start(const scheduler_model *model, time_t now, int *u
 	return result;
 }
 
+// the time the pending cadence window of each task keeps free from now on, by slot (0 for none); false when no task has one
+static bool cadence_reservations(const scheduler_model *model, time_t now, time_t *reserved) {
+	bool any = false;
+	for (int i = 0; i < model->slot_count; i++) {
+		int slot = model->slots[i];
+		scheduler_task *task = model->tasks + slot;
+		reserved[slot] = 0;
+		// a task waiting for its repeat or retry delay keeps its window too
+		bool waiting = task->state == TASK_REPEAT || task->state == TASK_RETRY;
+		if (task->cadence_until == 0 || is_urgent(task) || !(selectable(model, task) || (waiting && is_enabled(task) && !task->script_error && !is_unreachable(task))) || deferred(model, task, now) || scheduler_estimate_pending(model, slot)) {
+			continue;
+		}
+		scheduler_plan_task plan_task;
+		plan_task_input(model, slot, now, 0, &plan_task);
+		reserved[slot] = indigo_scheduler_cadence_reservation(model->sky, &plan_task, now);
+		any = any || reserved[slot] > 0;
+	}
+	return any;
+}
+
+// the task whose pending window a run of task from now on would make it miss, -1 for none
+static int cadence_holder(const scheduler_model *model, scheduler_task *task, time_t now, const time_t *reserved) {
+	if (reserved == NULL || is_urgent(task)) {
+		return -1;
+	}
+	int self = (int)(task - model->tasks);
+	int duration = task_duration(task, NULL);
+	for (int i = 0; i < model->slot_count; i++) {
+		int slot = model->slots[i];
+		scheduler_task *other = model->tasks + slot;
+		if (slot != self && reserved[slot] > 0 && indigo_scheduler_run_interrupted(now, duration, reserved[slot]) && indigo_scheduler_cadence_outranks(&other->header, reserved[slot], &task->header, reserved[self], other->id < task->id)) {
+			return slot;
+		}
+	}
+	return -1;
+}
+
 typedef enum {
 	SELECT_WAITING,
 	SELECT_HELD,
 	SELECT_ELIGIBLE
 } select_verdict;
 
-// WAITING with the reason or QUEUED as the task can run from now or not, the task list shows the change at the next refresh; a run that the urgent task urgent_slot would interrupt at urgent_start (0 for none) is held back
-static select_verdict select_state(const scheduler_model *model, scheduler_task *task, time_t now, int urgent_slot, time_t urgent_start) {
+// WAITING with the reason or QUEUED as the task can run from now or not, the task list shows the change at the next refresh; a run that the urgent task urgent_slot would interrupt at urgent_start (0 for none) is held back, and one that would make a task that outranks it miss its pending cadence window, by the reservations reserved (NULL for none)
+static select_verdict select_state(const scheduler_model *model, scheduler_task *task, time_t now, int urgent_slot, time_t urgent_start, const time_t *reserved) {
 	const char *reason = NULL;
 	bool later = false;
 	char buffer[SCHEDULER_CONDITIONS_REASON_SIZE];
@@ -212,6 +268,16 @@ static select_verdict select_state(const scheduler_model *model, scheduler_task 
 		scheduler_interrupted_reason(model->tasks[urgent_slot].header.name, urgent_start, buffer, sizeof(buffer));
 		reason = buffer;
 		result = SELECT_HELD;
+	} else {
+		int holder = cadence_holder(model, task, now, reserved);
+		if (holder >= 0) {
+			struct tm at;
+			time_t kept = reserved[holder];
+			indigo_gmtime(&kept, &at);
+			snprintf(buffer, sizeof(buffer), "would run over the window of %s at %02d:%02d UTC", model->tasks[holder].header.name, at.tm_hour, at.tm_min);
+			reason = buffer;
+			result = SELECT_HELD;
+		}
 	}
 	scheduler_task_select(task, result == SELECT_ELIGIBLE, reason, later);
 	return result;
@@ -224,6 +290,8 @@ void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_s
 	int held = -1, urgent_slot = -1;
 	// an urgent task that starts now goes first, the others wait for a start still to come
 	time_t urgent_start = best < 0 ? next_urgent_start(model, now, &urgent_slot) : 0;
+	time_t reserved[MAX_TASKS];
+	bool cadence = cadence_reservations(model, now, reserved);
 	bool estimating = false, waiting = false;
 	// the eligible tasks without urgency, by slot, which may start when the VISIBILITY plan names them
 	bool *candidates = selection->candidates;
@@ -245,7 +313,7 @@ void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_s
 			estimating = true;
 			continue;
 		}
-		select_verdict verdict = select_state(model, task, now, urgent_slot, urgent_start);
+		select_verdict verdict = select_state(model, task, now, urgent_slot, urgent_start, cadence ? reserved : NULL);
 		if (verdict == SELECT_WAITING) {
 			waiting = true;
 			continue;
@@ -299,6 +367,8 @@ void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_s
 void scheduler_refresh_waiting(const scheduler_model *model, time_t now) {
 	int urgent_slot = -1;
 	time_t urgent_start = scheduler_select_urgent(model, now) < 0 ? next_urgent_start(model, now, &urgent_slot) : 0;
+	time_t reserved[MAX_TASKS];
+	bool cadence = cadence_reservations(model, now, reserved);
 	for (int i = 0; i < model->slot_count; i++) {
 		int slot = model->slots[i];
 		scheduler_task *task = model->tasks + slot;
@@ -310,7 +380,7 @@ void scheduler_refresh_waiting(const scheduler_model *model, time_t now) {
 				scheduler_task_select(task, true, NULL, false);
 			}
 		} else if (!scheduler_estimate_pending(model, slot)) {
-			select_state(model, task, now, urgent_slot, urgent_start);
+			select_state(model, task, now, urgent_slot, urgent_start, cadence ? reserved : NULL);
 		}
 	}
 }
@@ -497,10 +567,22 @@ const char *scheduler_task_status(const scheduler_model *model, scheduler_task *
 void scheduler_task_row(const scheduler_model *model, scheduler_task *task, const char *next, const char *last, char *row, size_t size) {
 	bool hook = scheduler_is_hook(model, task);
 	bool planned = next != NULL && *next;
-	// the reason column is filled only for an unreachable, unplanned or waiting task, and for a running task while the scheduler is paused
+	// the reason column is filled only for an unreachable, unplanned or waiting task, a task waiting for a cadence window, and for a running task while the scheduler is paused
 	char account_reason[INDIGO_VALUE_SIZE];
 	bool account_blocked = shown_block(model, task, account_reason, sizeof(account_reason)) != ACCOUNT_OK;
 	const char *reason = hook ? "" : task->state == TASK_RUNNING && model->paused ? "paused" : task->script_error ? "" : is_unreachable(task) ? task->unreachable : !is_enabled(task) ? "" : account_blocked ? account_reason : is_unplanned(task) ? task->unplanned_reason : task->state == TASK_WAITING ? task->waiting_reason : "";
+	// a task waiting for the window of its next run of a cadence says when it is, and how many windows the series missed
+	char window[128];
+	if (!hook && *reason == 0 && task->cadence_until > 0 && task->state != TASK_RUNNING && !is_terminal_state(task->state)) {
+		char text[64];
+		scheduler_cadence_window_text(task->cadence_from, task->cadence_until, text, sizeof(text));
+		if (task->cadence_missed > 0) {
+			snprintf(window, sizeof(window), "next window %s, %d missed", text, task->cadence_missed);
+		} else {
+			snprintf(window, sizeof(window), "next window %s", text);
+		}
+		reason = window;
+	}
 	char flags[96], priority[48], runs[32] = "-", retries[32] = "-", duration[48];
 	const char *source;
 	scheduler_task_flags(model, task, flags, sizeof(flags));

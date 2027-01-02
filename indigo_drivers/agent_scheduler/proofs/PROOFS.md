@@ -26,7 +26,7 @@ The search tries the grid points and the opening of the time window. `absolute_o
 
 `no_surprise` combines this with the rule that keeps urgent starts free: an ordinary run that ends by the forecast start of an urgent task cannot meet a time at which the urgent task passes the check, because the forecast and the selection use the same check. It assumes that the inputs do not change in the meantime and that the run does not take longer than its duration.
 
-The model covers tasks with sky conditions, whose search ends with the grid. The limit of the measured seeing, the repeat and retry delays and the end of a semester in `indigo_scheduler_next_start()` are not modelled.
+The model covers tasks with sky conditions, whose search ends with the grid. The limit of the measured seeing, the repeat and retry delays, the latest start and the whole-series check of a cadence and the end of a semester in `indigo_scheduler_next_start()` are not modelled; the cadence checks `indigo_scheduler_cadence_start()` and `indigo_scheduler_series_fits()` call `indigo_scheduler_points_next()` unchanged.
 
 ## Changes between two points
 

@@ -85,8 +85,12 @@ typedef enum {
 	RECORD_ABORTED,
 	RECORD_UNSAFE,
 	RECORD_ACTIVE,
-	RECORD_ENDED
+	RECORD_ENDED,
+	// a cadence window of @repeat ... tolerance that passed without its run: START and END are the earliest and the latest start of the window
+	RECORD_MISSED
 } scheduler_record_state;
+
+#define RECORD_STATE_COUNT						10
 
 /** One run or event, SCHEDULER_DATA_MODEL.md section 3. The ID is "#<task>.<number>" for a run and "E<number>" for an event (task 0).
  */

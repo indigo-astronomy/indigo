@@ -87,7 +87,8 @@ typedef enum {
 	TASK_EVENT_RESET,
 	TASK_EVENT_CONDITIONS,
 	TASK_EVENT_REFUSED,
-	TASK_EVENT_ABORT_TASK
+	TASK_EVENT_ABORT_TASK,
+	TASK_EVENT_MISSED
 } scheduler_task_event;
 
 // the message the agent sends for a transition; the texts stay with the agent
@@ -106,7 +107,11 @@ typedef enum {
 	TASK_MESSAGE_EXPIRED,
 	TASK_MESSAGE_CONDITIONS_FAILED,
 	TASK_MESSAGE_CONDITIONS_RETRIED,
-	TASK_MESSAGE_ABORTED_TASK
+	TASK_MESSAGE_ABORTED_TASK,
+	TASK_MESSAGE_MISSED_CONTINUED,
+	TASK_MESSAGE_MISSED_COMPLETED,
+	TASK_MESSAGE_MISSED_RESTARTED,
+	TASK_MESSAGE_MISSED_FAILED
 } scheduler_task_message;
 
 // whether the task leaves the task list after a transition and how a one-off urgent task is counted
@@ -124,6 +129,8 @@ typedef struct {
 	scheduler_task_points points;
 	// the runnable nights of indigo_scheduler_lookahead_count() at the last rebuild, -1 when not known
 	int good_nights;
+	// the lookahead points of a task with a cadence, for its whole-series check, about 12 KB; NULL for a task without one
+	scheduler_lookahead_points *lookahead;
 } scheduler_task_sky;
 
 typedef struct {
@@ -140,6 +147,9 @@ typedef struct {
 	int runs;
 	int retries_used;
 	time_t delay_until;
+	// the cadence window of the next run of a series, @repeat ... tolerance: its earliest and its latest start, both 0 while no window is pending; the windows missed with missed continue, which count toward @repeat as the runs made
+	time_t cadence_from, cadence_until;
+	int cadence_missed;
 	unsigned long urgent_order;
 	int measured;
 	bool estimate_needed;
@@ -172,6 +182,9 @@ typedef struct {
 	scheduler_task_message message;
 	scheduler_task_removal removal;
 	bool requeued;
+	// a missed cadence window: the number of the run in the series (runs and missed windows before it + 1), the successful runs before it and its earliest and latest start
+	int missed_run, missed_done;
+	time_t missed_from, missed_until;
 } scheduler_task_outcome;
 
 /** A row of the task state transition table: the event, the states it applies to as a mask of 1 << state (0 for a new record), the new state, the message and the removal of a stored and of a one-off (urgent) task.
@@ -207,6 +220,22 @@ extern const scheduler_target_grid *task_target(const scheduler_task *task);
 extern const scheduler_task_points *task_points(const scheduler_task *task);
 extern int task_good_nights(const scheduler_task *task);
 
+/** The lookahead points of a task with a cadence, NULL without them.
+ */
+extern const scheduler_lookahead_points *task_lookahead_points(const scheduler_task *task);
+
+/** Release the sky data of a task, the pointer is set to NULL.
+ */
+extern void task_sky_release(scheduler_task *task);
+
+/** The runs of the series left to make: @repeat less the successful runs and the cadence windows missed with missed continue.
+ */
+extern int task_runs_left(const scheduler_task *task);
+
+/** The cadence window as a text: "HH:MM-HH:MM UTC", or with the dates "YYYY-MM-DD HH:MM-YYYY-MM-DD HH:MM UTC" for a window of a day or more.
+ */
+extern void scheduler_cadence_window_text(time_t from, time_t until, char *text, size_t size);
+
 /** Effective duration in seconds, clamped to 60 .. MAX_DURATION; source is set to "set", "measured", "estimated" or "default" when not NULL.
  */
 extern int task_duration(scheduler_task *task, const char **source);
@@ -240,7 +269,7 @@ extern scheduler_task_outcome scheduler_task_start(scheduler_task *task);
  */
 extern scheduler_task_outcome scheduler_task_refuse(scheduler_task *task);
 
-/** The end of a run: a success counts the run and measures it from run_start, which the caller shifts by the paused seconds of the run, then DONE or REPEAT after @repeat every; a failure uses a retry and becomes RETRY after @retry after, or FAILED without retries left. A one-off urgent task leaves the list and is counted.
+/** The end of a run: a success counts the run and measures it from run_start, which the caller shifts by the paused seconds of the run, then DONE or REPEAT after @repeat every, with the cadence window of the next run from the end of this one for @repeat ... tolerance; a failure uses a retry and becomes RETRY after @retry after, or FAILED without retries left. A one-off urgent task leaves the list and is counted.
  */
 extern scheduler_task_outcome scheduler_task_finish_run(scheduler_task *task, bool success, time_t run_start, time_t now);
 
@@ -252,19 +281,19 @@ extern scheduler_task_outcome scheduler_task_finish_stop(scheduler_task *task, s
  */
 extern scheduler_task_outcome scheduler_task_finish_conditions(scheduler_task *task, time_t now);
 
-/** The delay and the window at now: RETRY and REPEAT whose delay passed become QUEUED with the next urgent order from urgent_counter, a task neither RUNNING nor finished whose absolute window ended becomes EXPIRED, a one-off urgent task leaves the list and counts as failed.
+/** The delay and the window at now: a task neither RUNNING nor finished whose cadence window has passed, or whose retry or repeat delay ends after its latest start, misses the window (MISSED, one window per call) by @repeat ... missed: continue counts the window and waits for the next one as if the run had started at the latest start (REPEAT, or DONE when it was the last run), restart starts the series again from run 1 (QUEUED, runs and missed windows cleared), fail fails the task; otherwise RETRY and REPEAT whose delay passed become QUEUED with the next urgent order from urgent_counter, a task neither RUNNING nor finished whose absolute window ended becomes EXPIRED, a one-off urgent task leaves the list and counts as failed.
  */
 extern scheduler_task_outcome scheduler_task_tick(scheduler_task *task, time_t now, unsigned long *urgent_counter);
 
-/** RESET: QUEUED with cleared counters, delay and waiting reason; a script error is cleared and the task estimated again.
+/** RESET: QUEUED with cleared counters, delay, cadence window and waiting reason; a script error is cleared and the task estimated again.
  */
 extern scheduler_task_outcome scheduler_task_reset(scheduler_task *task);
 
-/** The saved runtime status of a task, the STATUS item of a saved AGENT_SCHEDULER_ADD_TASK, with its task ID and next run number: RUNNING is saved as RETRY and WAITING as QUEUED.
+/** The saved runtime status of a task, the STATUS item of a saved AGENT_SCHEDULER_ADD_TASK, with its task ID and next run number: RUNNING is saved as RETRY and WAITING as QUEUED; a pending cadence window and the missed windows are saved too (cadence_from, cadence_until, missed), only when there are any.
  */
 extern void status_string(scheduler_task *task, char *status, size_t size);
 
-/** Apply a saved status to a task restored from the configuration; unknown keys and values are ignored, RUNNING becomes RETRY, WAITING becomes QUEUED and the delay is cleared. The task ID is not applied, the agent reads it with scheduler_status_id() before it creates the task; a next run number below 1 is ignored.
+/** Apply a saved status to a task restored from the configuration; unknown keys and values are ignored, RUNNING becomes RETRY, WAITING becomes QUEUED and the delay is cleared; for a task with a cadence (indigo_scheduler_header_cadence()) the saved window and missed windows are restored, and a REPEAT task waits again for the earliest start of its window. The task ID is not applied, the agent reads it with scheduler_status_id() before it creates the task; a next run number below 1 is ignored.
  */
 extern void apply_status(scheduler_task *task, const char *status);
 

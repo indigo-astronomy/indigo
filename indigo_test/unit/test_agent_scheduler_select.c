@@ -2537,6 +2537,83 @@ static void test_accounting_plan_input_across_the_end(void) {
 	ASSERT_FALSE(plan_tasks[0].running_uncharged);
 }
 
+// -------------------------------------------------------------------------------- Cadence
+
+// the first run of a cadence starts only when every later run has a start in its window
+static void test_cadence_series_fits(void) {
+	reset(T_NOVEMBER_NOON);
+	// at 20:00 UTC a run of an hour ends at 21:00, the second run would have to start between 07:00 and 08:00 UTC, after the astronomical dawn
+	time_t now = T_NOVEMBER_NOON + 8 * 3600;
+	scheduler_task *daily = add(0, "// @task Late\n// @twilight astronomical\n// @duration 60\n// @repeat 2 every 600 tolerance 60\n", 1);
+	scheduler_selection selection;
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(-1, selection.slot);
+	ASSERT_EQ_INT(SELECTION_WAITING, selection.reason);
+	ASSERT_EQ_INT(TASK_WAITING, daily->state);
+	ASSERT_STREQ("the series does not fit, run 2 cannot start in 07:00-08:00 UTC", daily->waiting_reason);
+	// with a pause of an hour the second run starts in the same night
+	scheduler_task *close = add(1, "// @task Close\n// @twilight astronomical\n// @duration 60\n// @repeat 2 every 60 tolerance 60\n", 2);
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(1, selection.slot);
+	ASSERT_EQ_INT(TASK_QUEUED, close->state);
+	// without a tolerance the pause is a minimum and the first run starts
+	scheduler_task *loose = add(0, "// @task Loose\n// @twilight astronomical\n// @duration 60\n// @repeat 2 every 600\n", 1);
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_TRUE(selection.slot >= 0);
+	ASSERT_EQ_INT(TASK_QUEUED, loose->state);
+	// the rule is for the first run only: a series under way is not checked again
+	daily = add(0, "// @task Late\n// @twilight astronomical\n// @duration 60\n// @repeat 3 every 600 tolerance 60\n", 1);
+	daily->runs = 1;
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(TASK_QUEUED, daily->state);
+}
+
+// a run that would make a task of the same priority miss its pending window is held back, a shorter one fills the time and a higher class runs over it
+static void test_cadence_holds_a_pending_window(void) {
+	reset(T_NOVEMBER_NOON);
+	time_t now = T_NOVEMBER_NOON + 8 * 3600;
+	scheduler_task *series = add(0, "// @task Series\n// @duration 20\n// @repeat 3 every 60 tolerance 30\n", 1);
+	series->runs = 1;
+	series->state = TASK_REPEAT;
+	series->delay_until = now + 30 * 60;
+	series->cadence_from = now + 30 * 60;
+	series->cadence_until = now + 60 * 60;
+	scheduler_task *longer = add(1, "// @task Longer\n// @duration 120\n", 2);
+	scheduler_selection selection;
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(-1, selection.slot);
+	ASSERT_EQ_INT(SELECTION_HELD, selection.reason);
+	ASSERT_EQ_INT(TASK_WAITING, longer->state);
+	ASSERT_STREQ("would run over the window of Series at 21:00 UTC", longer->waiting_reason);
+	// the window is shown in the task list
+	char row[SCHEDULER_TASK_ROW_TEST_SIZE];
+	scheduler_task_row(&model, series, NULL, NULL, row, sizeof(row));
+	ASSERT_TRUE(strstr(row, "| next window 20:30-21:00 UTC") != NULL);
+	series->cadence_missed = 1;
+	scheduler_task_row(&model, series, NULL, NULL, row, sizeof(row));
+	ASSERT_TRUE(strstr(row, "| next window 20:30-21:00 UTC, 1 missed") != NULL);
+	series->cadence_missed = 0;
+	// a run that ends before the latest start fills the time
+	scheduler_task *filler = add(2, "// @task Filler\n// @duration 50\n", 3);
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(2, selection.slot);
+	ASSERT_EQ_INT(TASK_QUEUED, filler->state);
+	// a higher class is not held back
+	scheduler_task *high = add(3, "// @task High\n// @priority high 50\n// @duration 120\n", 4);
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(3, selection.slot);
+	ASSERT_EQ_INT(TASK_QUEUED, high->state);
+	// a window that opens later than the run ends holds nothing back
+	high->used = false;
+	filler->used = false;
+	model.slot_count = 2;
+	series->delay_until = series->cadence_from = now + 180 * 60;
+	series->cadence_until = now + 210 * 60;
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(1, selection.slot);
+	ASSERT_EQ_INT(TASK_QUEUED, longer->state);
+}
+
 int main(void) {
 	indigo_test_case cases[] = {
 		{ "hook_kinds", test_hook_kinds },
@@ -2578,6 +2655,8 @@ int main(void) {
 		{ "accounting_project_with_bar", test_accounting_project_with_bar },
 		{ "accounting_plan_input", test_accounting_plan_input },
 		{ "accounting_plan_input_across_the_end", test_accounting_plan_input_across_the_end },
+		{ "cadence_series_fits", test_cadence_series_fits },
+		{ "cadence_holds_a_pending_window", test_cadence_holds_a_pending_window },
 	};
 	return indigo_run_tests("test_agent_scheduler_select", cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -117,6 +117,15 @@ typedef struct {
 	cartesian_coords_s earth[SCHEDULER_LOOKAHEAD_ORBIT_SAMPLES];
 } scheduler_lookahead_grid;
 
+/** Where the constraints of a task fail on the points of a lookahead grid, for the whole-series check of a cadence (indigo_scheduler_series_fits()): next_bad[k] is the first grid point at or after k at which a sky constraint fails (indigo_scheduler_sky_point_ok() with the altitude limits of the sky grid) or which lies outside of the window, points when none.
+ */
+typedef struct {
+	bool valid;
+	time_t start;
+	int points;
+	int next_bad[SCHEDULER_LOOKAHEAD_POINTS + 1];
+} scheduler_lookahead_points;
+
 /** Why a task with @target can never run within the altitude limits.
  */
 typedef enum {
@@ -187,6 +196,10 @@ extern bool indigo_scheduler_points_ok(const scheduler_sky_grid *sky, const sche
  */
 extern bool indigo_scheduler_points_check(const scheduler_sky_grid *sky, const scheduler_task_points *points, const scheduler_header *header, time_t from, time_t to, const char **reason, bool *later);
 
+/** The end of the forecast that limits a search for the next start from from: the end of the sky grid for a task with sky constraints, from + 2 days for one without; indigo_scheduler_points_next() with limit 0 searches up to it.
+ */
+extern time_t indigo_scheduler_search_end(const scheduler_sky_grid *sky, const scheduler_header *header, time_t from);
+
 /** Same result as indigo_scheduler_next_eligible(), for a run that ends by limit (0 for no limit of its own).
  */
 extern time_t indigo_scheduler_points_next(const scheduler_sky_grid *sky, const scheduler_task_points *points, const scheduler_header *header, time_t from, int duration, time_t limit, const char **reason);
@@ -214,6 +227,18 @@ extern scheduler_reachability indigo_scheduler_orbit_reachability(const schedule
 /** The runnable nights of a task with @target on the lookahead grid: the nights in which duration / SCHEDULER_LOOKAHEAD_STEP (at least 1) consecutive grid points, the first in the night with the Sun below the horizon at it or at the grid point before it, pass every constraint of the task (the sky constraints of indigo_scheduler_sky_point_ok() with the altitude limits of sky, and the window). A task with @orbit is evaluated at its position interpolated between the orbit samples, which need the Earth of indigo_scheduler_lookahead_earth_build(). A run that is eligible at any start contains that many grid points, so the count errs on the loose side: it never misses a night in which a run of the duration is eligible with a start in the dark, except a run shorter than 30 minutes that falls between two grid points; it may count a night whose constraints hold up to an hour less than the duration; and with @twilight none it may also count a night whose run can start only up to 30 minutes after sunrise. -1 for a task without @target or @orbit or an invalid grid.
  */
 extern int indigo_scheduler_lookahead_count(const scheduler_lookahead_grid *grid, const scheduler_sky_grid *sky, const scheduler_header *header, int duration);
+
+/** Build the lookahead points of a task with @target, @orbit or @twilight on a valid lookahead grid; an @orbit task needs the Earth of indigo_scheduler_lookahead_earth_build(). Not valid for an invalid grid or an @orbit task without that Earth.
+ */
+extern void indigo_scheduler_lookahead_points_build(const scheduler_lookahead_grid *grid, const scheduler_sky_grid *sky, const scheduler_header *header, scheduler_lookahead_points *points);
+
+/** The first start from from to until, the cadence window of a run, at which the constraints of the task hold for its duration (the sky constraints, @twilight and the window of the task; the measured sky conditions, other tasks and the weather are not considered), 0 when there is none. It is exact on the sky grid and for a task without sky constraints; beyond the sky grid the lookahead grid (lookahead and its points, may be NULL) is used as indigo_scheduler_lookahead_count() uses it, erring on the loose side: duration / SCHEDULER_LOOKAHEAD_STEP (at least 1) consecutive passing grid points from the first one after a start in the window. Where neither grid covers the window, or the site is not known, known is set to false and from is returned, the run is assumed to fit.
+ */
+extern time_t indigo_scheduler_cadence_start(const scheduler_sky_grid *sky, const scheduler_task_points *points, const scheduler_lookahead_grid *lookahead, const scheduler_lookahead_points *lookahead_points, const scheduler_header *header, time_t from, time_t until, int duration, bool *known);
+
+/** The whole-series rule of a cadence: whether, for a first run starting at start, each of the runs later runs (at most @repeat - 1) has a start in its cadence window at which its constraints hold, by indigo_scheduler_cadence_start(), each run taken to start at the first such start and to last duration. Windows beyond the grids are assumed to fit. On false, failed_run is the number of the run in the series that cannot start (2 for the run after the first) and failed_from and failed_until its window; they may be NULL. True for a header without a cadence.
+ */
+extern bool indigo_scheduler_series_fits(const scheduler_sky_grid *sky, const scheduler_task_points *points, const scheduler_lookahead_grid *lookahead, const scheduler_lookahead_points *lookahead_points, const scheduler_header *header, time_t start, int duration, int runs, int *failed_run, time_t *failed_from, time_t *failed_until);
 
 #ifdef __cplusplus
 }

@@ -5792,6 +5792,193 @@ static void repeat_interval_and_retry_delay(void) {
 	ASSERT_TRUE(wait_task_state("Patient", "FAILED", 15));
 }
 
+// moves the saved cadence window of the task with the ID to from and until, as if the server had been down over it
+static bool move_saved_cadence_window(int id, time_t from, time_t until) {
+	const char *saved = saved_configuration();
+	CHECK(saved != NULL);
+	char key[64], old[128], replacement[128];
+	snprintf(key, sizeof(key), "id=%d next_run=", id);
+	const char *task = strstr(saved, key);
+	CHECK(task != NULL);
+	const char *window = strstr(task, "cadence_from=");
+	CHECK(window != NULL);
+	long long old_from = 0, old_until = 0;
+	CHECK(sscanf(window, "cadence_from=%lld cadence_until=%lld", &old_from, &old_until) == 2);
+	snprintf(old, sizeof(old), "cadence_from=%lld cadence_until=%lld", old_from, old_until);
+	snprintf(replacement, sizeof(replacement), "cadence_from=%lld cadence_until=%lld", (long long)from, (long long)until);
+	return edit_saved_configuration(old, replacement);
+}
+
+// the window of the next run of a cadence is saved with the task; a window missed while the server was down is told at the first pass, as @repeat ... missed asks, for both strategies
+static void cadence_window_survives_a_restart(bool visibility) {
+	if (visibility) {
+		REQUIRE(set_strategy(AGENT_SCHEDULER_STRATEGY_VISIBILITY_ITEM_NAME));
+	}
+	REQUIRE(upload("// @task Kept\n// @repeat 3 every 30 tolerance 10\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Continued\n// @repeat 3 every 30 tolerance 10\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Restarted\n// @repeat 3 every 30 tolerance 10 missed restart\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Failed\n// @repeat 3 every 30 tolerance 10 missed fail\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	const char *names[] = { "Kept", "Continued", "Restarted", "Failed" };
+	for (int i = 0; i < 4; i++) {
+		ASSERT_TRUE(wait_task_reason_prefix(names[i], "REPEAT", "next window ", 30));
+	}
+	char kept[ROW_SIZE] = "";
+	REQUIRE(task_condition("Kept", kept, kept));
+	ASSERT_TRUE(saved_configuration_contains("cadence_until=", 5));
+	stop_scheduler();
+	time_t now = time(NULL);
+	REQUIRE(move_saved_cadence_window(2, now - 900, now - 300));
+	REQUIRE(move_saved_cadence_window(3, now - 900, now - 300));
+	REQUIRE(move_saved_cadence_window(4, now - 900, now - 300));
+	memset(messages, 0, sizeof(messages));
+	REQUIRE(start_scheduler());
+	// the window that is still to come is kept, the series goes on with it
+	ASSERT_TRUE(wait_task_reason("Kept", "REPEAT", kept, 5));
+	ASSERT_EQ_INT(0, count_messages("Task 'Kept' missed"));
+	// continue: the missed run counts as a slot of the series, the next window follows it
+	ASSERT_TRUE(wait_message("Task 'Continued' missed the window of run 2 of 3", 1, 10));
+	ASSERT_EQ_INT(1, count_messages("the series continues"));
+	ASSERT_TRUE(wait_task_reason_prefix("Continued", "REPEAT", "next window ", 5));
+	ASSERT_TRUE(task_matches("Continued", "RUNS=1/3;REASON~, 1 missed"));
+	ASSERT_TRUE(history_matches("Continued #2", 0, "STATE=MISSED;REPEAT=1/3;REASON~window "));
+	ASSERT_TRUE(history_matches("Continued #2", 0, "REASON~ missed"));
+	// restart: the series starts from its first run, the runs made stay in the history
+	ASSERT_TRUE(wait_message("Task 'Restarted' missed the window of run 2 of 3", 1, 10));
+	ASSERT_EQ_INT(1, count_messages("the series starts again"));
+	ASSERT_TRUE(wait_task("Restarted", "RUNS=0/3", 5));
+	ASSERT_TRUE(history_matches("Restarted #1", 0, "STATE=SUCCEEDED"));
+	ASSERT_TRUE(history_matches("Restarted #2", 0, "STATE=MISSED"));
+	// fail: the task fails
+	ASSERT_TRUE(wait_message("Task 'Failed' failed: it missed the window of run 2 of 3", 1, 10));
+	ASSERT_TRUE(wait_task_state("Failed", "FAILED", 5));
+	// the restarted series runs again at once, its window is kept as the others are
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_reason_prefix("Restarted", "REPEAT", "next window ", 30));
+	ASSERT_TRUE(task_matches("Restarted", "RUNS=1/3"));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+}
+
+static void cadence_window_survives_a_restart_compact(void) {
+	cadence_window_survives_a_restart(false);
+}
+
+static void cadence_window_survives_a_restart_visibility(void) {
+	cadence_window_survives_a_restart(true);
+}
+
+// a retry inside a series runs only when it still starts in the window of its run; a retry that would start after it misses the window at once, for both strategies
+static void cadence_retry_inside_and_outside_the_window(bool visibility) {
+	if (visibility) {
+		REQUIRE(set_strategy(AGENT_SCHEDULER_STRATEGY_VISIBILITY_ITEM_NAME));
+	}
+	// the first attempt of the second run fails, the retry without a delay starts in the window and completes the series
+	REQUIRE(upload("// @task Inside\n// @repeat 2 every 0 tolerance 5\n// @retry 1\nif (!scheduler_task.estimate && scheduler_task.run == 2 && typeof inside_failed == \"undefined\") { inside_failed = true; throw new Error(\"not yet\"); }\n" BODY_WAIT(1)));
+	// the retry after two minutes would start after the window of a minute: the window is missed, the missed run completes the series
+	REQUIRE(upload("// @task Outside\n// @priority low\n// @repeat 2 every 0 tolerance 1\n// @retry 1 after 2\nif (!scheduler_task.estimate && scheduler_task.run == 2) { throw new Error(\"not yet\"); }\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task("Inside", "STATE=DONE;RUNS=2/2", 30));
+	ASSERT_TRUE(history_matches("Inside #2", 0, "STATE=FAILED"));
+	ASSERT_TRUE(history_matches("Inside #3", 0, "STATE=SUCCEEDED"));
+	ASSERT_EQ_INT(0, count_messages("Task 'Inside' missed"));
+	ASSERT_TRUE(wait_message("Task 'Outside' missed the window of run 2 of 2", 1, 30));
+	ASSERT_EQ_INT(1, count_messages("and completed"));
+	ASSERT_TRUE(wait_task("Outside", "STATE=DONE;RUNS=1/2", 5));
+	ASSERT_TRUE(history_matches("Outside #3", 0, "STATE=MISSED"));
+	// the retry is not started
+	ASSERT_EQ_INT(2, count_messages("Starting task 'Outside'"));
+}
+
+static void cadence_retry_inside_and_outside_the_window_compact(void) {
+	cadence_retry_inside_and_outside_the_window(false);
+}
+
+static void cadence_retry_inside_and_outside_the_window_visibility(void) {
+	cadence_retry_inside_and_outside_the_window(true);
+}
+
+// an urgent task preempts a run of a series; the run is retried in its window and the series goes on, for both strategies
+static void cadence_run_preempted_by_an_urgent_task(bool visibility) {
+	if (visibility) {
+		REQUIRE(set_strategy(AGENT_SCHEDULER_STRATEGY_VISIBILITY_ITEM_NAME));
+	}
+	REQUIRE(upload("// @task Series\n// @repeat 2 every 0 tolerance 5\n" BODY_WAIT(10)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Series' completed run 1 of 2", 1, 30));
+	ASSERT_TRUE(wait_message("Starting task 'Series'", 2, 10));
+	indigo_usleep(1500000);
+	REQUIRE(urgent("// @task Flash\n// @priority low\n" BODY_WAIT(1)));
+	ASSERT_TRUE(wait_message("Task 'Series' preempted by an urgent task, it will be retried", 1, 10));
+	ASSERT_TRUE(wait_message("Task 'Flash' completed", 1, 10));
+	ASSERT_TRUE(wait_message("Starting task 'Series'", 3, 10));
+	ASSERT_TRUE(wait_task("Series", "STATE=DONE;RUNS=2/2", 30));
+	ASSERT_EQ_INT(0, count_messages("missed"));
+}
+
+static void cadence_run_preempted_by_an_urgent_task_compact(void) {
+	cadence_run_preempted_by_an_urgent_task(false);
+}
+
+static void cadence_run_preempted_by_an_urgent_task_visibility(void) {
+	cadence_run_preempted_by_an_urgent_task(true);
+}
+
+// the first run of a cadence starts only when the whole series fits: a second run ten hours after the end of the first falls in the day, one a day later falls in the next night, for both strategies
+static void cadence_first_run_waits_for_the_whole_series(bool visibility) {
+	if (visibility) {
+		REQUIRE(set_strategy(AGENT_SCHEDULER_STRATEGY_VISIBILITY_ITEM_NAME));
+	}
+	set_site(0, longitude_at_hour(20));
+	REQUIRE(upload("// @task Daylight\n// @twilight astronomical\n// @duration 60\n// @repeat 2 every 600 tolerance 60\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Daily\n// @priority low\n// @twilight astronomical\n// @duration 60\n// @repeat 3 every 1380 tolerance 60\n" BODY_WAIT(1)));
+	ASSERT_TRUE(wait_task("Daily", "STATE=PLANNED", 10));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Daily' completed run 1 of 3", 1, 30));
+	// the next window is in the next night, after the plan of tonight
+	ASSERT_TRUE(wait_task_reason_prefix("Daily", "REPEAT", "next window ", 10));
+	ASSERT_TRUE(task_matches("Daily", "FLAGS~unplanned"));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Daylight'"));
+	char condition[ROW_SIZE] = "", reason[ROW_SIZE] = "";
+	REQUIRE(task_condition("Daylight", condition, reason));
+	ASSERT_TRUE(strstr(reason, "the series does not fit, run 2 cannot start in ") != NULL);
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+}
+
+static void cadence_first_run_waits_for_the_whole_series_compact(void) {
+	cadence_first_run_waits_for_the_whole_series(false);
+}
+
+static void cadence_first_run_waits_for_the_whole_series_visibility(void) {
+	cadence_first_run_waits_for_the_whole_series(true);
+}
+
+// a longer task of a lower priority waits for the pending window of a series instead of making it miss it, for both strategies; the plan keeps the next run in its window
+static void cadence_pending_window_holds_a_longer_task(bool visibility) {
+	if (visibility) {
+		REQUIRE(set_strategy(AGENT_SCHEDULER_STRATEGY_VISIBILITY_ITEM_NAME));
+	}
+	REQUIRE(upload("// @task Series\n// @repeat 2 every 1 tolerance 1\n// @duration 1\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Long\n// @priority low\n// @duration 5\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Series' completed run 1 of 2", 1, 30));
+	ASSERT_TRUE(wait_task("Long", "REASON~would run over the window of Series at ", 10));
+	ASSERT_TRUE(wait_plan_first("NAME=Series", 10));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Long'"));
+	ASSERT_TRUE(wait_message("Task 'Series' completed", 2, 150));
+	ASSERT_TRUE(wait_message("Starting task 'Long'", 1, 30));
+	ASSERT_TRUE(message_position("Starting task 'Long'") > message_position_last("Task 'Series' completed"));
+	ASSERT_EQ_INT(0, count_messages("missed"));
+	ASSERT_TRUE(wait_task_state("Long", "DONE", 30));
+}
+
+static void cadence_pending_window_holds_a_longer_task_compact(void) {
+	cadence_pending_window_holds_a_longer_task(false);
+}
+
+static void cadence_pending_window_holds_a_longer_task_visibility(void) {
+	cadence_pending_window_holds_a_longer_task(true);
+}
+
 static void start_waits_for_pending_estimates(void) {
 	// the estimate of the low task takes two seconds; the high task, uploaded right after it, waits for its own estimate
 	REQUIRE(upload("// @task Low first\n// @priority low\nif (scheduler_task.estimate) { var t0 = Date.now(); while (Date.now() - t0 < 2000) { } }\n" BODY_WAIT(1)));
@@ -15375,6 +15562,16 @@ static const indigo_test_case cases[] = {
 	{ "full_task_table_add_delete_restart_and_night", full_task_table_add_delete_restart_and_night },
 	{ "plan_takes_every_task_and_tells_its_run_limit", plan_takes_every_task_and_tells_its_run_limit },
 	{ "repeat_interval_and_retry_delay", repeat_interval_and_retry_delay },
+	{ "cadence_window_survives_a_restart_compact", cadence_window_survives_a_restart_compact },
+	{ "cadence_window_survives_a_restart_visibility", cadence_window_survives_a_restart_visibility },
+	{ "cadence_retry_inside_and_outside_the_window_compact", cadence_retry_inside_and_outside_the_window_compact },
+	{ "cadence_retry_inside_and_outside_the_window_visibility", cadence_retry_inside_and_outside_the_window_visibility },
+	{ "cadence_run_preempted_by_an_urgent_task_compact", cadence_run_preempted_by_an_urgent_task_compact },
+	{ "cadence_run_preempted_by_an_urgent_task_visibility", cadence_run_preempted_by_an_urgent_task_visibility },
+	{ "cadence_first_run_waits_for_the_whole_series_compact", cadence_first_run_waits_for_the_whole_series_compact },
+	{ "cadence_first_run_waits_for_the_whole_series_visibility", cadence_first_run_waits_for_the_whole_series_visibility },
+	{ "cadence_pending_window_holds_a_longer_task_compact", cadence_pending_window_holds_a_longer_task_compact },
+	{ "cadence_pending_window_holds_a_longer_task_visibility", cadence_pending_window_holds_a_longer_task_visibility },
 	{ "start_waits_for_pending_estimates", start_waits_for_pending_estimates },
 	{ "night_end_and_shutdown_share_a_task", night_end_and_shutdown_share_a_task },
 	{ "stop_at_night_runs_only_the_shutdown_hook", stop_at_night_runs_only_the_shutdown_hook },
@@ -15798,6 +15995,10 @@ static unsigned case_timeout(int index) {
 	// the window of the urgent task opens up to 140 s after the start of the case
 	if (!strncmp(cases[index].name, "known_urgent_", 13) || !strcmp(cases[index].name, "plan_shows_the_unavoidable_interruption") || !strcmp(cases[index].name, "held_back_tasks_keep_the_idle_hook")) {
 		return 400;
+	}
+	// the window of the second run of the series opens a minute after the first run, the longer task runs after it
+	if (!strncmp(cases[index].name, "cadence_pending_window_", 23)) {
+		return 300;
 	}
 	// a stale reading counts for the minimum stale time of one minute
 	if (!strcmp(cases[index].name, "sky_conditions_hold_and_stale")) {

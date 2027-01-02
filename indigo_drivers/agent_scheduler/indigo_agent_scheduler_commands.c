@@ -86,12 +86,12 @@ static bool sky_data_needed(indigo_device *device, scheduler_task *task) {
 // the target grid and the table of failing points of a task that needs them, built on the sky grid and the altitude limits only, so their values do not depend on when they are built; a task that does not need them releases them
 static void build_sky_data(indigo_device *device, scheduler_task *task) {
 	if (!sky_data_needed(device, task)) {
-		free(task->sky);
-		task->sky = NULL;
+		task_sky_release(task);
 		return;
 	}
 	if (task->sky == NULL) {
 		task->sky = indigo_safe_malloc(sizeof(scheduler_task_sky));
+		task->sky->lookahead = NULL;
 	}
 	if (task->header.has_orbit) {
 		ensure_orbit_earth(device);
@@ -104,6 +104,19 @@ static void build_sky_data(indigo_device *device, scheduler_task *task) {
 	indigo_scheduler_points_build(&PRIVATE_DATA->sky, &task->sky->target, &task->header, &task->sky->points);
 	// counted with the duration known now; a new estimate counts at the next rebuild
 	task->sky->good_nights = PRIVATE_DATA->sky.valid ? indigo_scheduler_lookahead_count(&PRIVATE_DATA->lookahead, &PRIVATE_DATA->sky, &task->header, task_duration(task, NULL)) : -1;
+	// a cadence checks that its whole series fits, beyond the sky grid on the lookahead grid
+	if (indigo_scheduler_header_cadence(&task->header)) {
+		if (task->sky->lookahead == NULL) {
+			task->sky->lookahead = indigo_safe_malloc(sizeof(scheduler_lookahead_points));
+		}
+		task->sky->lookahead->valid = false;
+		if (PRIVATE_DATA->sky.valid) {
+			indigo_scheduler_lookahead_points_build(&PRIVATE_DATA->lookahead, &PRIVATE_DATA->sky, &task->header, task->sky->lookahead);
+		}
+	} else {
+		free(task->sky->lookahead);
+		task->sky->lookahead = NULL;
+	}
 }
 
 // tells when the elements of an @orbit task become stale or fresh again, at the start of the sky grid or now without one
@@ -205,7 +218,7 @@ void remove_task(indigo_device *device, int slot) {
 	}
 	free(task->text);
 	free(task->pending_text);
-	free(task->sky);
+	task_sky_release(task);
 	indigo_property *property = task->property;
 	// the name stays until the delete is published, the text of the deleted task goes at once
 	pthread_mutex_lock(&PRIVATE_DATA->property_mutex);

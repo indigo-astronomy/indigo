@@ -28,6 +28,7 @@
 #include <stdint.h>
 
 #include <indigo/indigo_bus.h>
+#include <indigo/indigo_timer.h>
 
 #include "indigo_drivers/agent_scheduler/indigo_agent_scheduler_header.h"
 #include "indigo_drivers/agent_scheduler/indigo_agent_scheduler_plan.h"
@@ -3321,6 +3322,597 @@ static void test_accounting_visibility_previous_plan(void) {
 	ASSERT_EQ_INT(1, runs_of(again, count, 3));
 }
 
+
+// -------------------------------------------------------------------------------- Cadence
+
+// task i as a cadence of runs runs every minutes with a tolerance and a missed action
+static void set_cadence(int i, int repeat, int every, int tolerance, scheduler_missed missed) {
+	headers[i].repeat = repeat;
+	headers[i].repeat_every = every;
+	headers[i].has_tolerance = true;
+	headers[i].repeat_tolerance = tolerance;
+	headers[i].repeat_missed = missed;
+	tasks[i].runs_left = repeat;
+}
+
+// a longer task of the same priority waits for the pending window of a cadence, a short filler runs before it; without the tolerance the long task runs first and the second run comes after it
+static void test_cadence_protects_a_pending_window(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	time_t dark = dark_from(T_NOVEMBER_NOON);
+	add_task(0, "cadence", SCHEDULER_PRIORITY_NORMAL, 50, 30);
+	set_cadence(0, 2, 60, 20, SCHEDULER_MISSED_CONTINUE);
+	add_task(1, "long", SCHEDULER_PRIORITY_NORMAL, 50, 120);
+	ASSERT_EQ_INT(3, plan(2, T_NOVEMBER_NOON));
+	ASSERT_EQ_INT(0, runs[0].task);
+	ASSERT_EQ_INT((int)dark, (int)runs[0].start);
+	ASSERT_EQ_INT(0, runs[1].task);
+	ASSERT_EQ_INT(2, runs[1].run);
+	ASSERT_EQ_INT((int)(dark + 90 * 60), (int)runs[1].start);
+	ASSERT_EQ_INT(1, runs[2].task);
+	ASSERT_EQ_INT((int)(dark + 120 * 60), (int)runs[2].start);
+	// a filler that ends before the latest start takes the gap
+	add_task(2, "filler", SCHEDULER_PRIORITY_LOW, 0, 20);
+	ASSERT_EQ_INT(4, plan(3, T_NOVEMBER_NOON));
+	ASSERT_EQ_INT(2, runs[1].task);
+	ASSERT_EQ_INT((int)(dark + 30 * 60), (int)runs[1].start);
+	ASSERT_EQ_INT(0, runs[2].task);
+	ASSERT_EQ_INT((int)(dark + 90 * 60), (int)runs[2].start);
+	// a lower level is held as well, a higher class is not
+	headers[1].level = 40;
+	ASSERT_EQ_INT(3, plan(2, T_NOVEMBER_NOON));
+	ASSERT_EQ_INT(0, runs[1].task);
+	// without the tolerance the long task goes first, the pause is a minimum only
+	headers[0].has_tolerance = false;
+	headers[1].level = 50;
+	ASSERT_EQ_INT(3, plan(2, T_NOVEMBER_NOON));
+	ASSERT_EQ_INT(1, runs[1].task);
+	ASSERT_EQ_INT((int)(dark + 30 * 60), (int)runs[1].start);
+	ASSERT_EQ_INT(0, runs[2].task);
+	ASSERT_EQ_INT((int)(dark + 150 * 60), (int)runs[2].start);
+}
+
+// a task of a higher class runs over the window: the plan forecasts the missed window by the missed action
+static void test_cadence_forecasts_missed_windows(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	time_t dark = dark_from(T_NOVEMBER_NOON);
+	static const scheduler_missed actions[] = { SCHEDULER_MISSED_CONTINUE, SCHEDULER_MISSED_RESTART, SCHEDULER_MISSED_FAIL };
+	for (int a = 0; a < 3; a++) {
+		add_task(0, "cadence", SCHEDULER_PRIORITY_NORMAL, 50, 30);
+		set_cadence(0, 3, 60, 20, actions[a]);
+		add_task(1, "high", SCHEDULER_PRIORITY_HIGH, 50, 120);
+		tasks[1].available_from = dark + 30 * 60;
+		int count = plan(2, T_NOVEMBER_NOON);
+		ASSERT_EQ_INT(0, runs[0].task);
+		ASSERT_EQ_INT((int)dark, (int)runs[0].start);
+		ASSERT_EQ_INT(1, runs[1].task);
+		ASSERT_EQ_INT((int)(dark + 30 * 60), (int)runs[1].start);
+		if (actions[a] == SCHEDULER_MISSED_CONTINUE) {
+			// run 2 was due from dark + 90 to dark + 110 and is missed; run 3 follows as if run 2 had started at dark + 110: from dark + 200 to dark + 220
+			ASSERT_EQ_INT(3, count);
+			ASSERT_EQ_INT(0, runs[2].task);
+			ASSERT_EQ_INT((int)(dark + 200 * 60), (int)runs[2].start);
+			// the REPEAT column counts the runs made: the third window is the second run
+			ASSERT_EQ_INT(2, runs[2].run);
+		} else if (actions[a] == SCHEDULER_MISSED_RESTART) {
+			// the series starts again after the high task, three runs 90 minutes apart
+			ASSERT_EQ_INT(5, count);
+			ASSERT_EQ_INT((int)(dark + 150 * 60), (int)runs[2].start);
+			ASSERT_EQ_INT(1, runs[2].run);
+			ASSERT_EQ_INT((int)(dark + 240 * 60), (int)runs[3].start);
+			ASSERT_EQ_INT((int)(dark + 330 * 60), (int)runs[4].start);
+			ASSERT_EQ_INT(3, runs[4].run);
+		} else {
+			ASSERT_EQ_INT(2, count);
+		}
+	}
+}
+
+// the first run starts only when the whole series fits: a run 10 hours later falls into the day, so the series never starts tonight; a run made with a window waits for it and a window missed before the plan counts
+static void test_cadence_whole_series_and_pending_window(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	time_t dark = dark_from(T_NOVEMBER_NOON);
+	add_task(0, "day apart", SCHEDULER_PRIORITY_HIGH, 50, 60);
+	set_cadence(0, 2, 600, 60, SCHEDULER_MISSED_CONTINUE);
+	add_task(1, "filler", SCHEDULER_PRIORITY_LOW, 0, 60);
+	int count = plan(2, T_NOVEMBER_NOON);
+	for (int r = 0; r < count; r++) {
+		ASSERT_EQ_INT(1, runs[r].task);
+	}
+	ASSERT_EQ_INT(0, (int)indigo_scheduler_next_start(&sky, tasks + 0, T_NOVEMBER_NOON) > 0 && indigo_scheduler_next_start(&sky, tasks + 0, T_NOVEMBER_NOON) < indigo_scheduler_night_end(&sky, T_NOVEMBER_NOON));
+	// without the tolerance it runs at dark
+	headers[0].has_tolerance = false;
+	plan(2, T_NOVEMBER_NOON);
+	ASSERT_EQ_INT(0, runs[0].task);
+	ASSERT_EQ_INT((int)dark, (int)runs[0].start);
+	// the second run of a series, one missed window before: the run waits for its window and is the third of the series, its REPEAT counts one run made
+	add_task(0, "waiting", SCHEDULER_PRIORITY_NORMAL, 50, 30);
+	set_cadence(0, 3, 60, 20, SCHEDULER_MISSED_FAIL);
+	tasks[0].runs_left = 1;
+	tasks[0].missed = 1;
+	tasks[0].available_from = tasks[0].cadence_from = dark + 60 * 60;
+	tasks[0].cadence_until = dark + 80 * 60;
+	ASSERT_EQ_INT(1, plan(1, T_NOVEMBER_NOON));
+	ASSERT_EQ_INT((int)(dark + 60 * 60), (int)runs[0].start);
+	ASSERT_EQ_INT(2, runs[0].run);
+	ASSERT_EQ_INT((int)(dark + 60 * 60), (int)indigo_scheduler_next_start(&sky, tasks + 0, T_NOVEMBER_NOON));
+	ASSERT_EQ_INT((int)(dark + 80 * 60), (int)indigo_scheduler_cadence_reservation(&sky, tasks + 0, T_NOVEMBER_NOON));
+	// a window that closes before the constraints hold has no start and keeps nothing free
+	tasks[0].available_from = tasks[0].cadence_from = dark - 3 * 3600;
+	tasks[0].cadence_until = dark - 2 * 3600;
+	ASSERT_EQ_INT(0, (int)indigo_scheduler_next_start(&sky, tasks + 0, T_NOVEMBER_NOON));
+	ASSERT_EQ_INT(0, (int)indigo_scheduler_cadence_reservation(&sky, tasks + 0, T_NOVEMBER_NOON));
+	ASSERT_EQ_INT(0, plan(1, T_NOVEMBER_NOON));
+}
+
+// a cadence whose only constraint is a nightly window and whose series never fits: the search for the first run ends with the search of the task, it does not walk the nights forever
+static void test_cadence_series_never_fits_in_a_nightly_window(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	add_task(0, "nightly", SCHEDULER_PRIORITY_NORMAL, 50, 30);
+	headers[0].twilight = SCHEDULER_TWILIGHT_NONE;
+	headers[0].window_kind = SCHEDULER_WINDOW_NIGHTLY;
+	headers[0].has_window_start = headers[0].has_window_end = true;
+	headers[0].window_start_minute = 20 * 60;
+	headers[0].window_end_minute = 21 * 60;
+	// the second run would start between 06:30 and 07:30, outside of the nightly window
+	set_cadence(0, 2, 600, 60, SCHEDULER_MISSED_CONTINUE);
+	build_task(0);
+	double started = indigo_monotonic_time();
+	ASSERT_EQ_INT(0, (int)indigo_scheduler_next_start(&sky, tasks + 0, T_NOVEMBER_NOON));
+	ASSERT_EQ_INT(0, plan(1, T_NOVEMBER_NOON));
+	ASSERT_TRUE(indigo_monotonic_time() - started < 1);
+	// a pause that brings the second run into the next window fits
+	set_cadence(0, 2, 1380, 60, SCHEDULER_MISSED_CONTINUE);
+	ASSERT_EQ_INT((int)(T_NOVEMBER_NOON + 8 * 3600), (int)indigo_scheduler_next_start(&sky, tasks + 0, T_NOVEMBER_NOON));
+}
+
+// a task whose project hours the simulated night has spent keeps no window free, as the selection leaves out a deferred task
+static void test_cadence_spent_budget_keeps_no_window(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	time_t dark = dark_from(T_NOVEMBER_NOON);
+	add_task(0, "cadence", SCHEDULER_PRIORITY_NORMAL, 50, 30);
+	set_cadence(0, 2, 60, 20, SCHEDULER_MISSED_CONTINUE);
+	tasks[0].runs_left = 1;
+	tasks[0].available_from = tasks[0].cadence_from = dark + 60 * 60;
+	tasks[0].cadence_until = dark + 80 * 60;
+	tasks[0].account = 1;
+	tasks[0].account_left = 3600;
+	add_task(1, "long", SCHEDULER_PRIORITY_NORMAL, 50, 120);
+	// with hours left the window is kept free: the run of the series goes first
+	ASSERT_EQ_INT(2, plan(2, T_NOVEMBER_NOON));
+	ASSERT_EQ_INT(0, runs[0].task);
+	ASSERT_EQ_INT((int)(dark + 60 * 60), (int)runs[0].start);
+	ASSERT_EQ_INT(1, runs[1].task);
+	// with the hours spent the series cannot run, the longer task starts at once
+	tasks[0].account_left = 0;
+	ASSERT_EQ_INT(1, plan(2, T_NOVEMBER_NOON));
+	ASSERT_EQ_INT(1, runs[0].task);
+	ASSERT_EQ_INT((int)dark, (int)runs[0].start);
+}
+
+// the pull grows over the window, the ranking of the windows
+static void test_cadence_pull_and_outranks(void) {
+	ASSERT_NEAR(0, indigo_scheduler_cadence_pull(0, 0, 100), 1e-9);
+	ASSERT_NEAR(0, indigo_scheduler_cadence_pull(1000, 2000, 999), 1e-9);
+	ASSERT_NEAR(0, indigo_scheduler_cadence_pull(1000, 2000, 1000), 1e-9);
+	ASSERT_NEAR(SCHEDULER_CADENCE_PULL / 2.0, indigo_scheduler_cadence_pull(1000, 2000, 1500), 1e-9);
+	ASSERT_NEAR(SCHEDULER_CADENCE_PULL, indigo_scheduler_cadence_pull(1000, 2000, 2000), 1e-9);
+	ASSERT_NEAR(0, indigo_scheduler_cadence_pull(1000, 2000, 2001), 1e-9);
+	scheduler_header a, b;
+	memset(&a, 0, sizeof(a));
+	memset(&b, 0, sizeof(b));
+	a.priority_class = b.priority_class = SCHEDULER_PRIORITY_NORMAL;
+	a.level = b.level = 50;
+	ASSERT_FALSE(indigo_scheduler_cadence_outranks(&b, 0, &a, 0, true));
+	ASSERT_TRUE(indigo_scheduler_cadence_outranks(&b, 100, &a, 0, false));
+	ASSERT_TRUE(indigo_scheduler_cadence_outranks(&b, 100, &a, 200, false));
+	ASSERT_FALSE(indigo_scheduler_cadence_outranks(&b, 200, &a, 100, true));
+	ASSERT_TRUE(indigo_scheduler_cadence_outranks(&b, 100, &a, 100, true));
+	ASSERT_FALSE(indigo_scheduler_cadence_outranks(&b, 100, &a, 100, false));
+	b.level = 40;
+	ASSERT_FALSE(indigo_scheduler_cadence_outranks(&b, 100, &a, 0, true));
+	b.priority_class = SCHEDULER_PRIORITY_HIGH;
+	ASSERT_TRUE(indigo_scheduler_cadence_outranks(&b, 100, &a, 0, false));
+	a.priority_class = SCHEDULER_PRIORITY_URGENT;
+	ASSERT_FALSE(indigo_scheduler_cadence_outranks(&b, 100, &a, 0, true));
+}
+
+// an urgent run preempts the running run of a series: it is retried within its window or the window is missed
+static void test_cadence_running_run_interrupted(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	time_t dark = dark_from(T_NOVEMBER_NOON);
+	add_task(0, "cadence", SCHEDULER_PRIORITY_NORMAL, 50, 30);
+	set_cadence(0, 3, 60, 30, SCHEDULER_MISSED_CONTINUE);
+	// run 2 of 3 is running since dark, its window was dark - 10 min to dark + 20 min
+	tasks[0].runs_left = 2;
+	tasks[0].running = true;
+	tasks[0].running_start = dark;
+	tasks[0].running_end = dark + 30 * 60;
+	tasks[0].cadence_from = dark - 10 * 60;
+	tasks[0].cadence_until = dark + 20 * 60;
+	headers[0].retry_after = 0;
+	add_task(1, "urgent", SCHEDULER_PRIORITY_URGENT, 0, 10);
+	tasks[1].available_from = dark + 10 * 60;
+	int count = plan(2, dark);
+	// the running run ends at the urgent start, the retry after it starts at dark + 20, the latest start
+	ASSERT_EQ_INT(0, runs[0].task);
+	ASSERT_EQ_INT((int)(dark + 10 * 60), (int)runs[0].end);
+	ASSERT_EQ_INT(1, runs[1].task);
+	ASSERT_EQ_INT(0, runs[2].task);
+	ASSERT_EQ_INT((int)(dark + 20 * 60), (int)runs[2].start);
+	ASSERT_EQ_INT(2, runs[2].run);
+	ASSERT_EQ_INT(4, count);
+	// a longer urgent run: the retry would start after the latest start, the window is missed and run 3 follows its window
+	tasks[1].duration = 20 * 60;
+	count = plan(2, dark);
+	ASSERT_EQ_INT(3, count);
+	ASSERT_EQ_INT(0, runs[2].task);
+	ASSERT_EQ_INT((int)(dark + 20 * 60 + 30 * 60 + 60 * 60), (int)runs[2].start);
+	ASSERT_EQ_INT(2, runs[2].run);
+}
+
+// the VISIBILITY plan never starts a run of a cadence outside its window: on random queues with cadences (missed fail, so a later run always belongs to the window after the previous run) both plans keep every run within the tolerance
+static void test_visibility_keeps_cadence_windows(void) {
+	indigo_scheduler_sky_build(&sky, T_VISIBILITY_NOON, 42, 23, 0);
+	time_t end = indigo_scheduler_night_end(&sky, T_VISIBILITY_NOON);
+	random_state = 7;
+	int planned = 0, cadence_runs = 0;
+	for (int queue = 0; queue < 120; queue++) {
+		int count = random_queue(queue >= 100);
+		for (int i = 0; i < count; i++) {
+			if (headers[i].repeat > 1) {
+				headers[i].repeat = 3;
+				tasks[i].runs_left = 3;
+				headers[i].repeat_every = 30 + (int)(random_unit() * 60);
+				headers[i].has_tolerance = true;
+				headers[i].repeat_tolerance = 5 + (int)(random_unit() * 60);
+				headers[i].repeat_missed = SCHEDULER_MISSED_FAIL;
+			}
+		}
+		scheduler_plan_info info;
+		for (int strategy = 0; strategy < 2; strategy++) {
+			int stored = strategy ? indigo_scheduler_plan_visibility(&sky, tasks, count, NULL, 0, T_VISIBILITY_NOON, end, 1, 1, NULL, NULL, 0, runs, 512, &info) : indigo_scheduler_plan(&sky, tasks, count, T_VISIBILITY_NOON, end, 1, 1, runs, 512);
+			ASSERT_TRUE(plan_constraints_hold(runs, stored, count, T_VISIBILITY_NOON, end));
+			time_t last_end[MAX_TASKS];
+			bool seen[MAX_TASKS] = { false };
+			for (int r = 0; r < stored; r++) {
+				int i = runs[r].task;
+				if (i < 0) {
+					continue;
+				}
+				if (seen[i] && headers[i].has_tolerance) {
+					if (runs[r].start > last_end[i] + (time_t)(headers[i].repeat_every + headers[i].repeat_tolerance) * 60) {
+						printf("    queue %d, %s: run %d of %s starts after its window\n", queue, strategy ? "VISIBILITY" : "COMPACT", runs[r].run, headers[i].name);
+					}
+					ASSERT_TRUE(runs[r].start <= last_end[i] + (time_t)(headers[i].repeat_every + headers[i].repeat_tolerance) * 60);
+					cadence_runs += strategy;
+				}
+				seen[i] = true;
+				last_end[i] = runs[r].end;
+			}
+			if (strategy && info.result == SCHEDULER_VISIBILITY_PLANNED) {
+				planned++;
+			}
+		}
+	}
+	printf("    %d of 120 queues with cadences planned for visibility, %d later runs of a cadence\n", planned, cadence_runs);
+	ASSERT_TRUE(cadence_runs > 20);
+	ASSERT_TRUE(planned > 20);
+}
+
+// the runs of a plan keep their cadence windows: a later run starts in the window after the previous run of its task or, after missed windows, as the missed action says (continue: in a later window, restart: as a first run after the window, fail: never); a first run of a series starts where the whole series fits
+static bool cadence_windows_hold(const scheduler_plan_run *result, int stored, const char *label) {
+	time_t last_end[MAX_TASKS];
+	bool seen[MAX_TASKS] = { false };
+	for (int r = 0; r < stored; r++) {
+		int i = result[r].task;
+		if (i < 0) {
+			continue;
+		}
+		const scheduler_header *header = headers + i;
+		time_t start = result[r].start;
+		if (!result[r].running && indigo_scheduler_header_cadence(header)) {
+			bool first = !seen[i] && tasks[i].runs_left >= header->repeat;
+			if (!seen[i] && tasks[i].cadence_until > 0 && start > tasks[i].cadence_until && header->repeat_missed == SCHEDULER_MISSED_FAIL) {
+				printf("    %s: run %d of %s starts after its pending window\n", label, r, header->name);
+				return false;
+			}
+			if (seen[i]) {
+				time_t every = (time_t)header->repeat_every * 60, tolerance = (time_t)header->repeat_tolerance * 60, from = last_end[i] + every;
+				int window = -1;
+				for (int m = 0; m < 64 && window < 0; m++) {
+					time_t shift = (time_t)m * (tolerance + tasks[i].duration + every);
+					if (start >= from + shift && start <= from + tolerance + shift) {
+						window = m;
+					}
+				}
+				bool ok = start >= from && (window == 0 || (window > 0 && header->repeat_missed == SCHEDULER_MISSED_CONTINUE) || (start > from + tolerance && header->repeat_missed == SCHEDULER_MISSED_RESTART));
+				if (!ok) {
+					printf("    %s: run %d of %s starts outside of its window\n", label, r, header->name);
+					return false;
+				}
+				first = window != 0 && header->repeat_missed == SCHEDULER_MISSED_RESTART;
+			}
+			if (first && !indigo_scheduler_series_fits(&sky, &points[i], NULL, NULL, header, start, tasks[i].duration, header->repeat - 1, NULL, NULL, NULL)) {
+				printf("    %s: run %d of %s starts a series that does not fit\n", label, r, header->name);
+				return false;
+			}
+		}
+		seen[i] = true;
+		last_end[i] = result[r].end;
+	}
+	return true;
+}
+
+// random queues with cadences, a third of the tasks repeated with a tolerance, a fifth of high priority, for each missed action: both plans keep every window, and VISIBILITY falls back to COMPACT only rarely
+static void test_visibility_plans_cadence_queues(void) {
+	indigo_scheduler_sky_build(&sky, T_VISIBILITY_NOON, 42, 23, 0);
+	time_t end = indigo_scheduler_night_end(&sky, T_VISIBILITY_NOON);
+	static const scheduler_missed actions[] = { SCHEDULER_MISSED_CONTINUE, SCHEDULER_MISSED_RESTART, SCHEDULER_MISSED_FAIL };
+	static const char *names[] = { "continue", "restart", "fail" };
+	int all = 0, fallbacks = 0;
+	double seconds_sum = 0, seconds_max = 0;
+	for (int a = 0; a < 3; a++) {
+		random_state = 11 + a;
+		int results[4] = { 0 }, cadence_runs = 0, queues = 0;
+		double gain = 0;
+		for (int queue = 0; queue < 100; queue++) {
+			int count = random_queue(queue >= 80);
+			bool any = false;
+			for (int i = 0; i < count; i++) {
+				if (random_unit() < 0.35) {
+					headers[i].repeat = 2 + (int)(random_unit() * 3);
+					tasks[i].runs_left = headers[i].repeat;
+					headers[i].repeat_every = 20 + (int)(random_unit() * 70);
+					headers[i].has_tolerance = true;
+					headers[i].repeat_tolerance = 5 + (int)(random_unit() * 40);
+					headers[i].repeat_missed = actions[a];
+					any = true;
+				} else {
+					headers[i].has_tolerance = false;
+				}
+			}
+			if (!any) {
+				continue;
+			}
+			queues++;
+			scheduler_plan_info info;
+			int compact = indigo_scheduler_plan(&sky, tasks, count, T_VISIBILITY_NOON, end, 1, 1, runs, 512);
+			ASSERT_TRUE(cadence_windows_hold(runs, compact, "COMPACT"));
+			int stored = indigo_scheduler_plan_visibility(&sky, tasks, count, NULL, 0, T_VISIBILITY_NOON, end, 1, 1, NULL, NULL, 0, runs, 512, &info);
+			ASSERT_TRUE(plan_constraints_hold(runs, stored, count, T_VISIBILITY_NOON, end));
+			if (!cadence_windows_hold(runs, stored, "VISIBILITY")) {
+				printf("    queue %d, missed %s\n", queue, names[a]);
+				ASSERT_TRUE(false);
+			}
+			ASSERT_TRUE(info.runs >= info.compact_runs);
+			results[info.result]++;
+			seconds_sum += info.seconds;
+			seconds_max = info.seconds > seconds_max ? info.seconds : seconds_max;
+			if (info.result == SCHEDULER_VISIBILITY_PLANNED) {
+				gain += info.value - info.compact_value;
+			}
+			for (int r = 0; r < stored; r++) {
+				cadence_runs += runs[r].task >= 0 && headers[runs[r].task].has_tolerance;
+			}
+		}
+		printf("    missed %s: %d queues with cadences, planned %d, not better %d, no arrangement %d, too large %d, %d runs of cadences, value gained %.0f\n", names[a], queues, results[SCHEDULER_VISIBILITY_PLANNED], results[SCHEDULER_VISIBILITY_NOT_BETTER], results[SCHEDULER_VISIBILITY_NO_ARRANGEMENT], results[SCHEDULER_VISIBILITY_TOO_LARGE], cadence_runs, gain);
+		ASSERT_TRUE(cadence_runs > 50);
+		all += queues;
+		fallbacks += results[SCHEDULER_VISIBILITY_NO_ARRANGEMENT];
+	}
+	printf("    %d of %d plans fall back to COMPACT, VISIBILITY plan time mean %.2f ms, max %.1f ms\n", fallbacks, all, 1000 * seconds_sum / all, 1000 * seconds_max);
+	// the fallback is rare
+	ASSERT_TRUE(fallbacks * 20 <= all);
+}
+
+// a series and a longer task that both stand best around the culmination: VISIBILITY keeps the runs of the series in their windows, the longer task goes before or after the series, not between two of its runs
+static void test_visibility_cadence_near_culmination(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	add_altitude_task(0, "series", 3.7833, 24.117, 20);
+	set_cadence(0, 3, 30, 10, SCHEDULER_MISSED_FAIL);
+	add_altitude_task(1, "long", 3.7833, 24.117, 60);
+	scheduler_plan_info info;
+	int compact = plan(2, T_NOVEMBER_NOON);
+	double compact_value = plan_value(runs, compact);
+	int stored = plan_visibility(2, NULL, 0, T_NOVEMBER_NOON, &info);
+	print_plan("VISIBILITY", runs, stored);
+	ASSERT_EQ_INT(SCHEDULER_VISIBILITY_PLANNED, info.result);
+	ASSERT_EQ_INT(4, stored);
+	ASSERT_TRUE(cadence_windows_hold(runs, stored, "VISIBILITY"));
+	ASSERT_TRUE(plan_value(runs, stored) > compact_value);
+	int first = find_run(runs, stored, 0), long_run = find_run(runs, stored, 1);
+	// the series lies around the culmination, its middle run within an hour of it, and the longer task is outside of it
+	time_t transit = transit_near(0, runs[first].start);
+	ASSERT_TRUE(labs((long)(runs[first + 1].start - transit)) <= 3600);
+	ASSERT_TRUE(long_run < first || long_run > first + 2);
+	for (int r = first + 1; r <= first + 2; r++) {
+		ASSERT_EQ_INT(0, runs[r].task);
+		ASSERT_TRUE(runs[r].start >= runs[r - 1].end + 30 * 60 && runs[r].start <= runs[r - 1].end + 40 * 60);
+	}
+}
+
+// the first run is held by the latest start of its pending window, which passes 30 s after now, at the first whole minute; the last run, later the better, is placed at its latest start after it, so the first run does not move to now, which would put the last run out of its window
+static void test_visibility_cadence_exact_starts_keep_windows(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	time_t dark = dark_from(T_NOVEMBER_NOON);
+	time_t now = dark + 3600 + 30;
+	// a target that rises all night, the later the better
+	add_altitude_task(0, "rising", 4.5, 30, 20);
+	headers[0].has_min_altitude = false;
+	set_cadence(0, 3, 10, 9, SCHEDULER_MISSED_FAIL);
+	tasks[0].runs_left = 2;
+	tasks[0].available_from = tasks[0].cadence_from = now - 30;
+	tasks[0].cadence_until = now + 30;
+	scheduler_plan_info info;
+	int stored = plan_visibility(1, NULL, 0, now, &info);
+	print_plan("VISIBILITY", runs, stored);
+	ASSERT_EQ_INT(SCHEDULER_VISIBILITY_PLANNED, info.result);
+	ASSERT_EQ_INT(2, stored);
+	ASSERT_EQ_INT((int)(now + 30), (int)runs[0].start);
+	ASSERT_EQ_INT((int)(runs[0].end + 19 * 60), (int)runs[1].start);
+	ASSERT_TRUE(cadence_windows_hold(runs, stored, "VISIBILITY"));
+	// the plan computed again with the previous plan 20 s later keeps the windows
+	scheduler_plan_run previous[2];
+	memcpy(previous, runs, sizeof(previous));
+	build_task(0);
+	stored = indigo_scheduler_plan_visibility(&sky, tasks, 1, NULL, 0, now + 20, indigo_scheduler_night_end(&sky, now), 0, 0, NULL, previous, 2, runs, 512, &info);
+	ASSERT_EQ_INT(2, stored);
+	ASSERT_TRUE(runs[0].start >= now + 20 && runs[0].start <= tasks[0].cadence_until);
+	ASSERT_TRUE(runs[1].start >= runs[0].end + 10 * 60 && runs[1].start <= runs[0].end + 19 * 60);
+}
+
+// the first run of a series whose second run must end inside the absolute window the next evening: VISIBILITY moves it towards the culmination only as far as the whole series fits; a series that never fits has no run in either plan
+static void test_visibility_cadence_whole_series(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	add_altitude_task(0, "daily", 3.7833, 24.117, 30);
+	headers[0].min_altitude = 20;
+	set_cadence(0, 2, 1380, 60, SCHEDULER_MISSED_CONTINUE);
+	headers[0].window_kind = SCHEDULER_WINDOW_ABSOLUTE;
+	headers[0].has_window_end = true;
+	headers[0].window_end = T_NOVEMBER_NOON + 32 * 3600 + 1800;
+	int compact = plan(1, T_NOVEMBER_NOON);
+	ASSERT_EQ_INT(1, compact);
+	time_t compact_start = runs[0].start;
+	scheduler_plan_info info;
+	int stored = plan_visibility(1, NULL, 0, T_NOVEMBER_NOON, &info);
+	print_plan("VISIBILITY", runs, stored);
+	ASSERT_EQ_INT(SCHEDULER_VISIBILITY_PLANNED, info.result);
+	ASSERT_EQ_INT(1, stored);
+	// later than COMPACT, closer to the culmination, at the last start where the series fits
+	ASSERT_TRUE(runs[0].start > compact_start + 3600);
+	ASSERT_TRUE(runs[0].start < transit_near(0, runs[0].start) - 3600);
+	ASSERT_TRUE(indigo_scheduler_series_fits(&sky, &points[0], NULL, NULL, &headers[0], runs[0].start, tasks[0].duration, 1, NULL, NULL, NULL));
+	ASSERT_FALSE(indigo_scheduler_series_fits(&sky, &points[0], NULL, NULL, &headers[0], runs[0].start + 60, tasks[0].duration, 1, NULL, NULL, NULL));
+	// the second run 10 hours later falls into the day: the series never starts tonight
+	headers[0].window_kind = SCHEDULER_WINDOW_NONE;
+	set_cadence(0, 2, 600, 60, SCHEDULER_MISSED_CONTINUE);
+	add_altitude_task(1, "filler", 3.7833, 24.117, 60);
+	stored = plan_visibility(2, NULL, 0, T_NOVEMBER_NOON, &info);
+	ASSERT_TRUE(info.result != SCHEDULER_VISIBILITY_NO_ARRANGEMENT);
+	ASSERT_EQ_INT(-1, find_run(runs, stored, 0));
+}
+
+// a task of a higher class runs over a window of a series in COMPACT: VISIBILITY keeps every window and moves the other task, with more runs than COMPACT; an urgent run over a pending window cannot be moved: VISIBILITY follows the window COMPACT forecasts as missed, by the missed action, instead of falling back
+static void test_visibility_cadence_forecast_missed(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	time_t dark = dark_from(T_NOVEMBER_NOON);
+	add_altitude_task(0, "cadence", 3.7833, 24.117, 30);
+	headers[0].has_min_altitude = false;
+	set_cadence(0, 3, 60, 20, SCHEDULER_MISSED_CONTINUE);
+	add_altitude_task(1, "high", 5.5, 20, 120);
+	headers[1].has_min_altitude = false;
+	headers[1].priority_class = SCHEDULER_PRIORITY_HIGH;
+	tasks[1].available_from = dark + 30 * 60;
+	int compact_runs[3] = { 0 }, visibility_runs[3] = { 0 };
+	int compact = plan(2, T_NOVEMBER_NOON);
+	count_runs(runs, compact, compact_runs, 2);
+	ASSERT_EQ_INT(2, compact_runs[0]);
+	scheduler_plan_info info;
+	int stored = plan_visibility(2, NULL, 0, T_NOVEMBER_NOON, &info);
+	print_plan("VISIBILITY", runs, stored);
+	count_runs(runs, stored, visibility_runs, 2);
+	ASSERT_EQ_INT(SCHEDULER_VISIBILITY_PLANNED, info.result);
+	ASSERT_TRUE(cadence_windows_hold(runs, stored, "VISIBILITY"));
+	ASSERT_EQ_INT(3, visibility_runs[0]);
+	ASSERT_EQ_INT(1, visibility_runs[1]);
+	// the second run of three waits for its window from dark + 60 min to dark + 80 min, an urgent run from dark + 50 min to dark + 110 min takes it
+	static const scheduler_missed actions[] = { SCHEDULER_MISSED_CONTINUE, SCHEDULER_MISSED_RESTART, SCHEDULER_MISSED_FAIL };
+	static const int expected[] = { 1, 3, 0 };
+	// the runs are numbered by the successful runs: continue takes the missed run, so the one left is run 2, restart numbers the series from 1 again
+	static const int numbers[3][3] = { { 2 }, { 1, 2, 3 }, { 0 } };
+	for (int a = 0; a < 3; a++) {
+		add_altitude_task(0, "cadence", 5.5, 20, 30);
+		headers[0].has_min_altitude = false;
+		set_cadence(0, 3, 60, 20, actions[a]);
+		tasks[0].runs_left = 2;
+		tasks[0].available_from = tasks[0].cadence_from = dark + 60 * 60;
+		tasks[0].cadence_until = dark + 80 * 60;
+		add_altitude_task(1, "urgent", 5.5, 20, 60);
+		headers[1].has_min_altitude = false;
+		headers[1].priority_class = SCHEDULER_PRIORITY_URGENT;
+		tasks[1].available_from = dark + 50 * 60;
+		add_altitude_task(2, "filler", 7, 20, 30);
+		headers[2].has_min_altitude = false;
+		compact = plan(3, T_NOVEMBER_NOON);
+		count_runs(runs, compact, compact_runs, 3);
+		ASSERT_TRUE(cadence_windows_hold(runs, compact, "COMPACT"));
+		ASSERT_EQ_INT(expected[a], compact_runs[0]);
+		for (int r = 0, n = 0; r < compact; r++) {
+			if (runs[r].task == 0) {
+				ASSERT_EQ_INT(numbers[a][n++], runs[r].run);
+			}
+		}
+		stored = plan_visibility(3, NULL, 0, T_NOVEMBER_NOON, &info);
+		print_plan("VISIBILITY", runs, stored);
+		count_runs(runs, stored, visibility_runs, 3);
+		ASSERT_TRUE(info.result == SCHEDULER_VISIBILITY_PLANNED || info.result == SCHEDULER_VISIBILITY_NOT_BETTER);
+		ASSERT_TRUE(cadence_windows_hold(runs, stored, "VISIBILITY"));
+		ASSERT_EQ_INT(expected[a], visibility_runs[0]);
+		// no run of the series starts in the window the urgent run takes, and the runs keep the numbers of the COMPACT plan
+		for (int r = 0, n = 0; r < stored; r++) {
+			ASSERT_TRUE(runs[r].task != 0 || runs[r].start > dark + 80 * 60);
+			if (runs[r].task == 0) {
+				ASSERT_EQ_INT(numbers[a][n++], runs[r].run);
+			}
+		}
+	}
+}
+
+// COMPACT misses every window a long run passes, one after the other as the agent does: an urgent run from dark + 50 min to dark + 200 min passes the window of run 2, dark + 60 to 80 min, and with continue the next one, dark + 170 to 190 min, so no run of the series starts after its latest start
+static void test_cadence_long_run_misses_two_windows(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	time_t dark = dark_from(T_NOVEMBER_NOON);
+	static const scheduler_missed actions[] = { SCHEDULER_MISSED_CONTINUE, SCHEDULER_MISSED_RESTART, SCHEDULER_MISSED_FAIL };
+	static const int expected[] = { 0, 3, 0 };
+	for (int a = 0; a < 3; a++) {
+		add_altitude_task(0, "cadence", 5.5, 20, 30);
+		headers[0].has_min_altitude = false;
+		set_cadence(0, 3, 60, 20, actions[a]);
+		tasks[0].runs_left = 2;
+		tasks[0].available_from = tasks[0].cadence_from = dark + 60 * 60;
+		tasks[0].cadence_until = dark + 80 * 60;
+		add_altitude_task(1, "urgent", 5.5, 20, 150);
+		headers[1].has_min_altitude = false;
+		headers[1].priority_class = SCHEDULER_PRIORITY_URGENT;
+		tasks[1].available_from = dark + 50 * 60;
+		int compact = plan(2, T_NOVEMBER_NOON), compact_runs[2] = { 0 };
+		print_plan("COMPACT", runs, compact);
+		count_runs(runs, compact, compact_runs, 2);
+		ASSERT_TRUE(cadence_windows_hold(runs, compact, "COMPACT"));
+		ASSERT_EQ_INT(expected[a], compact_runs[0]);
+		for (int r = 0, n = 0; r < compact; r++) {
+			if (runs[r].task == 0) {
+				ASSERT_TRUE(runs[r].start >= dark + 200 * 60);
+				ASSERT_EQ_INT(++n, runs[r].run);
+			}
+		}
+	}
+}
+
+// a span whose runs between fill the time up to the latest start exactly keeps the latest start: A, B, A with the second A right after B, B of 14.5 minutes rounded up to 15, no room left, arranged with no gap instead of losing the order
+static void test_visibility_cadence_span_without_room(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	time_t now = dark_from(T_NOVEMBER_NOON) + 3600;
+	now -= now % 60;
+	time_t end = now + 300 * 60;
+	add_target_task(0, "A", 21, 30, 30);
+	add_target_task(1, "B", 10, 30, 15);
+	headers[0].twilight = headers[1].twilight = SCHEDULER_TWILIGHT_NONE;
+	set_cadence(0, 2, 10, 5, SCHEDULER_MISSED_CONTINUE);
+	build_task(0);
+	build_task(1);
+	tasks[1].duration = 870;
+	int order[] = { 0, 1, 0 };
+	time_t starts[3];
+	double value = indigo_scheduler_plan_order(&sky, tasks, 2, NULL, 0, now, end, order, 3, starts);
+	printf("    value %.3f, starts +%lld +%lld +%lld min\n", value, (long long)(starts[0] - now) / 60, (long long)(starts[1] - now) / 60, (long long)(starts[2] - now) / 60);
+	ASSERT_TRUE(value > 0);
+	ASSERT_TRUE(starts[1] >= starts[0] + 1800);
+	ASSERT_TRUE(starts[2] >= starts[1] + 870);
+	ASSERT_TRUE(starts[2] >= starts[0] + 1800 + 600);
+	ASSERT_TRUE(starts[2] <= starts[0] + 1800 + 600 + 300);
+}
+
 int main(void) {
 	indigo_test_case cases[] = {
 		{ "score", test_score },
@@ -3347,6 +3939,21 @@ int main(void) {
 		{ "initial_delay", test_initial_delay },
 		{ "urgent_repeat_queues_behind", test_urgent_repeat_queues_behind },
 		{ "repeats", test_repeats },
+		{ "cadence_protects_a_pending_window", test_cadence_protects_a_pending_window },
+		{ "cadence_forecasts_missed_windows", test_cadence_forecasts_missed_windows },
+		{ "cadence_whole_series_and_pending_window", test_cadence_whole_series_and_pending_window },
+		{ "cadence_series_never_fits_in_a_nightly_window", test_cadence_series_never_fits_in_a_nightly_window },
+		{ "cadence_spent_budget_keeps_no_window", test_cadence_spent_budget_keeps_no_window },
+		{ "cadence_pull_and_outranks", test_cadence_pull_and_outranks },
+		{ "cadence_running_run_interrupted", test_cadence_running_run_interrupted },
+		{ "visibility_keeps_cadence_windows", test_visibility_keeps_cadence_windows },
+		{ "visibility_plans_cadence_queues", test_visibility_plans_cadence_queues },
+		{ "visibility_cadence_near_culmination", test_visibility_cadence_near_culmination },
+		{ "visibility_cadence_exact_starts_keep_windows", test_visibility_cadence_exact_starts_keep_windows },
+		{ "visibility_cadence_whole_series", test_visibility_cadence_whole_series },
+		{ "visibility_cadence_forecast_missed", test_visibility_cadence_forecast_missed },
+		{ "cadence_long_run_misses_two_windows", test_cadence_long_run_misses_two_windows },
+		{ "visibility_cadence_span_without_room", test_visibility_cadence_span_without_room },
 		{ "unschedulable_tasks", test_unschedulable_tasks },
 		{ "window_and_night_end", test_window_and_night_end },
 		{ "max_runs", test_max_runs },

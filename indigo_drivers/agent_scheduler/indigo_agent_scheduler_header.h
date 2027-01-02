@@ -77,6 +77,16 @@ typedef enum {
 	SCHEDULER_TRANSPARENCY_ANY
 } scheduler_transparency;
 
+// what a missed cadence window of @repeat ... tolerance does: the series continues as if the run had started at the latest start, starts again from run 1, or the task fails
+typedef enum {
+	SCHEDULER_MISSED_CONTINUE = 0,
+	SCHEDULER_MISSED_RESTART,
+	SCHEDULER_MISSED_FAIL
+} scheduler_missed;
+
+// the largest @repeat ... tolerance in minutes, as the largest pause of @repeat ... every
+#define SCHEDULER_MAX_TOLERANCE	100000
+
 typedef enum {
 	SCHEDULER_WINDOW_NONE = 0,
 	SCHEDULER_WINDOW_ABSOLUTE,
@@ -116,6 +126,10 @@ typedef struct {
 	int duration;
 	int repeat;
 	int repeat_every;
+	// @repeat ... tolerance: the next run of the series starts within [end + repeat_every, end + repeat_every + repeat_tolerance] minutes of the end of the previous one, has_tolerance false keeps the pause a minimum only
+	bool has_tolerance;
+	int repeat_tolerance;
+	scheduler_missed repeat_missed;
 	int retry;
 	int retry_after;
 	bool preempted_fail;
@@ -146,6 +160,10 @@ extern bool indigo_scheduler_parse_header(const char *text, scheduler_header *he
 /** Whether the elements of the @orbit of the header are more than SCHEDULER_ORBIT_STALE_DAYS from the time t; days is set to the whole number of days between them. False for a header without @orbit or elements without an epoch.
  */
 extern bool indigo_scheduler_orbit_stale(const scheduler_header *header, time_t t, int *days);
+
+/** Whether the runs of the task form a cadence: @repeat with more than one run and a tolerance.
+ */
+extern bool indigo_scheduler_header_cadence(const scheduler_header *header);
 
 /** Return the effective duration of the task in minutes.
  */

@@ -79,7 +79,16 @@ typedef struct {
 	time_t start_until;
 	// the running run started in an earlier semester and is charged to it, not to the account
 	bool running_uncharged;
+	// the cadence of @repeat ... tolerance, see indigo_scheduler_header_cadence(): the window of the next run, its earliest and its latest start (0 and 0 while none is pending; for the running task the window its run started in), and the windows missed before, which runs_left already leaves out; the next run is the first of the series when the task has a cadence, no runs made and no window missed; it starts only when the whole series fits, checked on the sky grid and beyond it on the lookahead grid and points (NULL for none), see indigo_scheduler_series_fits()
+	time_t cadence_from, cadence_until;
+	int missed;
+	const scheduler_lookahead_grid *lookahead_grid;
+	const scheduler_lookahead_points *lookahead_points;
 } scheduler_plan_task;
+
+/** The score points a task with an open cadence window gains as the window closes: up to this many at its latest start, growing linearly from its earliest start.
+ */
+#define SCHEDULER_CADENCE_PULL	50
 
 /** A hook run expected at a time, for example at the start of the night. A running hook (it has to precede the other hooks) started at time; it ends at time + duration, but not earlier than a minute from now.
  */
@@ -136,9 +145,25 @@ extern double indigo_scheduler_score(const scheduler_sky_grid *sky, const schedu
  */
 extern bool indigo_scheduler_score_better(int class_a, double a, int class_b, double b);
 
-/** The forecast start of a run of the task: the earliest time at or after from at which it is available and its constraints hold for its duration, up to the end of the search of indigo_scheduler_next_eligible(); 0 when there is none. A task that is not selectable, is blocked by the measured sky conditions or has no runs left has none; its seeing_airmass limits the start.
+/** The forecast start of a run of the task: the earliest time at or after from at which it is available and its constraints hold for its duration, up to the end of the search of indigo_scheduler_next_eligible(); 0 when there is none. A task that is not selectable, is blocked by the measured sky conditions or has no runs left has none; its seeing_airmass limits the start. A run in a cadence window starts by its latest start, the first run of a series only where the whole series fits.
  */
 extern time_t indigo_scheduler_next_start(const scheduler_sky_grid *sky, const scheduler_plan_task *task, time_t from);
+
+/** Whether the next run of the task is the first run of a cadence series: the task has a cadence, no run made and no window missed.
+ */
+extern bool indigo_scheduler_series_first(const scheduler_plan_task *task);
+
+/** The pull of a cadence window at t, in score points: SCHEDULER_CADENCE_PULL times the part of the window from cadence_from to cadence_until passed at t, 0 outside the window or without one.
+ */
+extern double indigo_scheduler_cadence_pull(time_t cadence_from, time_t cadence_until, time_t t);
+
+/** The time a pending cadence window keeps free for the task from from on: the last start within its window, up to cadence_until, at which its constraints still hold for its duration after its forecast start (indigo_scheduler_next_start()), so that a run of another task that is still in progress then would make it miss the window (indigo_scheduler_run_interrupted()); 0 when the task has no pending window or no start in it.
+ */
+extern time_t indigo_scheduler_cadence_reservation(const scheduler_sky_grid *sky, const scheduler_plan_task *task, time_t from);
+
+/** Whether the pending cadence window of task b, reserved at b_reservation (0 for none), holds back a run of task a, whose own window is reserved at a_reservation (0 for none): b has a higher priority class, or the same class and a higher level, or the same priority and a's run keeps no window of its own or one reserved later (ties to b_first, the lower task ID). Urgent tasks are kept free by their forecast starts instead.
+ */
+extern bool indigo_scheduler_cadence_outranks(const scheduler_header *b, time_t b_reservation, const scheduler_header *a, time_t a_reservation, bool b_first);
 
 /** The rule that keeps a run clear of the urgent tasks, used by the plan and by the selection: true when a run of a task that is not urgent, started at start, would still be in progress at urgent_start, the forecast start of the first urgent run (0 for none), and would be interrupted by it. A run that ends at urgent_start is not interrupted.
  */

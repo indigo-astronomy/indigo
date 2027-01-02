@@ -78,6 +78,8 @@ typedef struct {
 	const char *hooks[RUN_KIND_COUNT];
 	const char *defaults;
 	const scheduler_sky_grid *sky;
+	// the lookahead grid the whole series of a cadence is checked on beyond the sky grid, NULL for none
+	const scheduler_lookahead_grid *lookahead;
 	double setting_weight;
 	double altitude_weight;
 	double lookahead_weight;
@@ -162,7 +164,7 @@ extern int scheduler_select_urgent(const scheduler_model *model, time_t now);
  */
 extern void scheduler_interrupted_reason(const char *name, time_t start, char *reason, size_t size);
 
-/** Selects the task to run now: every selectable task that is not waiting for its estimate becomes WAITING with the reason or QUEUED; a task that is not urgent and whose run would be interrupted by the first forecast start of an urgent task (indigo_scheduler_run_interrupted()) waits; the urgent task submitted first wins, otherwise the best score with ties to the lower task ID, nothing while an estimate is pending. Plans nothing and publishes nothing.
+/** Selects the task to run now: every selectable task that is not waiting for its estimate becomes WAITING with the reason or QUEUED; the first run of a cadence waits until its whole series fits (indigo_scheduler_series_fits()); a task that is not urgent and whose run would be interrupted by the first forecast start of an urgent task (indigo_scheduler_run_interrupted()) waits, and so does one whose run would still be in progress at the time a pending cadence window of a task that outranks it keeps free (indigo_scheduler_cadence_reservation(), indigo_scheduler_cadence_outranks()); the urgent task submitted first wins, otherwise the best score with ties to the lower task ID, nothing while an estimate is pending. Plans nothing and publishes nothing.
  */
 extern void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_selection *selection);
 

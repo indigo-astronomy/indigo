@@ -67,7 +67,7 @@ static const int base_layout[SCHEDULER_RECORD_FIELDS] = { 0, 1, 2, 3, 4, 5, 6, 7
 
 const char *scheduler_record_kind_names[] = { "task", "urgent", "hook", "hold", "stopped", "semester", "adjust", "end", "balance", "allocation" };
 
-const char *scheduler_record_state_names[] = { "PLANNED", "RUNNING", "SUCCEEDED", "FAILED", "PREEMPTED", "ABORTED", "UNSAFE", "ACTIVE", "ENDED" };
+const char *scheduler_record_state_names[] = { "PLANNED", "RUNNING", "SUCCEEDED", "FAILED", "PREEMPTED", "ABORTED", "UNSAFE", "ACTIVE", "ENDED", "MISSED" };
 
 // -------------------------------------------------------------------------------- Times
 
@@ -412,7 +412,7 @@ bool scheduler_record_parse_fields(const char *row, const int *columns, int coun
 	if (!parse_id(fields[columns[COLUMN_ID]], record)) {
 		return false;
 	}
-	int state = find_name(values[COLUMN_STATE], scheduler_record_state_names, RECORD_ENDED + 1);
+	int state = find_name(values[COLUMN_STATE], scheduler_record_state_names, RECORD_STATE_COUNT);
 	if (state < 0) {
 		return false;
 	}

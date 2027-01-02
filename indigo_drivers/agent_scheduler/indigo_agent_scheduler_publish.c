@@ -560,6 +560,9 @@ void update_plan(indigo_device *device, time_t now) {
 	int interrupted[MAX_TASKS];
 	// the accounting reasons, formatted below: 1 the hours of the project are taken by the planned runs, 2 the semester ends before the run can start
 	unsigned char account_reasons[MAX_TASKS] = { 0 };
+	// the cadence reasons, formatted below: the run of the series that cannot start in its window (0 for the pending window of the next run), its window
+	int cadence_runs[MAX_TASKS];
+	time_t cadence_from[MAX_TASKS] = { 0 }, cadence_until[MAX_TASKS] = { 0 };
 	// where the run limit cut the plan off, 0 when it did not
 	time_t cut = indigo_scheduler_plan_cut(PRIVATE_DATA->plan_runs, runs, MAX_PLAN_RUNS, end);
 	for (int i = 0; i < count; i++) {
@@ -601,6 +604,23 @@ void update_plan(indigo_device *device, time_t now) {
 				// other runs take its time before the semester ends, the rest of the night comes after it
 				account_reasons[PRIVATE_DATA->plan_slots[i]] = 2;
 			}
+			// a cadence without a start tonight: the window of its next run is still to come or has no start, or the sky allows the first run but the whole series does not fit
+			if ((start > 0 || task->cadence_until > 0) && interrupted[PRIVATE_DATA->plan_slots[i]] < 0 && indigo_scheduler_header_cadence(&task->header)) {
+				time_t cadence_start = indigo_scheduler_next_start(&PRIVATE_DATA->sky, PRIVATE_DATA->plan_tasks + i, from);
+				if (cadence_start == 0 || cadence_start >= end) {
+					int slot = PRIVATE_DATA->plan_slots[i];
+					if (start > 0 && indigo_scheduler_series_first(PRIVATE_DATA->plan_tasks + i)) {
+						// the earliest start tonight tells the first run of the series that cannot start in its window
+						if (indigo_scheduler_series_fits(&PRIVATE_DATA->sky, task_points(task), PRIVATE_DATA->plan_tasks[i].lookahead_grid, PRIVATE_DATA->plan_tasks[i].lookahead_points, &task->header, start, PRIVATE_DATA->plan_tasks[i].duration, task->header.repeat - 1, cadence_runs + slot, cadence_from + slot, cadence_until + slot)) {
+							cadence_until[slot] = 0;
+						}
+					} else if (task->cadence_until > 0) {
+						cadence_runs[slot] = 0;
+						cadence_from[slot] = task->cadence_from;
+						cadence_until[slot] = task->cadence_until;
+					}
+				}
+			}
 		}
 		unplanned[PRIVATE_DATA->plan_slots[i]] = true;
 		reasons[PRIVATE_DATA->plan_slots[i]] = reason;
@@ -611,6 +631,17 @@ void update_plan(indigo_device *device, time_t now) {
 		INDIGO_COPY_VALUE(task->unplanned_reason, unplanned[slot] && reasons[slot] != NULL ? reasons[slot] : "");
 		if (unplanned[slot] && account_reasons[slot] != 0) {
 			scheduler_accounting_unplanned_text(&PRIVATE_DATA->accounting.model, task, account_reasons[slot], now, task->unplanned_reason, sizeof(task->unplanned_reason));
+		}
+		if (unplanned[slot] && cadence_until[slot] > 0) {
+			char window[64];
+			scheduler_cadence_window_text(cadence_from[slot], cadence_until[slot], window, sizeof(window));
+			if (cadence_runs[slot] > 0) {
+				snprintf(task->unplanned_reason, sizeof(task->unplanned_reason), "the series does not fit, run %d cannot start in %s", cadence_runs[slot], window);
+			} else if (cadence_from[slot] >= end) {
+				snprintf(task->unplanned_reason, sizeof(task->unplanned_reason), "next window %s", window);
+			} else {
+				snprintf(task->unplanned_reason, sizeof(task->unplanned_reason), "no start in the window %s", window);
+			}
 		}
 		if (unplanned[slot] && interrupted[slot] >= 0) {
 			const scheduler_plan_run *run = PRIVATE_DATA->plan_runs + interrupted[slot];

@@ -641,7 +641,7 @@ static void send_task_message(indigo_device *device, scheduler_task *task, sched
 			indigo_send_message(device, NULL, "Task '%s' completed", task->header.name);
 			break;
 		case TASK_MESSAGE_COMPLETED_RUN:
-			indigo_send_message(device, NULL, "Task '%s' completed run %d of %d", task->header.name, task->runs, task->header.repeat);
+			indigo_send_message(device, NULL, "Task '%s' completed run %d of %d", task->header.name, task->runs + task->cadence_missed, task->header.repeat);
 			break;
 		case TASK_MESSAGE_FAILED_RETRIED:
 			indigo_send_message(device, NULL, "Task '%s' failed%s%s, it will be retried", task->header.name, message && *message ? ": " : "", message ? message : "");
@@ -678,6 +678,12 @@ static void send_task_message(indigo_device *device, scheduler_task *task, sched
 			break;
 		case TASK_MESSAGE_ABORTED_TASK:
 			indigo_send_message(device, NULL, "Task '%s' aborted, it runs again after a reset or an edit", task->header.name);
+			break;
+		case TASK_MESSAGE_MISSED_CONTINUED:
+		case TASK_MESSAGE_MISSED_COMPLETED:
+		case TASK_MESSAGE_MISSED_RESTARTED:
+		case TASK_MESSAGE_MISSED_FAILED:
+			// told by missed_window() with the window
 			break;
 	}
 }
@@ -833,7 +839,7 @@ void begin_stop(indigo_device *device, stop_reason reason) {
 
 // the wrapper script of a task, the run number is that of its next run; target, when not NULL, gets the TARGET column of the position given to the script, empty for none
 static char *task_script(indigo_device *device, scheduler_task *task, int token, bool estimate, char *target, size_t size) {
-	scheduler_script_task script_task = { task->header.name, task->text, task->header.has_target, task->header.ra, task->header.dec, task->runs + 1, task->header.has_motion, task->header.ra_rate, task->header.dec_rate, task->header.rate_unit, run_defaults(device, task) };
+	scheduler_script_task script_task = { task->header.name, task->text, task->header.has_target, task->header.ra, task->header.dec, task->runs + task->cadence_missed + 1, task->header.has_motion, task->header.ra_rate, task->header.dec_rate, task->header.rate_unit, run_defaults(device, task) };
 	// an orbit gets its position and rates of now, topocentric at a known site
 	if (task->header.has_orbit) {
 		scheduler_observed *observed = &PRIVATE_DATA->observed;
@@ -968,6 +974,9 @@ static void refresh_sky(indigo_device *device, time_t now) {
 					PRIVATE_DATA->tasks[i].sky->target.valid = false;
 					PRIVATE_DATA->tasks[i].sky->points.valid = false;
 					PRIVATE_DATA->tasks[i].sky->good_nights = -1;
+					if (PRIVATE_DATA->tasks[i].sky->lookahead != NULL) {
+						PRIVATE_DATA->tasks[i].sky->lookahead->valid = false;
+					}
 				}
 			}
 			PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
@@ -1003,7 +1012,40 @@ static bool estimate_pending(indigo_device *device, int slot) {
 	return scheduler_estimate_pending(&model, slot);
 }
 
-// updates delays and expiry of all tasks
+// a missed cadence window: the message and the history row, whose START and END are the earliest and the latest start of the window and whose ID is the number the run would have had
+static void missed_window(indigo_device *device, scheduler_task *task, const scheduler_task_outcome *outcome) {
+	static const char *follows[] = { "the series continues", "and completed", "the series starts again" };
+	char window[64], reason[INDIGO_VALUE_SIZE], text[SCHEDULER_PRIORITY_SIZE];
+	scheduler_cadence_window_text(outcome->missed_from, outcome->missed_until, window, sizeof(window));
+	if (outcome->message == TASK_MESSAGE_MISSED_FAILED) {
+		indigo_send_message(device, NULL, "Task '%s' failed: it missed the window of run %d of %d, %s", task->header.name, outcome->missed_run, task->header.repeat, window);
+	} else {
+		int follow = outcome->message == TASK_MESSAGE_MISSED_CONTINUED ? 0 : outcome->message == TASK_MESSAGE_MISSED_COMPLETED ? 1 : 2;
+		indigo_send_message(device, NULL, "Task '%s' missed the window of run %d of %d, %s, %s", task->header.name, outcome->missed_run, task->header.repeat, window, follows[follow]);
+	}
+	scheduler_record record;
+	memset(&record, 0, sizeof(record));
+	record.task = task->id;
+	record.number = task->next_run;
+	if (task->next_run < INT_MAX) {
+		task->next_run++;
+	}
+	record.kind = is_urgent(task) ? RECORD_KIND_URGENT : RECORD_KIND_TASK;
+	record.start = outcome->missed_from;
+	record.end = outcome->missed_until;
+	record.state = RECORD_MISSED;
+	record.done = outcome->missed_done;
+	record.repeat = task->header.repeat;
+	record.quality = -1;
+	record.target_type = indigo_scheduler_header_target_type(&task->header);
+	snprintf(record.project, sizeof(record.project), "%s", task->header.project);
+	scheduler_night_date(record.start, site_longitude(device), record.night, sizeof(record.night));
+	snprintf(reason, sizeof(reason), "window %s missed", window);
+	scheduler_record_set_text(&record, task->header.name, task_priority_text(device, task, text, sizeof(text)), reason);
+	finish_record(device, &record);
+}
+
+// updates delays, missed cadence windows and expiry of all tasks
 static void update_task_states(indigo_device *device, time_t now) {
 	for (int i = 0; i < PRIVATE_DATA->slot_count; i++) {
 		int slot = PRIVATE_DATA->slots[i];
@@ -1018,6 +1060,13 @@ static void update_task_states(indigo_device *device, time_t now) {
 		if (outcome.message == TASK_MESSAGE_EXPIRED) {
 			PRIVATE_DATA->due.plan_dirty = true;
 			send_task_message(device, task, outcome.message, NULL);
+			schedule_save(device);
+			if (remove_finished_task(device, slot, outcome.removal)) {
+				i--;
+			}
+		} else if (outcome.missed_run > 0) {
+			PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = PRIVATE_DATA->due.dirty = true;
+			missed_window(device, task, &outcome);
 			schedule_save(device);
 			if (remove_finished_task(device, slot, outcome.removal)) {
 				i--;

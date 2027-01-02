@@ -466,6 +466,10 @@ static time_t search_end(const scheduler_sky_grid *sky, const scheduler_header *
 	return needs_sky(header) && sky->valid ? sky->start + (time_t)(SCHEDULER_GRID_POINTS - 1) * SCHEDULER_GRID_STEP : from + 2 * DAY;
 }
 
+time_t indigo_scheduler_search_end(const scheduler_sky_grid *sky, const scheduler_header *header, time_t from) {
+	return search_end(sky, header, from);
+}
+
 // the next start tried after t: the time window is exact, so its opening between t and next is a candidate of its own
 static time_t next_candidate(const scheduler_header *header, time_t t, time_t next) {
 	if (!header->has_window_start) {
@@ -729,17 +733,13 @@ void indigo_scheduler_lookahead_earth_build(scheduler_lookahead_grid *grid) {
 	grid->earth_valid = true;
 }
 
-int indigo_scheduler_lookahead_count(const scheduler_lookahead_grid *grid, const scheduler_sky_grid *sky, const scheduler_header *header, int duration) {
-	if (!grid->valid || !header->has_target || (header->has_orbit && !grid->earth_valid)) {
-		return -1;
-	}
+// next_bad[k] of a valid lookahead grid: the first grid point at or after k on which a sky constraint fails or which lies outside of the window; the target is computed only for a task with @target
+static void lookahead_fill(const scheduler_lookahead_grid *grid, const scheduler_sky_grid *sky, const scheduler_header *header, int *next_bad) {
 	double ra = header->ra, dec = header->dec;
 	// coordinates of the date of the grid, as on the target grid
 	indigo_j2k_to_eq(indigo_eq_of_date(UT2JD(grid->start)), &ra, &dec);
 	double sin_latitude = sin(grid->latitude * DEG2RAD), cos_latitude = cos(grid->latitude * DEG2RAD);
 	double sin_dec = sin(dec * DEG2RAD), cos_dec = cos(dec * DEG2RAD);
-	// next_bad[k] is the first grid point at or after k on which a sky constraint fails or which lies outside of the window
-	int next_bad[SCHEDULER_LOOKAHEAD_POINTS + 1];
 	next_bad[grid->points] = grid->points;
 	// an orbit is computed on the two samples around the point, the loop goes backwards so the earlier sample of one window is the later one of the next
 	double eq = indigo_eq_of_date(UT2JD(grid->start));
@@ -764,15 +764,23 @@ int indigo_scheduler_lookahead_count(const scheduler_lookahead_grid *grid, const
 			sin_dec = sin(dec * DEG2RAD);
 			cos_dec = cos(dec * DEG2RAD);
 		}
-		double ha = normalize_hour_angle(grid->lst[k] - ra);
+		double ha = header->has_target ? normalize_hour_angle(grid->lst[k] - ra) : 0;
 		double sin_altitude = sin_latitude * sin_dec + cos_latitude * cos_dec * cos(ha * 15 * DEG2RAD);
-		double altitude = asin(sin_altitude > 1 ? 1 : sin_altitude < -1 ? -1 : sin_altitude) * RAD2DEG;
-		double separation = header->has_moon ? angular_distance(ra, dec, grid->moon_ra[k], grid->moon_dec[k]) : 0;
+		double altitude = !header->has_target ? 0 : asin(sin_altitude > 1 ? 1 : sin_altitude < -1 ? -1 : sin_altitude) * RAD2DEG;
+		double separation = header->has_target && header->has_moon ? angular_distance(ra, dec, grid->moon_ra[k], grid->moon_dec[k]) : 0;
 		const char *reason;
 		time_t t = grid->start + (time_t)k * SCHEDULER_LOOKAHEAD_STEP;
 		bool ok = point_ok(header, sky->min_altitude, sky->max_altitude, grid->sun_altitude[k], grid->moon_altitude[k], grid->moon_days_from_full[k], grid->moon_illumination[k], altitude, ha, separation, &reason) && indigo_scheduler_window_ok(header, t, t, &reason);
 		next_bad[k] = ok ? next_bad[k + 1] : k;
 	}
+}
+
+int indigo_scheduler_lookahead_count(const scheduler_lookahead_grid *grid, const scheduler_sky_grid *sky, const scheduler_header *header, int duration) {
+	if (!grid->valid || !header->has_target || (header->has_orbit && !grid->earth_valid)) {
+		return -1;
+	}
+	int next_bad[SCHEDULER_LOOKAHEAD_POINTS + 1];
+	lookahead_fill(grid, sky, header, next_bad);
 	// a run of duration seconds starting anywhere after grid point k - 1 and not after k contains at least duration / SCHEDULER_LOOKAHEAD_STEP grid points from k on, all of them passing when the run is eligible, and its start is in the night only when the Sun is below the horizon at k (in the evening) or at k - 1 (in the morning); so a night is good when that many consecutive grid points pass from such a k on: the count never misses a night the exact check finds, except a run shorter than 30 minutes that falls between two grid points; it may count a night whose constraints hold up to an hour less than the duration; and with @twilight none it may also count a night whose run can start only up to 30 minutes after sunrise
 	int need = duration / SCHEDULER_LOOKAHEAD_STEP;
 	if (need < 1) {
@@ -788,4 +796,101 @@ int indigo_scheduler_lookahead_count(const scheduler_lookahead_grid *grid, const
 		}
 	}
 	return good;
+}
+
+void indigo_scheduler_lookahead_points_build(const scheduler_lookahead_grid *grid, const scheduler_sky_grid *sky, const scheduler_header *header, scheduler_lookahead_points *points) {
+	points->valid = false;
+	if (!grid->valid || (header->has_orbit && !grid->earth_valid)) {
+		return;
+	}
+	lookahead_fill(grid, sky, header, points->next_bad);
+	points->start = grid->start;
+	points->points = grid->points;
+	points->valid = true;
+}
+
+// the first start from from to until at which only the window of a task without sky constraints allows a run of duration, 0 when there is none: from, or the next opening of a nightly window
+static time_t window_start(const scheduler_header *header, time_t from, time_t until, int duration) {
+	const char *reason;
+	if (indigo_scheduler_window_ok(header, from, from + duration, &reason)) {
+		return from;
+	}
+	time_t t = next_candidate(header, from, until + 1);
+	return t > from && t <= until && indigo_scheduler_window_ok(header, t, t + duration, &reason) ? t : 0;
+}
+
+time_t indigo_scheduler_cadence_start(const scheduler_sky_grid *sky, const scheduler_task_points *points, const scheduler_lookahead_grid *lookahead, const scheduler_lookahead_points *lookahead_points, const scheduler_header *header, time_t from, time_t until, int duration, bool *known) {
+	*known = true;
+	if (!needs_sky(header)) {
+		return window_start(header, from, until, duration);
+	}
+	// the starts the sky grid has checked are not checked again on the coarse grid
+	time_t coarse_from = from;
+	if (sky->valid && points->valid && points->start == sky->start && from >= sky->start) {
+		time_t grid_end = sky->start + (time_t)(SCHEDULER_GRID_POINTS - 1) * SCHEDULER_GRID_STEP;
+		if (from + duration <= grid_end) {
+			time_t limit = until + duration < grid_end ? until + duration : grid_end;
+			time_t start = indigo_scheduler_points_next(sky, points, header, from, duration, limit, NULL);
+			if (start > 0 || until + duration <= grid_end) {
+				return start;
+			}
+			coarse_from = grid_end - duration + 1;
+		}
+	}
+	// beyond the sky grid the coarse lookahead grid decides
+	if (lookahead == NULL || lookahead_points == NULL || !lookahead->valid || !lookahead_points->valid || lookahead_points->start != lookahead->start) {
+		*known = false;
+		return from;
+	}
+	int need = duration / SCHEDULER_LOOKAHEAD_STEP;
+	if (need < 1) {
+		need = 1;
+	}
+	// point k is the first one after a start in (t(k - 1), t(k)], so a start in the window has k with t(k) >= from and t(k - 1) < until
+	long first = coarse_from <= lookahead->start ? 0 : (long)((coarse_from - lookahead->start + SCHEDULER_LOOKAHEAD_STEP - 1) / SCHEDULER_LOOKAHEAD_STEP);
+	for (long k = first; lookahead->start + (time_t)(k - 1) * SCHEDULER_LOOKAHEAD_STEP < until; k++) {
+		if (k + need > lookahead_points->points) {
+			*known = false;
+			return from;
+		}
+		if (lookahead_points->next_bad[k] - k >= need) {
+			time_t start = k > 0 ? lookahead->start + (time_t)(k - 1) * SCHEDULER_LOOKAHEAD_STEP + 1 : lookahead->start;
+			return start > coarse_from ? start : coarse_from;
+		}
+	}
+	return 0;
+}
+
+bool indigo_scheduler_series_fits(const scheduler_sky_grid *sky, const scheduler_task_points *points, const scheduler_lookahead_grid *lookahead, const scheduler_lookahead_points *lookahead_points, const scheduler_header *header, time_t start, int duration, int runs, int *failed_run, time_t *failed_from, time_t *failed_until) {
+	if (!indigo_scheduler_header_cadence(header) || (!needs_sky(header) && header->window_kind == SCHEDULER_WINDOW_NONE)) {
+		return true;
+	}
+	if (runs > header->repeat - 1) {
+		runs = header->repeat - 1;
+	}
+	time_t previous = start;
+	for (int k = 0; k < runs; k++) {
+		time_t from = previous + duration + (time_t)header->repeat_every * 60;
+		time_t until = from + (time_t)header->repeat_tolerance * 60;
+		bool known;
+		time_t next = indigo_scheduler_cadence_start(sky, points, lookahead, lookahead_points, header, from, until, duration, &known);
+		if (next == 0) {
+			if (failed_run != NULL) {
+				*failed_run = k + 2;
+			}
+			if (failed_from != NULL) {
+				*failed_from = from;
+			}
+			if (failed_until != NULL) {
+				*failed_until = until;
+			}
+			return false;
+		}
+		// the rest of the series lies beyond the grids
+		if (!known) {
+			return true;
+		}
+		previous = next;
+	}
+	return true;
 }

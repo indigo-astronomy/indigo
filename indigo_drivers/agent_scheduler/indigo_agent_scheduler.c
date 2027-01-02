@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x03000072
+#define DRIVER_VERSION 0x03000074
 #define CONFLICTING_DRIVER "indigo_agent_planner"
 
 #include <indigo/indigo_client.h>
@@ -63,6 +63,7 @@ void build_model(indigo_device *device, scheduler_model *model) {
 	model->hooks[RUN_SAFE_HOOK] = indigo_get_text_item_value(HOOKS_SAFE_ITEM);
 	model->defaults = indigo_get_text_item_value(HOOKS_DEFAULTS_ITEM);
 	model->sky = &PRIVATE_DATA->sky;
+	model->lookahead = &PRIVATE_DATA->lookahead;
 	model->setting_weight = SETTINGS_SETTING_WEIGHT_ITEM->number.value;
 	model->altitude_weight = SETTINGS_ALTITUDE_WEIGHT_ITEM->number.value;
 	model->lookahead_weight = SETTINGS_LOOKAHEAD_WEIGHT_ITEM->number.value;
@@ -662,7 +663,7 @@ static indigo_result agent_device_detach(indigo_device *device) {
 		}
 		free(task->text);
 		free(task->pending_text);
-		free(task->sky);
+		task_sky_release(task);
 		indigo_release_property(task->property);
 	}
 	scheduler_records_free(&PRIVATE_DATA->records);

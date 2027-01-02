@@ -305,7 +305,7 @@ Professional observatories schedule at a different level from the tools above. T
 | Several telescopes scheduled together | LCO | no, one scheduler per observatory |
 | Projects and time accounting | ESO, Gemini, ALMA, LCO; ZTF balances its programmes | yes: hours per project and semester (`AGENT_SCHEDULER_PROJECT_<id>`) that gate the starts, limit the plan and are charged with the run time; one kind of time |
 | Fairness between users | ESO, Gemini, ALMA, LCO | no |
-| Cadence and revisit requirements | Rubin, ZTF, LCO | partly, with `@repeat … every` |
+| Cadence and revisit requirements | Rubin, ZTF, LCO | partly: `@repeat … every … tolerance` gives each run a window with a latest start after the end of the run before, missed windows continue, restart or fail the series, and its first run starts only when the whole series fits; no windows anchored to a fixed grid as at LCO |
 | Data quality fed back into scheduling: an observation is repeated if the data are poor | ESO, Gemini, ALMA, Rubin | no |
 | Weather and safety | all | yes, an unsafe hold with hysteresis and `UNSAFE`/`SAFE` hooks |
 | A task as a script that runs unchanged by hand | no; tasks are declarative blocks executed by fixed templates | yes |
@@ -451,7 +451,7 @@ Notes on individual scores:
 - Voyager scores 1 for sky conditions: RoboTarget can use a sky-quality (SQM) limit.
 - N.I.N.A. Target Scheduler has no sky-condition constraints yet; its documentation lists them as planned.
 - Ekos scores 2 for urgent targets because its greedy scheduler interrupts a running job for a higher-priority one, and 0 for cadence because it repeats jobs without a revisit interval.
-- ACP and INDIGO score 1 for cadence: both repeat with an interval, without the cadence windows of the survey schedulers.
+- ACP scores 1 for cadence: it repeats with an interval, without the cadence windows of the survey schedulers. INDIGO still scores 1 here, pending a review of the score: it now has cadence windows with a tolerance (`@repeat … every … tolerance`), counted from the end of the run before, not anchored to a fixed grid.
 - Planning scores the quality of the plan for the night, not the scale of the optimisation. Slew and filter-change costs, several telescopes and thousands of observations belong to the out-of-scope areas and add nothing here. INDIGO scores 3 with LCO, Rubin and ZTF: `VISIBILITY` plans the whole night, maximises the altitude quality of every run, keeps every run and, through `VISIBILITY_FLIP_PENALTY`, avoids meridian flips where they cost more than they gain. Flip avoidance is part of the quality of the plan: a flip interrupts the imaging and needs a re-centre, refocus and guider restart, which is not a slew cost. Its limit of 64 runs per night is far above an amateur night.
 
 By total:

@@ -417,7 +417,7 @@ static bool parse_orbit(char *value, indigocat_orbit_s *orbit) {
 }
 
 static bool parse_value(int key, char *value, scheduler_header *header, const char **expected) {
-	char *tokens[5];
+	char *tokens[7];
 	int count;
 	char *s;
 	switch (key) {
@@ -536,13 +536,31 @@ static bool parse_value(int key, char *value, scheduler_header *header, const ch
 			}
 			header->has_duration = true;
 			return true;
-		case KEY_REPEAT:
-			*expected = "'count' with count 1-10000, optionally followed by 'every minutes'";
-			count = tokenize(value, tokens, 3);
-			if ((count != 1 && count != 3) || !parse_integer(tokens[0], 1, 10000, &header->repeat)) {
+		case KEY_REPEAT: {
+			static const char *missed[] = { "continue", "restart", "fail" };
+			int action;
+			*expected = "'count' with count 1-10000, optionally followed by 'every minutes' (0-100000), 'tolerance minutes' (1-100000) and 'missed continue|restart|fail'";
+			count = tokenize(value, tokens, 7);
+			if ((count != 1 && count != 3 && count != 5 && count != 7) || !parse_integer(tokens[0], 1, 10000, &header->repeat)) {
 				return false;
 			}
-			return count == 1 || (!strcasecmp(tokens[1], "every") && parse_integer(tokens[2], 0, 100000, &header->repeat_every));
+			if (count >= 3 && (strcasecmp(tokens[1], "every") || !parse_integer(tokens[2], 0, 100000, &header->repeat_every))) {
+				return false;
+			}
+			if (count >= 5) {
+				if (strcasecmp(tokens[3], "tolerance") || !parse_integer(tokens[4], 1, SCHEDULER_MAX_TOLERANCE, &header->repeat_tolerance)) {
+					return false;
+				}
+				header->has_tolerance = true;
+			}
+			if (count == 7) {
+				if (strcasecmp(tokens[5], "missed") || !parse_keyword(tokens[6], missed, 3, &action)) {
+					return false;
+				}
+				header->repeat_missed = (scheduler_missed)action;
+			}
+			return true;
+		}
 		case KEY_RETRY:
 			*expected = "'count' with count 0-100, optionally followed by 'after minutes'";
 			count = tokenize(value, tokens, 3);
@@ -833,6 +851,10 @@ bool indigo_scheduler_orbit_stale(const scheduler_header *header, time_t t, int 
 	double difference = fabs(indigocat_jd_to_jde(t / 86400.0 + 2440587.5) - header->orbit.elements.epoch);
 	*days = (int)difference;
 	return difference > SCHEDULER_ORBIT_STALE_DAYS;
+}
+
+bool indigo_scheduler_header_cadence(const scheduler_header *header) {
+	return header->has_tolerance && header->repeat > 1;
 }
 
 int indigo_scheduler_header_duration(const scheduler_header *header) {

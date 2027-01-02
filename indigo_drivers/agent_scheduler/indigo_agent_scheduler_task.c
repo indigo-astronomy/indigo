@@ -35,6 +35,8 @@
 #include <strings.h>
 #endif
 
+#include <indigo/indigo_timer.h>
+
 #include "indigo_agent_scheduler_task.h"
 
 const char *task_state_names[] = { "QUEUED", "WAITING", "RUNNING", "RETRY", "REPEAT", "DONE", "FAILED", "EXPIRED", "ABORTED" };
@@ -79,9 +81,36 @@ const scheduler_task_points *task_points(const scheduler_task *task) {
 	return task->sky != NULL ? &task->sky->points : &no_sky.points;
 }
 
+const scheduler_lookahead_points *task_lookahead_points(const scheduler_task *task) {
+	return task->sky != NULL ? task->sky->lookahead : NULL;
+}
+
+void task_sky_release(scheduler_task *task) {
+	if (task->sky != NULL) {
+		free(task->sky->lookahead);
+		free(task->sky);
+		task->sky = NULL;
+	}
+}
+
 // the runnable nights of a task with sky data, -1 without
 int task_good_nights(const scheduler_task *task) {
 	return task->sky != NULL ? task->sky->good_nights : -1;
+}
+
+int task_runs_left(const scheduler_task *task) {
+	return task->header.repeat - task->runs - task->cadence_missed;
+}
+
+void scheduler_cadence_window_text(time_t from, time_t until, char *text, size_t size) {
+	struct tm a, b;
+	indigo_gmtime(&from, &a);
+	indigo_gmtime(&until, &b);
+	if (until - from < 86400) {
+		snprintf(text, size, "%02d:%02d-%02d:%02d UTC", a.tm_hour, a.tm_min, b.tm_hour, b.tm_min);
+	} else {
+		snprintf(text, size, "%04d-%02d-%02d %02d:%02d-%04d-%02d-%02d %02d:%02d UTC", a.tm_year + 1900, a.tm_mon + 1, a.tm_mday, a.tm_hour, a.tm_min, b.tm_year + 1900, b.tm_mon + 1, b.tm_mday, b.tm_hour, b.tm_min);
+	}
 }
 
 // effective duration in seconds: @duration, the measured duration, the estimate, or the default
@@ -162,6 +191,11 @@ const scheduler_task_transition scheduler_task_transitions[] = {
 	{ TASK_EVENT_EXPIRE, STATE_BIT(TASK_QUEUED) | STATE_BIT(TASK_WAITING) | STATE_BIT(TASK_RETRY) | STATE_BIT(TASK_REPEAT), TASK_EXPIRED, TASK_MESSAGE_EXPIRED, TASK_KEEP, TASK_REMOVE_FAILED },
 	// RESET and RESET_ALL, counters cleared
 	{ TASK_EVENT_RESET, ANY_STATE & ~STATE_BIT(TASK_RUNNING), TASK_QUEUED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
+	// a missed cadence window of @repeat ... tolerance: missed continue with runs left or for the last run, restart, fail; a one-off urgent task never has a window, it leaves the list after its first run
+	{ TASK_EVENT_MISSED, STATE_BIT(TASK_QUEUED) | STATE_BIT(TASK_WAITING) | STATE_BIT(TASK_RETRY) | STATE_BIT(TASK_REPEAT), TASK_REPEAT, TASK_MESSAGE_MISSED_CONTINUED, TASK_KEEP, TASK_KEEP },
+	{ TASK_EVENT_MISSED, STATE_BIT(TASK_QUEUED) | STATE_BIT(TASK_WAITING) | STATE_BIT(TASK_RETRY) | STATE_BIT(TASK_REPEAT), TASK_DONE, TASK_MESSAGE_MISSED_COMPLETED, TASK_KEEP, TASK_REMOVE_DONE },
+	{ TASK_EVENT_MISSED, STATE_BIT(TASK_QUEUED) | STATE_BIT(TASK_WAITING) | STATE_BIT(TASK_RETRY) | STATE_BIT(TASK_REPEAT), TASK_QUEUED, TASK_MESSAGE_MISSED_RESTARTED, TASK_KEEP, TASK_KEEP },
+	{ TASK_EVENT_MISSED, STATE_BIT(TASK_QUEUED) | STATE_BIT(TASK_WAITING) | STATE_BIT(TASK_RETRY) | STATE_BIT(TASK_REPEAT), TASK_FAILED, TASK_MESSAGE_MISSED_FAILED, TASK_KEEP, TASK_REMOVE_FAILED },
 	// @conditions abort, @preempted retry or fail; a one-off urgent task retried stays and runs again
 	{ TASK_EVENT_CONDITIONS, STATE_BIT(TASK_RUNNING), TASK_RETRY, TASK_MESSAGE_CONDITIONS_RETRIED, TASK_KEEP, TASK_KEEP },
 	{ TASK_EVENT_CONDITIONS, STATE_BIT(TASK_RUNNING), TASK_FAILED, TASK_MESSAGE_CONDITIONS_FAILED, TASK_KEEP, TASK_REMOVE_FAILED },
@@ -184,7 +218,7 @@ bool scheduler_task_transition_listed(scheduler_task_event event, task_state fro
 
 // the debug check that the transition made is listed; it has no side effect
 static scheduler_task_outcome outcome_of(scheduler_task *task, scheduler_task_event event, task_state from, scheduler_task_message message, scheduler_task_removal removal) {
-	scheduler_task_outcome outcome = { task->state, message, removal, false };
+	scheduler_task_outcome outcome = { task->state, message, removal, false, 0, 0, 0, 0 };
 	assert(scheduler_task_transition_listed(event, from, task->state, message, removal, task->stored));
 	(void)event;
 	(void)from;
@@ -218,6 +252,11 @@ scheduler_task_outcome scheduler_task_edit(scheduler_task *task, const char *tex
 	// an edited task that still cannot run, or whose orbital elements are still stale, is told again
 	task->unreachable[0] = 0;
 	task->orbit_stale = false;
+	// a pending cadence window and the missed windows belong to a series, the new text without a cadence has none
+	if (!indigo_scheduler_header_cadence(header)) {
+		task->cadence_from = task->cadence_until = 0;
+		task->cadence_missed = 0;
+	}
 	// the new text waits for its estimate as QUEUED, its constraints are checked at the next selection; an aborted task is selected again, unless the edit was made while it ran
 	if (task->state == TASK_WAITING || (task->state == TASK_ABORTED && !keep_aborted)) {
 		task->state = TASK_QUEUED;
@@ -257,12 +296,18 @@ scheduler_task_outcome scheduler_task_finish_run(scheduler_task *task, bool succ
 		task->runs++;
 		// the real duration includes what the estimate cannot know: flips, focusing retries, downloads
 		task->measured = (int)(now - run_start);
-		if (task->runs >= task->header.repeat) {
+		if (task_runs_left(task) <= 0) {
 			task->state = TASK_DONE;
+			task->cadence_from = task->cadence_until = 0;
 			message = TASK_MESSAGE_COMPLETED;
 		} else {
 			task->state = TASK_REPEAT;
 			task->delay_until = now + task->header.repeat_every * 60;
+			// the next run of a cadence starts within the tolerance after the pause
+			if (indigo_scheduler_header_cadence(&task->header)) {
+				task->cadence_from = task->delay_until;
+				task->cadence_until = task->delay_until + (time_t)task->header.repeat_tolerance * 60;
+			}
 			message = TASK_MESSAGE_COMPLETED_RUN;
 		}
 	} else if (task->retries_used < task->header.retry) {
@@ -354,9 +399,73 @@ scheduler_task_outcome scheduler_task_finish_conditions(scheduler_task *task, ti
 	return outcome_of(task, TASK_EVENT_CONDITIONS, from, message, removal);
 }
 
+// a missed cadence window: the run of the window is not made, missed decides what follows
+static scheduler_task_outcome task_missed(scheduler_task *task, time_t now, unsigned long *urgent_counter) {
+	task_state from = task->state;
+	scheduler_task_message message;
+	scheduler_task_removal removal = TASK_KEEP;
+	int run = task->runs + task->cadence_missed + 1, done = task->runs;
+	time_t missed_from = task->cadence_from, missed_until = task->cadence_until;
+	bool requeued = false;
+	switch (task->header.repeat_missed) {
+		case SCHEDULER_MISSED_RESTART:
+			// the series starts again from run 1, whose start waits until the whole series fits; the runs made stay in the history
+			task->runs = 0;
+			task->cadence_missed = 0;
+			task->cadence_from = task->cadence_until = 0;
+			task->delay_until = 0;
+			task->state = TASK_QUEUED;
+			task->urgent_order = ++*urgent_counter;
+			requeued = true;
+			message = TASK_MESSAGE_MISSED_RESTARTED;
+			break;
+		case SCHEDULER_MISSED_FAIL:
+			task->cadence_from = task->cadence_until = 0;
+			task->state = TASK_FAILED;
+			message = TASK_MESSAGE_MISSED_FAILED;
+			removal = task->stored ? TASK_KEEP : TASK_REMOVE_FAILED;
+			break;
+		default:
+			// the window counts as a run of the series that started at the latest start and took its duration
+			task->cadence_missed++;
+			if (task_runs_left(task) <= 0) {
+				task->cadence_from = task->cadence_until = 0;
+				task->state = TASK_DONE;
+				message = TASK_MESSAGE_MISSED_COMPLETED;
+				removal = task->stored ? TASK_KEEP : TASK_REMOVE_DONE;
+			} else {
+				task->delay_until = missed_until + task_duration(task, NULL) + (time_t)task->header.repeat_every * 60;
+				task->cadence_from = task->delay_until;
+				task->cadence_until = task->delay_until + (time_t)task->header.repeat_tolerance * 60;
+				task->state = TASK_REPEAT;
+				message = TASK_MESSAGE_MISSED_CONTINUED;
+			}
+			break;
+	}
+	scheduler_task_outcome outcome = outcome_of(task, TASK_EVENT_MISSED, from, message, removal);
+	outcome.requeued = requeued;
+	outcome.missed_run = run;
+	outcome.missed_done = done;
+	outcome.missed_from = missed_from;
+	outcome.missed_until = missed_until;
+	(void)now;
+	return outcome;
+}
+
+// the cadence window is missed once it has passed, or once the delay of the task ends after it
+static bool window_missed(const scheduler_task *task, time_t now) {
+	if (task->cadence_until == 0 || task->state == TASK_RUNNING || is_terminal_state(task->state)) {
+		return false;
+	}
+	return now > task->cadence_until || ((task->state == TASK_RETRY || task->state == TASK_REPEAT) && task->delay_until > task->cadence_until);
+}
+
 scheduler_task_outcome scheduler_task_tick(scheduler_task *task, time_t now, unsigned long *urgent_counter) {
 	bool requeued = false;
 	scheduler_task_outcome outcome;
+	if (window_missed(task, now)) {
+		return task_missed(task, now, urgent_counter);
+	}
 	if ((task->state == TASK_RETRY || task->state == TASK_REPEAT) && now >= task->delay_until) {
 		task_state from = task->state;
 		task->state = TASK_QUEUED;
@@ -369,7 +478,7 @@ scheduler_task_outcome scheduler_task_tick(scheduler_task *task, time_t now, uns
 		task->state = TASK_EXPIRED;
 		outcome = outcome_of(task, TASK_EVENT_EXPIRE, from, TASK_MESSAGE_EXPIRED, task->stored ? TASK_KEEP : TASK_REMOVE_FAILED);
 	} else {
-		outcome = (scheduler_task_outcome){ task->state, TASK_MESSAGE_NONE, TASK_KEEP, false };
+		outcome = (scheduler_task_outcome){ task->state, TASK_MESSAGE_NONE, TASK_KEEP, false, 0, 0, 0, 0 };
 	}
 	outcome.requeued = requeued;
 	return outcome;
@@ -382,6 +491,8 @@ scheduler_task_outcome scheduler_task_reset(scheduler_task *task) {
 	task->runs = 0;
 	task->retries_used = 0;
 	task->delay_until = 0;
+	task->cadence_from = task->cadence_until = 0;
+	task->cadence_missed = 0;
 	if (task->script_error) {
 		task->script_error = false;
 		task->estimate_needed = true;
@@ -398,7 +509,11 @@ void status_string(scheduler_task *task, char *status, size_t size) {
 	} else if (state == TASK_WAITING) {
 		state = TASK_QUEUED;
 	}
-	snprintf(status, size, "state=%s runs=%d retries=%d measured=%d id=%d next_run=%d", task_state_names[state], task->runs, task->retries_used, task->measured, task->id, task->next_run);
+	int length = snprintf(status, size, "state=%s runs=%d retries=%d measured=%d id=%d next_run=%d", task_state_names[state], task->runs, task->retries_used, task->measured, task->id, task->next_run);
+	// a task without a cadence saves what it saved before
+	if (length > 0 && (size_t)length < size && (task->cadence_until > 0 || task->cadence_missed > 0)) {
+		snprintf(status + length, size - length, " missed=%d cadence_from=%lld cadence_until=%lld", task->cadence_missed, (long long)task->cadence_from, (long long)task->cadence_until);
+	}
 }
 
 static bool status_value(const char *status, const char *key, char *value, size_t size) {
@@ -448,6 +563,21 @@ void apply_status(scheduler_task *task, const char *status) {
 		task->state = TASK_QUEUED;
 	}
 	task->delay_until = 0;
+	// the window of a waiting run of a series survives a restart, a repeat delay waits again for the earliest start of the window; a window missed meanwhile is told at the next pass
+	if (indigo_scheduler_header_cadence(&task->header) && !is_terminal_state(task->state)) {
+		if (status_value(status, "missed", value, sizeof(value)) && atoi(value) > 0) {
+			task->cadence_missed = atoi(value);
+		}
+		time_t window_from = status_value(status, "cadence_from", value, sizeof(value)) ? (time_t)atoll(value) : 0;
+		time_t window_until = status_value(status, "cadence_until", value, sizeof(value)) ? (time_t)atoll(value) : 0;
+		if (window_from > 0 && window_until >= window_from) {
+			task->cadence_from = window_from;
+			task->cadence_until = window_until;
+			if (task->state == TASK_REPEAT) {
+				task->delay_until = window_from;
+			}
+		}
+	}
 	outcome_of(task, TASK_EVENT_RESTORE, from, TASK_MESSAGE_NONE, TASK_KEEP);
 }
 

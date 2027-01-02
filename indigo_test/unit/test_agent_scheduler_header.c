@@ -646,9 +646,51 @@ static void test_orbit_stale(void) {
 	ASSERT_FALSE(indigo_scheduler_orbit_stale(&header, epoch, &days));
 }
 
+
+// @repeat ... tolerance ... missed: the cadence of a series; without a tolerance nothing changes, every is still required before the tolerance and a missed action after it
+static void test_repeat_cadence(void) {
+	ASSERT_TRUE(parse("// @task A\n// @repeat 3 every 120\n" BODY));
+	ASSERT_FALSE(header.has_tolerance);
+	ASSERT_FALSE(indigo_scheduler_header_cadence(&header));
+	ASSERT_TRUE(parse("// @task A\n// @repeat 3 every 120 tolerance 30\n" BODY));
+	ASSERT_EQ_INT(3, header.repeat);
+	ASSERT_EQ_INT(120, header.repeat_every);
+	ASSERT_TRUE(header.has_tolerance);
+	ASSERT_EQ_INT(30, header.repeat_tolerance);
+	ASSERT_EQ_INT(SCHEDULER_MISSED_CONTINUE, header.repeat_missed);
+	ASSERT_TRUE(indigo_scheduler_header_cadence(&header));
+	// the daily series of the guide and the wide tolerance
+	ASSERT_TRUE(parse("// @task A\n// @repeat 3 every 1380 tolerance 60\n" BODY));
+	ASSERT_EQ_INT(1380, header.repeat_every);
+	ASSERT_EQ_INT(60, header.repeat_tolerance);
+	ASSERT_TRUE(parse("// @task A\n// @repeat 2 EVERY 600 Tolerance 840 MISSED Restart\n" BODY));
+	ASSERT_EQ_INT(840, header.repeat_tolerance);
+	ASSERT_EQ_INT(SCHEDULER_MISSED_RESTART, header.repeat_missed);
+	ASSERT_TRUE(parse("// @task A\n// @repeat 2 every 0 tolerance 100000 missed fail\n" BODY));
+	ASSERT_EQ_INT(SCHEDULER_MAX_TOLERANCE, header.repeat_tolerance);
+	ASSERT_EQ_INT(SCHEDULER_MISSED_FAIL, header.repeat_missed);
+	ASSERT_TRUE(parse("// @task A\n// @repeat 2 every 10 tolerance 5 missed continue\n" BODY));
+	ASSERT_EQ_INT(SCHEDULER_MISSED_CONTINUE, header.repeat_missed);
+	// one run has no later window: a tolerance is accepted, but it is no cadence
+	ASSERT_TRUE(parse("// @task A\n// @repeat 1 every 10 tolerance 5\n" BODY));
+	ASSERT_FALSE(indigo_scheduler_header_cadence(&header));
+	assert_rejected("// @task A\n// @repeat 3 every 120 tolerance 0\n" BODY, "line 2: @repeat: expected");
+	assert_rejected("// @task A\n// @repeat 3 every 120 tolerance 100001\n" BODY, "line 2: @repeat");
+	assert_rejected("// @task A\n// @repeat 3 every 120 tolerance\n" BODY, "line 2: @repeat");
+	assert_rejected("// @task A\n// @repeat 3 tolerance 30\n" BODY, "line 2: @repeat");
+	assert_rejected("// @task A\n// @repeat 3 every 120 missed fail\n" BODY, "line 2: @repeat");
+	assert_rejected("// @task A\n// @repeat 3 every 120 tolerance 30 missed skip\n" BODY, "line 2: @repeat");
+	assert_rejected("// @task A\n// @repeat 3 every 120 tolerance 30 missed\n" BODY, "line 2: @repeat");
+	assert_rejected("// @task A\n// @repeat 3 every 120 tolerance 30 missed fail now\n" BODY, "line 2: @repeat");
+	assert_rejected("// @task A\n// @repeat 3 every 120 slack 30\n" BODY, "line 2: @repeat");
+	// a hook rejects @repeat with a cadence as any @repeat
+	assert_rejected("// @task A\n// @priority hook\n// @repeat 3 every 120 tolerance 30\n" BODY, "line 3: @repeat: not allowed with @priority hook");
+}
+
 int main(void) {
 	indigo_test_case cases[] = {
 		{ "minimal_task_defaults", test_minimal_task_defaults },
+		{ "repeat_cadence", test_repeat_cadence },
 		{ "all_keys", test_all_keys },
 		{ "case_whitespace_crlf_and_bom", test_case_whitespace_crlf_and_bom },
 		{ "header_ends_at_first_other_line", test_header_ends_at_first_other_line },

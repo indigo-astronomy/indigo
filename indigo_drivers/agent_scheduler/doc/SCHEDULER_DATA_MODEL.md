@@ -31,7 +31,7 @@ Two ideas are taken from the Planner Agent:
 
 ### 2.2 Run ID
 
-- `#<task ID>.<run number>`, for example `#42.3`. The run number counts every start of the task: successful, failed, preempted, aborted and unsafe runs (runs aborted by the unsafe hold), and hook runs. A start the wrapper refused because another sequence was running is no run: its number is given back and it has no history row. The number starts at 1, is taken when the run starts, is saved with the task (`next_run` in `STATUS`, section 6.1) and is never given again.
+- `#<task ID>.<run number>`, for example `#42.3`. The run number counts every start of the task: successful, failed, preempted, aborted and unsafe runs (runs aborted by the unsafe hold), and hook runs; a missed window of a cadence (`@repeat … tolerance`) takes a number too, for its `MISSED` history row, without a start and without frames. A start the wrapper refused because another sequence was running is no run: its number is given back and it has no history row. The number starts at 1, is taken when the run starts, is saved with the task (`next_run` in `STATUS`, section 6.1) and is never given again.
 - A planned run shows the number it gets if it is the next run of its task to start (`#42.4`); when the plan changes, the number goes to whichever run of that task starts next. The history therefore has no gaps.
 - The progress towards `@repeat` is a separate column (`REPEAT 2/3`), because a retried run has a new run ID but counts towards the same repeat.
 - `SCHRUN` in the FITS headers is the run ID (`#42.3`), and `SCHTASK` is the name. Every frame leads to exactly one history row.
@@ -62,7 +62,7 @@ The agent keeps one record store. A record is a run or an event:
 | `priority` | the priority column: `normal 50`, `urgent`, `hook night end`; empty for an event |
 | `night` | the date of the evening on which the record's night started |
 | `start`, `end` | UTC seconds; `end` is the expected end while `PLANNED` or `RUNNING`, and equal to `start` while an event is `ACTIVE` |
-| `state` | `PLANNED`, `RUNNING`, `SUCCEEDED`, `FAILED`, `PREEMPTED`, `ABORTED`, `UNSAFE`; for events `ACTIVE`, `ENDED` |
+| `state` | `PLANNED`, `RUNNING`, `SUCCEEDED`, `FAILED`, `PREEMPTED`, `ABORTED`, `UNSAFE`, `MISSED` (a missed window of a cadence, `START` and `END` the window); for events `ACTIVE`, `ENDED` |
 | `done`, `repeat` | `<done>/<repeat>`: the successful runs of the task's repeat count, before a planned or running run and after a finished one; none (`-`) for hooks and events |
 | `quality` | the run quality of the strategies in percent: expected for a planned or running run, achieved for a finished one (the expected one when the sky grid no longer covers its start); none (`-`) without `@target` |
 | `target_type` | the type of the target of the task when the record was made: `radec` for `@target`, with or without `@motion`, `orbit` for `@orbit`; it is not changed by an edit or a delete of the task; none (`-`) for hooks, also one with a target, events, tasks without a target and rows of a log written before the column |

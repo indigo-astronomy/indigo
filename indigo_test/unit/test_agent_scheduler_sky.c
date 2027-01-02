@@ -938,9 +938,141 @@ static void test_orbit_reachability_over_lookahead(void) {
 	ASSERT_EQ_INT(SCHEDULER_REACHABLE, indigo_scheduler_orbit_reachability(&lookahead, &sky, &fixed, reason, sizeof(reason)));
 }
 
+
+// -------------------------------------------------------------------------------- Cadence
+
+#define T_NOVEMBER_EVENING	1794513600	// 2026-11-12 20:00 UTC
+
+static scheduler_task_points cadence_points;
+static scheduler_lookahead_points cadence_lookahead;
+
+// a dark-sky task without a target and a cadence, with its sky and lookahead points built on the November grids
+static scheduler_header cadence_header(int repeat, int every, int tolerance, int minutes) {
+	scheduler_header header = make_header();
+	header.twilight = SCHEDULER_TWILIGHT_ASTRONOMICAL;
+	header.repeat = repeat;
+	header.repeat_every = every;
+	header.has_tolerance = true;
+	header.repeat_tolerance = tolerance;
+	header.has_duration = true;
+	header.duration = minutes;
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	memset(&target, 0, sizeof(target));
+	indigo_scheduler_points_build(&sky, &target, &header, &cadence_points);
+	indigo_scheduler_lookahead_build(&lookahead, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140, 30);
+	indigo_scheduler_lookahead_points_build(&lookahead, &sky, &header, &cadence_lookahead);
+	return header;
+}
+
+static bool series_fits(const scheduler_header *header, time_t start, bool with_lookahead, int *run, time_t *from, time_t *until) {
+	return indigo_scheduler_series_fits(&sky, &cadence_points, with_lookahead ? &lookahead : NULL, with_lookahead ? &cadence_lookahead : NULL, header, start, header->duration * 60, header->repeat - 1, run, from, until);
+}
+
+// the whole series of a daily cadence fits: tonight and tomorrow on the sky grid, the night after on the lookahead grid; a run 10 hours later falls into the day and the series does not fit; a wide tolerance reaches the next night
+static void test_series_fits_on_the_sky_grid(void) {
+	int run = 0;
+	time_t from = 0, until = 0;
+	scheduler_header header = cadence_header(3, 1380, 60, 60);
+	ASSERT_TRUE(cadence_lookahead.valid);
+	ASSERT_TRUE(series_fits(&header, T_NOVEMBER_EVENING, true, &run, &from, &until));
+	ASSERT_TRUE(series_fits(&header, T_NOVEMBER_EVENING, false, &run, &from, &until));
+	bool known;
+	// the run after the first one starts at the earliest start of its window, which is dark
+	time_t start = indigo_scheduler_cadence_start(&sky, &cadence_points, &lookahead, &cadence_lookahead, &header, T_NOVEMBER_EVENING + 86400, T_NOVEMBER_EVENING + 86400 + 3600, 3600, &known);
+	ASSERT_EQ_INT(T_NOVEMBER_EVENING + 86400, start);
+	ASSERT_TRUE(known);
+	header = cadence_header(2, 600, 60, 60);
+	ASSERT_FALSE(series_fits(&header, T_NOVEMBER_EVENING, true, &run, &from, &until));
+	ASSERT_EQ_INT(2, run);
+	ASSERT_EQ_INT(T_NOVEMBER_EVENING + 11 * 3600, from);
+	ASSERT_EQ_INT(T_NOVEMBER_EVENING + 12 * 3600, until);
+	// some time the next night: the window from 07:00 to 21:00 holds the dusk
+	header = cadence_header(2, 600, 840, 60);
+	ASSERT_TRUE(series_fits(&header, T_NOVEMBER_EVENING, true, &run, &from, &until));
+	start = indigo_scheduler_cadence_start(&sky, &cadence_points, &lookahead, &cadence_lookahead, &header, T_NOVEMBER_EVENING + 11 * 3600, T_NOVEMBER_EVENING + 25 * 3600, 3600, &known);
+	ASSERT_TRUE(known);
+	ASSERT_TRUE(start > T_NOVEMBER_EVENING + 18 * 3600 && start < T_NOVEMBER_EVENING + 23 * 3600);
+	const char *reason;
+	ASSERT_TRUE(indigo_scheduler_points_ok(&sky, &cadence_points, &header, start, start + 3600, &reason));
+	ASSERT_FALSE(indigo_scheduler_points_ok(&sky, &cadence_points, &header, start - 300, start - 300 + 3600, &reason));
+}
+
+// a window beyond the sky grid is checked on the lookahead grid, and assumed to fit without it: 60 hours after the first run it is morning
+static void test_series_fits_on_the_lookahead_grid(void) {
+	int run = 0;
+	time_t from = 0, until = 0;
+	scheduler_header header = cadence_header(2, 3600, 60, 60);
+	ASSERT_FALSE(series_fits(&header, T_NOVEMBER_EVENING, true, &run, &from, &until));
+	ASSERT_EQ_INT(2, run);
+	ASSERT_EQ_INT(T_NOVEMBER_EVENING + 61 * 3600, from);
+	ASSERT_TRUE(series_fits(&header, T_NOVEMBER_EVENING, false, &run, &from, &until));
+	bool known;
+	time_t start = indigo_scheduler_cadence_start(&sky, &cadence_points, NULL, NULL, &header, from, until, 3600, &known);
+	ASSERT_FALSE(known);
+	ASSERT_EQ_INT(from, start);
+	// 72 hours later it is dark again, the lookahead grid finds the start
+	header = cadence_header(2, 4260, 60, 60);
+	ASSERT_TRUE(series_fits(&header, T_NOVEMBER_EVENING, true, &run, &from, &until));
+	start = indigo_scheduler_cadence_start(&sky, &cadence_points, &lookahead, &cadence_lookahead, &header, T_NOVEMBER_EVENING + 72 * 3600, T_NOVEMBER_EVENING + 73 * 3600, 3600, &known);
+	ASSERT_TRUE(known);
+	ASSERT_EQ_INT(T_NOVEMBER_EVENING + 72 * 3600, start);
+	// a series of 60 daily runs reaches beyond the 30 nights of the lookahead grid, the rest is assumed to fit
+	header = cadence_header(60, 1380, 60, 60);
+	ASSERT_TRUE(series_fits(&header, T_NOVEMBER_EVENING, true, &run, &from, &until));
+}
+
+// without sky constraints only the window of the task limits the series, exactly and without a horizon
+static void test_series_fits_in_the_window(void) {
+	int run = 0;
+	time_t from = 0, until = 0;
+	scheduler_header header = make_header();
+	header.repeat = 3;
+	header.repeat_every = 60;
+	header.has_tolerance = true;
+	header.repeat_tolerance = 10;
+	header.has_duration = true;
+	header.duration = 30;
+	memset(&cadence_points, 0, sizeof(cadence_points));
+	// no constraint at all: always
+	ASSERT_TRUE(indigo_scheduler_series_fits(&sky, &cadence_points, NULL, NULL, &header, T_NOVEMBER_EVENING, 1800, 2, &run, &from, &until));
+	header.window_kind = SCHEDULER_WINDOW_ABSOLUTE;
+	header.has_window_end = true;
+	header.window_end = T_NOVEMBER_EVENING + 210 * 60;
+	ASSERT_TRUE(indigo_scheduler_series_fits(&sky, &cadence_points, NULL, NULL, &header, T_NOVEMBER_EVENING, 1800, 2, &run, &from, &until));
+	header.window_end = T_NOVEMBER_EVENING + 209 * 60;
+	ASSERT_FALSE(indigo_scheduler_series_fits(&sky, &cadence_points, NULL, NULL, &header, T_NOVEMBER_EVENING, 1800, 2, &run, &from, &until));
+	ASSERT_EQ_INT(3, run);
+	ASSERT_EQ_INT(T_NOVEMBER_EVENING + 180 * 60, from);
+	ASSERT_EQ_INT(T_NOVEMBER_EVENING + 190 * 60, until);
+	// a nightly window from 20:00 to 23:00, a daily series of one hour: a first run at 22:00 fits, one at 22:30 leaves no start in tomorrow's window
+	header = make_header();
+	header.repeat = 3;
+	header.repeat_every = 1380;
+	header.has_tolerance = true;
+	header.repeat_tolerance = 60;
+	header.window_kind = SCHEDULER_WINDOW_NIGHTLY;
+	header.has_window_start = header.has_window_end = true;
+	header.window_start_minute = 20 * 60;
+	header.window_end_minute = 23 * 60;
+	ASSERT_TRUE(indigo_scheduler_series_fits(&sky, &cadence_points, NULL, NULL, &header, T_NOVEMBER_EVENING + 2 * 3600, 3600, 2, &run, &from, &until));
+	ASSERT_FALSE(indigo_scheduler_series_fits(&sky, &cadence_points, NULL, NULL, &header, T_NOVEMBER_EVENING + 150 * 60, 3600, 2, &run, &from, &until));
+	ASSERT_EQ_INT(2, run);
+	// a wide tolerance reaches the opening of the next nightly window
+	header.repeat_every = 60;
+	header.repeat_tolerance = 1440;
+	ASSERT_TRUE(indigo_scheduler_series_fits(&sky, &cadence_points, NULL, NULL, &header, T_NOVEMBER_EVENING + 2 * 3600, 3600, 2, &run, &from, &until));
+	// no cadence, nothing to check
+	header.has_tolerance = false;
+	header.repeat_every = 100000;
+	ASSERT_TRUE(indigo_scheduler_series_fits(&sky, &cadence_points, NULL, NULL, &header, T_NOVEMBER_EVENING + 150 * 60, 3600, 2, &run, &from, &until));
+}
+
 int main(void) {
 	indigo_test_case cases[] = {
 		{ "sun_at_equinox", test_sun_at_equinox },
+		{ "series_fits_on_the_sky_grid", test_series_fits_on_the_sky_grid },
+		{ "series_fits_on_the_lookahead_grid", test_series_fits_on_the_lookahead_grid },
+		{ "series_fits_in_the_window", test_series_fits_in_the_window },
 		{ "solar_system_in_coordinates_of_date", test_solar_system_in_coordinates_of_date },
 		{ "target_in_coordinates_of_grid_date", test_target_in_coordinates_of_grid_date },
 		{ "grid_alignment_and_coverage", test_grid_alignment_and_coverage },

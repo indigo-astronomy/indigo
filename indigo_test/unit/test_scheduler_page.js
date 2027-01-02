@@ -121,6 +121,54 @@ test('a form field writes only its key and keeps invalid input out of the text',
 	assert.equal(f.js.schedulerKeyValue(f.view.editor.text, 'task'), 'M42');
 });
 
+test('the runs field writes the cadence of @repeat as the agent reads it', () => {
+	const f = fixture();
+	f.js.schedulerNew();
+	const repeat = f.js.schedulerFields.repeat;
+	const value = () => f.js.schedulerKeyValue(f.view.editor.text, 'repeat');
+	assert.deepEqual(plain(repeat.parts.map(part => part.prefix || '')), [ '', 'every', 'tolerance', 'missed' ]);
+	assert.deepEqual(plain(repeat.parts[3].options), [ 'continue', 'restart', 'fail' ]);
+	f.js.schedulerFieldChange(repeat, 0, '3');
+	f.js.schedulerFieldChange(repeat, 1, '1380');
+	f.js.schedulerFieldChange(repeat, 2, '60');
+	assert.equal(value(), '3 every 1380 tolerance 60');
+	f.js.schedulerFieldChange(repeat, 3, 'restart');
+	assert.equal(value(), '3 every 1380 tolerance 60 missed restart');
+	assert.deepEqual(plain(Object.keys(f.view.editor.invalid)), []);
+	// the default is left out of the text, the tolerance may follow a pause of 0
+	f.js.schedulerFieldChange(repeat, 3, '');
+	f.js.schedulerFieldChange(repeat, 1, '0');
+	assert.equal(value(), '3 every 0 tolerance 60');
+	// the text is read without regard to case, the field shows the keyword in lower case and writes the words in the agent's order
+	f.view.editor.text = f.js.schedulerSetKey(f.view.editor.text, 'repeat', '2  EVERY 600 Tolerance 840 MISSED Fail');
+	assert.deepEqual([ 0, 1, 2, 3 ].map(index => f.js.schedulerFieldValue(repeat, index)), [ '2', '600', '840', 'fail' ]);
+	f.js.schedulerFieldChange(repeat, 0, '4');
+	assert.equal(value(), '4 every 600 tolerance 840 missed fail');
+	// as the agent: tolerance needs every and is 1-100000 minutes, missed needs tolerance; the text keeps its last valid value
+	for (const [ index, input ] of [ [ 2, '0' ], [ 2, '100001' ], [ 2, '1.5' ], [ 2, 'soon' ], [ 1, '' ] ]) {
+		f.js.schedulerFieldChange(repeat, index, input);
+		assert.equal(f.view.editor.invalid.repeat != null, true, input);
+		assert.equal(f.js.schedulerCanSubmit(), false, input);
+		assert.equal(value(), '4 every 600 tolerance 840 missed fail', input);
+		delete f.view.editor.invalid.repeat;
+	}
+	f.js.schedulerFieldChange(repeat, 2, '100000');
+	assert.equal(value(), '4 every 600 tolerance 100000 missed fail');
+	f.js.schedulerFieldChange(repeat, 2, '');
+	assert.deepEqual(plain(f.view.editor.invalid.repeat), [ '4', '600', '', 'fail' ]);
+	f.js.schedulerFieldChange(repeat, 3, '');
+	assert.equal(value(), '4 every 600');
+	// without a count nothing else is written, an empty field removes the key
+	f.js.schedulerFieldChange(repeat, 0, '');
+	assert.equal(f.view.editor.invalid.repeat != null, true);
+	f.js.schedulerFieldChange(repeat, 1, '');
+	assert.equal(value(), null);
+	// @repeat stays a key a hook task rejects
+	f.js.schedulerFieldChange(repeat, 0, '2');
+	f.js.schedulerFieldChange(f.js.schedulerFields.priority, 0, 'hook');
+	assert.deepEqual(plain(f.js.schedulerHookConflicts()), [ '@repeat' ]);
+});
+
 test('the motion field is offered with a target and validated as the agent reads @motion', () => {
 	const f = fixture();
 	f.js.schedulerNew();
@@ -346,6 +394,8 @@ test('the history is oldest first and filtered by name or run ID', () => {
 	}
 	assert.equal(f.js.schedulerRunLight('FAILED'), 'alert-state');
 	assert.equal(f.js.schedulerRunLight(''), 'idle-state');
+	// a missed window of a cadence has the light of a failure
+	assert.equal(f.js.schedulerRunLight('MISSED'), 'alert-state');
 });
 
 test('a view of an agent before TARGET and TARGET_TYPE has neither, the tables show the columns before Reason', () => {
@@ -1410,6 +1460,55 @@ test('an unknown time of the night is not shown', () => {
 	assert.doesNotMatch(f.js.schedulerNightText(), / -/);
 	f.agent('AGENT_SCHEDULER_PLAN', { HEADER: ROW, NIGHT: '2026-11-20 | dusk 2026-11-20T16:41:18Z | dawn 2026-11-21T03:46:05Z | plan end 2026-11-21T05:23:46Z', ENTRIES: '' }, 'Ok', false);
 	assert.match(f.js.schedulerNightText(), /Night of 2026-11-20: dusk 16:41, dawn 03:46, the plan ends at 05:23\./);
+});
+
+test('a missed window of a cadence is a window in the timeline and no run in the chart Tonight', () => {
+	const f = skyFixture({ 4: '// @task Star\n// @target 06:00:00 +20:00:00\n// @repeat 3 every 60 tolerance 30\n' }, [
+		skyRun('#4.1', '2026-12-16T19:00:00Z', '2026-12-16T19:30:00Z', 'SUCCEEDED', 'radec', '06:00:00 +20:00:00', 'Star'),
+		skyRun('#4.2', '2026-12-16T20:30:00Z', '2026-12-16T21:00:00Z', 'MISSED', 'radec', '06:00:00 +20:00:00', 'Star'),
+		skyRun('#4.3', '2026-12-16T22:00:00Z', '2026-12-16T22:30:00Z', 'PLANNED', 'radec', '06:00:00 +20:00:00', 'Star')
+	]);
+	f.view.timelineWidth = 1000;
+	const chart = f.js.schedulerChart('panel');
+	assert.deepEqual(plain(chart.runs.map(run => run.cls)), [ 'scheduler-chart-ok', 'scheduler-chart-idle' ]);
+	assert.equal(chart.bars.length, 2);
+	const lane = f.js.schedulerTimeline().lanes[0];
+	assert.deepEqual(plain(lane.bars.map(bar => bar.state)), [ 'done', 'missed', 'planned' ]);
+	assert.match(lane.bars[1].title, /^Star \(#4\.2\), 20:30-21:00 UTC, MISSED$/);
+	assert.match(page, /\.scheduler-timeline-bar\.missed \{[^}]*stroke-dasharray/);
+});
+
+test('a missed window longer than the night does not stretch the timeline, it is clipped to it', () => {
+	const f = fixture();
+	f.view.minute = Date.parse('2026-12-16T22:30:00Z') / 60000;
+	f.view.timelineWidth = 1000;
+	f.agent('AGENT_SCHEDULER_PLAN', { HEADER: ROW, NIGHT: '2026-12-16 | dusk 2026-12-16T17:00:00Z | dawn 2026-12-17T05:00:00Z | plan end 2026-12-17T06:00:00Z', ENTRIES: '' });
+	const run = (start, end, id, state) => `2026-12-16 | ${start} | ${end} | ${id} | Star | task | normal 50 | ${state} | - | - | - | - | -`;
+	const runs = [ run('2026-12-16T22:00:00Z', '2026-12-16T22:20:00Z', '#4.3', 'SUCCEEDED'), run('2026-12-16T23:00:00Z', '2026-12-16T23:20:00Z', '#4.4', 'PLANNED') ];
+	f.agent('AGENT_SCHEDULER_TIMELINE', { HEADER: ROW, ENTRIES: runs.join('\n') });
+	const plainTimeline = plain(f.js.schedulerTimeline());
+	// the 14 hour window of @repeat 2 every 600 tolerance 840, and one of about 46 days
+	for (const window of [ run('2026-12-16T06:00:00Z', '2026-12-16T20:00:00Z', '#4.2', 'MISSED'), run('2026-11-01T06:00:00Z', '2026-12-16T21:00:00Z', '#4.2', 'MISSED') ]) {
+		for (const range of [ 'night', 'plan' ]) {
+			f.view.timelineRange = range;
+			f.agent('AGENT_SCHEDULER_TIMELINE', { HEADER: ROW, ENTRIES: [ window ].concat(runs).join('\n') }, 'Ok', false);
+			const timeline = f.js.schedulerTimeline();
+			const expected = range == 'night' ? plainTimeline : plain((f.agent('AGENT_SCHEDULER_TIMELINE', { HEADER: ROW, ENTRIES: runs.join('\n') }, 'Ok', false), f.js.schedulerTimeline()));
+			assert.deepEqual(plain(timeline.ticks), expected.ticks, range);
+			assert.equal(timeline.compact, true, range);
+			assert.equal(timeline.plan, range == 'plan', range);
+			// the runs keep their widths; in the night the window is outlined from its left edge, the time of the runs alone leaves it out, as it ends before them
+			const bars = timeline.lanes[0].bars;
+			assert.deepEqual(plain(bars.map(bar => bar.state)), range == 'night' ? [ 'missed', 'done', 'planned' ] : [ 'done', 'planned' ], range);
+			assert.deepEqual(plain(bars.slice(range == 'night' ? 1 : 0)), expected.lanes[0].bars, range);
+			assert.ok(bars[0].x >= timeline.left && bars[0].x + bars[0].w <= timeline.right, range);
+		}
+	}
+	// a missed window alone still has a timeline
+	f.view.timelineRange = 'night';
+	f.agent('AGENT_SCHEDULER_PLAN', { HEADER: ROW, NIGHT: '', ENTRIES: '' }, 'Ok', false);
+	f.agent('AGENT_SCHEDULER_TIMELINE', { HEADER: ROW, ENTRIES: run('2026-12-16T06:00:00Z', '2026-12-16T20:00:00Z', '#4.2', 'MISSED') }, 'Ok', false);
+	assert.equal(f.js.schedulerTimeline().ticks[0].text, '06:00');
 });
 
 test('the timeline is a Gantt chart with one lane per task', () => {
