@@ -1,0 +1,451 @@
+{
+  "schema_version": 1,
+  "ticket_id": "c0d81133-d599-49e4-a3fe-2c0d58582ba8",
+  "revision": 20,
+  "title": "indigo_server: scheduler page Runs inputs tell apart the minimum pause and the cadence tolerance in their own tool-tips",
+  "description": "Owner request 2027-01-02 (cadence review Q17). The Runs row of the task form in indigo_server/resource/scheduler.html has four inputs: count, every, tolerance, missed. Only the whole field has a long tool-tip. Give each input (and its prefix label) its own short tool-tip: count = number of successful runs; every = without tolerance the minimum pause from the end of a run to the start of the next, with tolerance the earliest start of the next run; tolerance = the next run must start within this many minutes after the pause, which makes it a cadence, needs every; missed = what a missed window does, continue by default. Optionally the same for the Retries 'after' part. No change to parsing or the written @repeat line. Add page unit tests in indigo_test/unit/test_scheduler_page.js and update INDIGO_SCHEDULER_GUIDE.md if it describes the Runs inputs.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2027-01-02T14:40:27.411243Z",
+  "status": "closed",
+  "branch": "ticket/c0d81133-d599-49e4-a3fe-2c0d58582ba8",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "cadence"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "1436a17e-6a97-47bf-8112-46d824d5a139",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "4d9fcc31-b114-4b6e-9f80-0687b6d02c2a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2027-01-02T14:40:45.404058Z",
+          "last_activity_at": "2027-01-02T14:51:22.442634Z",
+          "ended_at": "2027-01-02T14:51:22.442634Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 637038.576,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-02T14:40:45.404058Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/c0d81133-d599-49e4-a3fe-2c0d58582ba8"
+        },
+        {
+          "at": "2027-01-02T14:51:22.442634Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 637038.576,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "9fb0ef6d-2204-401b-9d01-3881828efc96",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "eb128308-8f6f-4a26-8858-b7532fe0a7d2",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2027-01-02T14:51:22.442674Z",
+          "last_activity_at": "2027-01-02T14:52:41.579076Z",
+          "ended_at": "2027-01-02T14:52:41.579076Z",
+          "outcome": {
+            "summary": "Tips checked against indigo_agent_scheduler_header.c KEY_REPEAT/KEY_RETRY and doc/SCHEDULER.md Cadence; template bindings and other part fields inspected; test asserts tip presence, the every/tolerance wording and three :title bindings. node --test indigo_test/unit/test_scheduler_page.js: 90 passed, 0 failed. No DOM rendering in a browser.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 79136.402,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-02T14:51:22.442674Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-02T14:52:41.579076Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Tips checked against indigo_agent_scheduler_header.c KEY_REPEAT/KEY_RETRY and doc/SCHEDULER.md Cadence; template bindings and other part fields inspected; test asserts tip presence, the every/tolerance wording and three :title bindings. node --test indigo_test/unit/test_scheduler_page.js: 90 passed, 0 failed. No DOM rendering in a browser."
+        }
+      ],
+      "result": {
+        "summary": "Tips checked against indigo_agent_scheduler_header.c KEY_REPEAT/KEY_RETRY and doc/SCHEDULER.md Cadence; template bindings and other part fields inspected; test asserts tip presence, the every/tolerance wording and three :title bindings. node --test indigo_test/unit/test_scheduler_page.js: 90 passed, 0 failed. No DOM rendering in a browser.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 79136.402,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "eb99e75e-da05-48f5-930d-a8144b516c5f",
+      "event": "ticket/created",
+      "at": "2027-01-02T14:40:27.412055Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "3b3b9dcd-dca1-4221-b6e7-282792f356f7",
+      "event": "ticket/confirmed",
+      "at": "2027-01-02T14:40:34.166618Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "ccdb95d9-ae97-4109-8404-11882218aa21",
+      "event": "task/progress",
+      "at": "2027-01-02T14:40:45.405005Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1436a17e-6a97-47bf-8112-46d824d5a139",
+      "text": "Implementation started on branch ticket/c0d81133-d599-49e4-a3fe-2c0d58582ba8"
+    },
+    {
+      "event_id": "3c438228-2fa4-483d-9602-68778d7fa015",
+      "event": "ticket/started",
+      "at": "2027-01-02T14:40:45.406142Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/c0d81133-d599-49e4-a3fe-2c0d58582ba8",
+      "base": "cadence"
+    },
+    {
+      "event_id": "9027d0fa-8f61-410c-8544-a059e992ce21",
+      "event": "task/progress",
+      "at": "2027-01-02T14:41:21.500044Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1436a17e-6a97-47bf-8112-46d824d5a139",
+      "text": "Coordinator implemented the per-input tool-tips",
+      "attempt_id": "4d9fcc31-b114-4b6e-9f80-0687b6d02c2a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "df64a7e0-7b57-455c-b24c-7f3f6db4c38c",
+      "event": "task/progress",
+      "at": "2027-01-02T14:41:22.099393Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1436a17e-6a97-47bf-8112-46d824d5a139",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "71c71e44-ec1e-445f-a19d-0d9f8341cbb1",
+      "event": "task/progress",
+      "at": "2027-01-02T14:41:22.227010Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1436a17e-6a97-47bf-8112-46d824d5a139",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "94a4ea48-e2ac-44bc-a552-c5b8e0418352",
+      "event": "task/progress",
+      "at": "2027-01-02T14:41:22.236163Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1436a17e-6a97-47bf-8112-46d824d5a139",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "9d78984b-7b32-4d6b-aa57-5fb7c86d3706",
+      "event": "task/progress",
+      "at": "2027-01-02T14:51:22.272648Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1436a17e-6a97-47bf-8112-46d824d5a139",
+      "text": "Check unit timed out after 600 s"
+    },
+    {
+      "event_id": "389494a4-9a1d-4d79-98e6-b9e3586ba44d",
+      "event": "check/failed",
+      "at": "2027-01-02T14:51:22.277394Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ea146367ecf8c4a3d0006469a435978d70bd51b8",
+      "checks": "whitespace passed, unit FAILED"
+    },
+    {
+      "event_id": "3e781e9f-5983-4397-91da-99c26985dca1",
+      "event": "task/progress",
+      "at": "2027-01-02T14:51:22.442739Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9fb0ef6d-2204-401b-9d01-3881828efc96",
+      "text": "Review started"
+    },
+    {
+      "event_id": "835f7fb5-db01-4e4e-808d-3393ee3574be",
+      "event": "review/started",
+      "at": "2027-01-02T14:51:22.443302Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "5678fa4b-6c26-4128-9c83-5d899b32fed3",
+      "event": "task/progress",
+      "at": "2027-01-02T14:51:44.165998Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9fb0ef6d-2204-401b-9d01-3881828efc96",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d18499b3-777c-44fe-bc6f-e832df58c962",
+      "event": "task/progress",
+      "at": "2027-01-02T14:51:44.235221Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9fb0ef6d-2204-401b-9d01-3881828efc96",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "735c58be-b167-4e9d-923f-73ca3d73593b",
+      "event": "task/progress",
+      "at": "2027-01-02T14:51:44.240056Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9fb0ef6d-2204-401b-9d01-3881828efc96",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0faa160b-eb8d-4f72-8b84-3e94ffee5467",
+      "event": "task/progress",
+      "at": "2027-01-02T14:52:00.576879Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9fb0ef6d-2204-401b-9d01-3881828efc96",
+      "text": "Reviewer launched",
+      "attempt_id": "eb128308-8f6f-4a26-8858-b7532fe0a7d2",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "fb398e09-20a1-4bba-a646-d710fab6f217",
+      "event": "task/progress",
+      "at": "2027-01-02T14:52:27.648016Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9fb0ef6d-2204-401b-9d01-3881828efc96",
+      "text": "Running the scheduler page unit tests"
+    },
+    {
+      "event_id": "140eb47f-980b-4707-b920-a18b39f359b5",
+      "event": "task/progress",
+      "at": "2027-01-02T14:52:41.579150Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9fb0ef6d-2204-401b-9d01-3881828efc96",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "87cd9e43-bf82-4a73-8729-20f7b062e56b",
+      "event": "review/passed",
+      "at": "2027-01-02T14:52:41.579776Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9fb0ef6d-2204-401b-9d01-3881828efc96",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "ea146367ecf8c4a3d0006469a435978d70bd51b8",
+      "returned": 0
+    },
+    {
+      "event_id": "0806a8f3-53bb-4581-a777-be0ee4b5febf",
+      "event": "task/progress",
+      "at": "2027-01-02T14:58:54.387636Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "2d342114-229b-4531-b90d-d0b409008f52",
+      "event": "check/passed",
+      "at": "2027-01-02T14:58:54.394317Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ea146367ecf8c4a3d0006469a435978d70bd51b8",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "33349b5d-60c9-414a-9338-0948e9a54f42",
+      "event": "ticket/closed",
+      "at": "2027-01-02T15:07:10.098088Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2027-01-02T15:07:10.098039Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "66c81073e89324fdacc11ffd0871ecc364385290"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "cadence",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ea146367ecf8c4a3d0006469a435978d70bd51b8",
+        "tree": "fd7f8c478b4385e65fca10cb9ccc5946875d6b75",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-02T14:51:44.234435Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/c0d81133-d599-49e4-a3fe-2c0d58582ba8/fd7f8c478b43-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "ea146367ecf8c4a3d0006469a435978d70bd51b8",
+        "tree": "fd7f8c478b4385e65fca10cb9ccc5946875d6b75",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-02T14:58:54.386386Z",
+        "duration_s": 430.1,
+        "log": "/tmp/factory-flow/c0d81133-d599-49e4-a3fe-2c0d58582ba8/fd7f8c478b43-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Tips checked against indigo_agent_scheduler_header.c KEY_REPEAT/KEY_RETRY and doc/SCHEDULER.md Cadence; template bindings and other part fields inspected; test asserts tip presence, the every/tolerance wording and three :title bindings. node --test indigo_test/unit/test_scheduler_page.js: 90 passed, 0 failed. No DOM rendering in a browser.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "ea146367ecf8c4a3d0006469a435978d70bd51b8",
+        "tree": "fd7f8c478b4385e65fca10cb9ccc5946875d6b75",
+        "at": "2027-01-02T14:52:41.579051Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "66c81073e89324fdacc11ffd0871ecc364385290",
+      "tree": "fd7f8c478b4385e65fca10cb9ccc5946875d6b75",
+      "base": "cadence",
+      "at": "2027-01-02T15:07:09.926912Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2027-01-02T14:40:27.411243Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2027-01-02T14:40:34.166577Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 716174.978,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 26,
+    "sha256": "7429317ffd6a3346700547d9c1d2e3c028438814774952b78e035253d9da41a5"
+  }
+}
