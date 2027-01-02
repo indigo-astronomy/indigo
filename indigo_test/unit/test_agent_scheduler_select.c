@@ -2592,6 +2592,35 @@ static void test_cadence_holds_a_pending_window(void) {
 	series->cadence_missed = 1;
 	scheduler_task_row(&model, series, NULL, NULL, row, sizeof(row));
 	ASSERT_TRUE(strstr(row, "| next window 20:30-21:00 UTC, 1 missed") != NULL);
+	// another reason, such as why the series cannot fit tonight, comes first and keeps the missed count after it
+	series->unplanned = true;
+	strcpy(series->unplanned_reason, "no time left tonight");
+	scheduler_task_row(&model, series, NULL, NULL, row, sizeof(row));
+	ASSERT_TRUE(strstr(row, "| no time left tonight, 1 missed") != NULL && strstr(row, "next window") == NULL);
+	series->cadence_missed = 0;
+	scheduler_task_row(&model, series, NULL, NULL, row, sizeof(row));
+	ASSERT_TRUE(strstr(row, "| no time left tonight") != NULL && strstr(row, "missed") == NULL);
+	series->unplanned = false;
+	series->unplanned_reason[0] = 0;
+	series->cadence_missed = 1;
+	// a finished series keeps telling its missed windows, RUNS counts the runs made; without missed windows it has no reason
+	task_state state = series->state;
+	time_t from = series->cadence_from, until = series->cadence_until;
+	task_state finished[] = { TASK_DONE, TASK_FAILED, TASK_EXPIRED, TASK_ABORTED };
+	for (int i = 0; i < 4; i++) {
+		series->state = finished[i];
+		series->cadence_from = series->cadence_until = 0;
+		series->cadence_missed = 1;
+		scheduler_task_row(&model, series, NULL, NULL, row, sizeof(row));
+		ASSERT_TRUE(strstr(row, "| 1/3 |") != NULL);
+		ASSERT_TRUE(strstr(row, "| 1 missed") != NULL && strstr(row, "next window") == NULL);
+		series->cadence_missed = 0;
+		scheduler_task_row(&model, series, NULL, NULL, row, sizeof(row));
+		ASSERT_TRUE(strstr(row, "missed") == NULL);
+	}
+	series->state = state;
+	series->cadence_from = from;
+	series->cadence_until = until;
 	series->cadence_missed = 0;
 	// a run that ends before the latest start fills the time
 	scheduler_task *filler = add(2, "// @task Filler\n// @duration 50\n", 3);

@@ -5852,6 +5852,8 @@ static void cadence_window_survives_a_restart(bool visibility) {
 	// fail: the task fails
 	ASSERT_TRUE(wait_message("Task 'Failed' failed: it missed the window of run 2 of 3", 1, 10));
 	ASSERT_TRUE(wait_task_state("Failed", "FAILED", 5));
+	// the finished series keeps telling its missed window
+	ASSERT_TRUE(task_matches("Failed", "RUNS=1/3;REASON=1 missed"));
 	// the restarted series runs again at once, its window is kept as the others are
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_reason_prefix("Restarted", "REPEAT", "next window ", 30));
@@ -5883,7 +5885,8 @@ static void cadence_retry_inside_and_outside_the_window(bool visibility) {
 	ASSERT_EQ_INT(0, count_messages("Task 'Inside' missed"));
 	ASSERT_TRUE(wait_message("Task 'Outside' missed the window of run 2 of 2", 1, 30));
 	ASSERT_EQ_INT(1, count_messages("and completed"));
-	ASSERT_TRUE(wait_task("Outside", "STATE=DONE;RUNS=1/2", 5));
+	ASSERT_TRUE(wait_task("Outside", "STATE=DONE;RUNS=1/2;REASON=1 missed", 5));
+	ASSERT_TRUE(task_matches("Inside", "REASON=-"));
 	ASSERT_TRUE(history_matches("Outside #3", 0, "STATE=MISSED"));
 	// the retry is not started
 	ASSERT_EQ_INT(2, count_messages("Starting task 'Outside'"));
@@ -5977,6 +5980,35 @@ static void cadence_pending_window_holds_a_longer_task_compact(void) {
 
 static void cadence_pending_window_holds_a_longer_task_visibility(void) {
 	cadence_pending_window_holds_a_longer_task(true);
+}
+
+static bool pause_scheduler(bool pause, indigo_property_state expected, char *message);
+
+// a window passes also for a disabled task, while the scheduler is stopped, and while it is paused: it is missed at its latest start, the series goes on or completes, and the finished series tells the missed windows
+static void cadence_window_missed_while_disabled_and_paused(void) {
+	char message[INDIGO_VALUE_SIZE];
+	REQUIRE(upload("// @task Series\n// @repeat 3 every 1 tolerance 1\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Series' completed run 1 of 3", 1, 30));
+	REQUIRE(set_enabled("Series", false));
+	// no enabled task is left to run: the scheduler stops, the window passes all the same
+	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
+	ASSERT_TRUE(wait_message("Task 'Series' missed the window of run 2 of 3", 1, 150));
+	ASSERT_EQ_INT(1, count_messages("the series continues"));
+	ASSERT_TRUE(wait_task("Series", "STATE=REPEAT;FLAGS~disabled;RUNS=1/3;REASON~next window ", 5));
+	ASSERT_TRUE(task_matches("Series", "REASON~, 1 missed"));
+	ASSERT_TRUE(history_matches("Series #2", 0, "STATE=MISSED;REPEAT=1/3"));
+	// enabled again, the next window is kept until the pause lets it pass
+	REQUIRE(set_enabled("Series", true));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	REQUIRE(pause_scheduler(true, INDIGO_BUSY_STATE, message));
+	ASSERT_TRUE(wait_message("Task 'Series' missed the window of run 3 of 3", 1, 180));
+	ASSERT_EQ_INT(1, count_messages("and completed"));
+	ASSERT_TRUE(wait_task("Series", "STATE=DONE;RUNS=1/3;REASON=2 missed", 5));
+	ASSERT_TRUE(history_matches("Series #3", 0, "STATE=MISSED;REPEAT=1/3"));
+	ASSERT_EQ_INT(1, count_messages("Starting task 'Series'"));
+	REQUIRE(pause_scheduler(false, INDIGO_OK_STATE, message));
+	ASSERT_TRUE(wait_message("All tasks finished", 2, 30));
 }
 
 static void start_waits_for_pending_estimates(void) {
@@ -15572,6 +15604,7 @@ static const indigo_test_case cases[] = {
 	{ "cadence_first_run_waits_for_the_whole_series_visibility", cadence_first_run_waits_for_the_whole_series_visibility },
 	{ "cadence_pending_window_holds_a_longer_task_compact", cadence_pending_window_holds_a_longer_task_compact },
 	{ "cadence_pending_window_holds_a_longer_task_visibility", cadence_pending_window_holds_a_longer_task_visibility },
+	{ "cadence_window_missed_while_disabled_and_paused", cadence_window_missed_while_disabled_and_paused },
 	{ "start_waits_for_pending_estimates", start_waits_for_pending_estimates },
 	{ "night_end_and_shutdown_share_a_task", night_end_and_shutdown_share_a_task },
 	{ "stop_at_night_runs_only_the_shutdown_hook", stop_at_night_runs_only_the_shutdown_hook },
@@ -15999,6 +16032,10 @@ static unsigned case_timeout(int index) {
 	// the window of the second run of the series opens a minute after the first run, the longer task runs after it
 	if (!strncmp(cases[index].name, "cadence_pending_window_", 23)) {
 		return 300;
+	}
+	// two windows of a minute pass one after the other, each up to two minutes after the run before
+	if (!strcmp(cases[index].name, "cadence_window_missed_while_disabled_and_paused")) {
+		return 480;
 	}
 	// a stale reading counts for the minimum stale time of one minute
 	if (!strcmp(cases[index].name, "sky_conditions_hold_and_stale")) {

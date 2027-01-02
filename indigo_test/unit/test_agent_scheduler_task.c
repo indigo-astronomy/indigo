@@ -1114,7 +1114,7 @@ static void test_missed_restart(void) {
 	ASSERT_EQ_INT(3, task_runs_left(&task));
 }
 
-// missed fail: the task fails
+// missed fail: the task fails, the window counted as missed
 static void test_missed_fail(void) {
 	transition_task(TASK_WAITING, true);
 	cadence(SCHEDULER_MISSED_FAIL);
@@ -1128,6 +1128,10 @@ static void test_missed_fail(void) {
 	ASSERT_EQ_INT(TASK_FAILED, outcome.state);
 	ASSERT_EQ_INT(TASK_MESSAGE_MISSED_FAILED, outcome.message);
 	ASSERT_EQ_INT(TASK_KEEP, outcome.removal);
+	ASSERT_EQ_INT(2, outcome.missed_run);
+	ASSERT_EQ_INT(1, task.cadence_missed);
+	ASSERT_EQ_INT(1, task.runs);
+	ASSERT_EQ_INT(0, task.cadence_until);
 }
 
 // a retry inside the window of a run waits for its delay; a retry that would start after the latest start misses the window at once; a running run is never missed
@@ -1198,6 +1202,8 @@ static void test_cadence_window_survives_a_restart(void) {
 	task.next_run = 3;
 	status_string(&task, status, sizeof(status));
 	ASSERT_STREQ("state=REPEAT runs=1 retries=0 measured=0 id=3 next_run=3 missed=1 cadence_from=1794525000 cadence_until=1794526200", status);
+	char repeat[INDIGO_VALUE_SIZE];
+	strcpy(repeat, status);
 	transition_task(TASK_QUEUED, true);
 	cadence(SCHEDULER_MISSED_CONTINUE);
 	apply_status(&task, status);
@@ -1212,9 +1218,27 @@ static void test_cadence_window_survives_a_restart(void) {
 	scheduler_task_outcome outcome = scheduler_task_tick(&task, NOW + 3600, &counter);
 	ASSERT_EQ_INT(TASK_DONE, outcome.state);
 	ASSERT_EQ_INT(TASK_MESSAGE_MISSED_COMPLETED, outcome.message);
+	// the missed windows of a finished series are saved and restored, for its task list row; it has no window
+	status_string(&task, status, sizeof(status));
+	ASSERT_STREQ("state=DONE runs=1 retries=0 measured=0 id=0 next_run=3 missed=2 cadence_from=0 cadence_until=0", status);
+	transition_task(TASK_QUEUED, true);
+	cadence(SCHEDULER_MISSED_CONTINUE);
+	apply_status(&task, status);
+	ASSERT_EQ_INT(TASK_DONE, task.state);
+	ASSERT_EQ_INT(2, task.cadence_missed);
+	ASSERT_EQ_INT(0, task.cadence_until);
+	ASSERT_EQ_INT(0, task_runs_left(&task));
+	// a finished series keeps no window, also when one was saved
+	transition_task(TASK_QUEUED, true);
+	cadence(SCHEDULER_MISSED_CONTINUE);
+	apply_status(&task, "state=FAILED runs=1 retries=0 measured=0 id=3 next_run=3 missed=1 cadence_from=1794525000 cadence_until=1794526200");
+	ASSERT_EQ_INT(TASK_FAILED, task.state);
+	ASSERT_EQ_INT(1, task.cadence_missed);
+	ASSERT_EQ_INT(0, task.cadence_until);
+	ASSERT_EQ_INT(0, task.delay_until);
 	// the header no longer has a cadence: the saved window is ignored, the delay cleared as before
 	transition_task(TASK_QUEUED, true);
-	apply_status(&task, status);
+	apply_status(&task, repeat);
 	ASSERT_EQ_INT(0, task.cadence_until);
 	ASSERT_EQ_INT(0, task.cadence_missed);
 	ASSERT_EQ_INT(0, task.delay_until);
@@ -1247,6 +1271,129 @@ static void test_reset_and_edit_clear_the_window(void) {
 	ASSERT_EQ_INT(0, task.cadence_until);
 	ASSERT_EQ_INT(0, task.cadence_missed);
 	free_text();
+}
+
+// a series stopped inside the window of a run: ABORT retries without a delay in the window, a preemption retries or fails as @preempted says, ABORT_TASK keeps the window and never misses it, a reset clears it
+static void test_stops_inside_a_series(void) {
+	unsigned long counter = 0;
+	transition_task(TASK_RUNNING, true);
+	cadence(SCHEDULER_MISSED_CONTINUE);
+	task.runs = 1;
+	task.cadence_from = NOW - 60;
+	task.cadence_until = NOW + 20 * 60;
+	scheduler_task_outcome outcome = scheduler_task_finish_stop(&task, STOP_ABORT, NOW);
+	ASSERT_EQ_INT(TASK_RETRY, outcome.state);
+	ASSERT_EQ_INT(0, task.delay_until);
+	ASSERT_EQ_INT(0, task.retries_used);
+	outcome = scheduler_task_tick(&task, NOW + 1, &counter);
+	ASSERT_EQ_INT(TASK_QUEUED, outcome.state);
+	ASSERT_EQ_INT(0, outcome.missed_run);
+	ASSERT_EQ_INT(NOW - 60, task.cadence_from);
+	ASSERT_EQ_INT(NOW + 20 * 60, task.cadence_until);
+	// a preemption retried after its delay, inside the window
+	task.header.retry_after = 5;
+	scheduler_task_start(&task);
+	outcome = scheduler_task_finish_stop(&task, STOP_PREEMPT, NOW);
+	ASSERT_EQ_INT(TASK_RETRY, outcome.state);
+	ASSERT_EQ_INT(TASK_MESSAGE_PREEMPTED_RETRIED, outcome.message);
+	outcome = scheduler_task_tick(&task, NOW + 5 * 60, &counter);
+	ASSERT_EQ_INT(TASK_QUEUED, outcome.state);
+	ASSERT_EQ_INT(0, outcome.missed_run);
+	ASSERT_EQ_INT(NOW + 20 * 60, task.cadence_until);
+	ASSERT_EQ_INT(0, task.cadence_missed);
+	// @preempted fail ends the series, no window is missed afterwards
+	task.header.preempted_fail = true;
+	scheduler_task_start(&task);
+	outcome = scheduler_task_finish_stop(&task, STOP_PREEMPT, NOW + 6 * 60);
+	ASSERT_EQ_INT(TASK_FAILED, outcome.state);
+	ASSERT_EQ_INT(TASK_MESSAGE_PREEMPTED_FAILED, outcome.message);
+	outcome = scheduler_task_tick(&task, NOW + 30 * 60, &counter);
+	ASSERT_EQ_INT(TASK_FAILED, outcome.state);
+	ASSERT_EQ_INT(0, outcome.missed_run);
+	ASSERT_EQ_INT(0, task.cadence_missed);
+	// ABORT_TASK: the window stays while the task is ABORTED and is never missed
+	transition_task(TASK_RUNNING, true);
+	cadence(SCHEDULER_MISSED_CONTINUE);
+	task.runs = 1;
+	task.cadence_missed = 1;
+	task.cadence_from = NOW - 60;
+	task.cadence_until = NOW + 20 * 60;
+	outcome = scheduler_task_finish_stop(&task, STOP_ABORT_TASK, NOW);
+	ASSERT_EQ_INT(TASK_ABORTED, outcome.state);
+	outcome = scheduler_task_tick(&task, NOW + 60 * 60, &counter);
+	ASSERT_EQ_INT(TASK_ABORTED, outcome.state);
+	ASSERT_EQ_INT(0, outcome.missed_run);
+	ASSERT_EQ_INT(NOW + 20 * 60, task.cadence_until);
+	ASSERT_EQ_INT(1, task.cadence_missed);
+	scheduler_task_reset(&task);
+	ASSERT_EQ_INT(TASK_QUEUED, task.state);
+	ASSERT_EQ_INT(0, task.cadence_until);
+	ASSERT_EQ_INT(0, task.cadence_missed);
+	ASSERT_EQ_INT(0, task.runs);
+}
+
+// an absolute @window that ends in the middle of a series expires the task, the missed windows stay for its row; a window missed at the same pass is told first, the expiry at the next pass
+static void test_expiry_in_the_middle_of_a_series(void) {
+	unsigned long counter = 0;
+	transition_task(TASK_REPEAT, true);
+	cadence(SCHEDULER_MISSED_CONTINUE);
+	task.header.window_kind = SCHEDULER_WINDOW_ABSOLUTE;
+	task.header.has_window_end = true;
+	task.header.window_end = NOW;
+	task.runs = 1;
+	task.cadence_missed = 1;
+	task.delay_until = NOW + 600;
+	task.cadence_from = NOW + 600;
+	task.cadence_until = NOW + 1800;
+	scheduler_task_outcome outcome = scheduler_task_tick(&task, NOW, &counter);
+	ASSERT_EQ_INT(TASK_EXPIRED, outcome.state);
+	ASSERT_EQ_INT(TASK_MESSAGE_EXPIRED, outcome.message);
+	ASSERT_EQ_INT(0, outcome.missed_run);
+	ASSERT_EQ_INT(1, task.cadence_missed);
+	ASSERT_EQ_INT(1, task.runs);
+	// a later pass misses nothing
+	outcome = scheduler_task_tick(&task, NOW + 3600, &counter);
+	ASSERT_EQ_INT(TASK_EXPIRED, outcome.state);
+	ASSERT_EQ_INT(0, outcome.missed_run);
+	// both at once after an outage: the window first, the series goes on, then it expires
+	transition_task(TASK_REPEAT, true);
+	cadence(SCHEDULER_MISSED_CONTINUE);
+	task.header.window_kind = SCHEDULER_WINDOW_ABSOLUTE;
+	task.header.has_window_end = true;
+	task.header.window_end = NOW;
+	task.runs = 1;
+	task.delay_until = NOW - 1800;
+	task.cadence_from = NOW - 1800;
+	task.cadence_until = NOW - 600;
+	outcome = scheduler_task_tick(&task, NOW + 60, &counter);
+	ASSERT_EQ_INT(TASK_REPEAT, outcome.state);
+	ASSERT_EQ_INT(TASK_MESSAGE_MISSED_CONTINUED, outcome.message);
+	ASSERT_EQ_INT(1, task.cadence_missed);
+	outcome = scheduler_task_tick(&task, NOW + 61, &counter);
+	ASSERT_EQ_INT(TASK_EXPIRED, outcome.state);
+	ASSERT_EQ_INT(TASK_MESSAGE_EXPIRED, outcome.message);
+	ASSERT_EQ_INT(1, task.cadence_missed);
+}
+
+// a disabled task misses its window as an enabled one: the window passes whether the task may run or not
+static void test_disabled_task_misses_its_window(void) {
+	unsigned long counter = 0;
+	transition_task(TASK_REPEAT, true);
+	cadence(SCHEDULER_MISSED_CONTINUE);
+	task.header.enabled = false;
+	task.runs = 1;
+	task.delay_until = NOW;
+	task.cadence_from = NOW;
+	task.cadence_until = NOW + 20 * 60;
+	scheduler_task_outcome outcome = scheduler_task_tick(&task, NOW + 20 * 60, &counter);
+	ASSERT_EQ_INT(TASK_QUEUED, outcome.state);
+	ASSERT_EQ_INT(0, outcome.missed_run);
+	outcome = scheduler_task_tick(&task, NOW + 20 * 60 + 1, &counter);
+	ASSERT_EQ_INT(TASK_REPEAT, outcome.state);
+	ASSERT_EQ_INT(TASK_MESSAGE_MISSED_CONTINUED, outcome.message);
+	ASSERT_EQ_INT(2, outcome.missed_run);
+	ASSERT_EQ_INT(1, task.cadence_missed);
+	ASSERT_EQ_INT(NOW + 60 * 60, task.cadence_from);
 }
 
 static void test_cadence_window_text(void) {
@@ -1299,6 +1446,9 @@ int main(void) {
 		{ "retry_inside_and_outside_the_window", test_retry_inside_and_outside_the_window },
 		{ "cadence_window_survives_a_restart", test_cadence_window_survives_a_restart },
 		{ "reset_and_edit_clear_the_window", test_reset_and_edit_clear_the_window },
+		{ "stops_inside_a_series", test_stops_inside_a_series },
+		{ "expiry_in_the_middle_of_a_series", test_expiry_in_the_middle_of_a_series },
+		{ "disabled_task_misses_its_window", test_disabled_task_misses_its_window },
 		{ "cadence_window_text", test_cadence_window_text },
 	};
 	return indigo_run_tests("test_agent_scheduler_task", cases, sizeof(cases) / sizeof(cases[0]));

@@ -293,7 +293,7 @@ extern scheduler_task_outcome scheduler_task_reset(scheduler_task *task);
  */
 extern void status_string(scheduler_task *task, char *status, size_t size);
 
-/** Apply a saved status to a task restored from the configuration; unknown keys and values are ignored, RUNNING becomes RETRY, WAITING becomes QUEUED and the delay is cleared; for a task with a cadence (indigo_scheduler_header_cadence()) the saved window and missed windows are restored, and a REPEAT task waits again for the earliest start of its window. The task ID is not applied, the agent reads it with scheduler_status_id() before it creates the task; a next run number below 1 is ignored.
+/** Apply a saved status to a task restored from the configuration; unknown keys and values are ignored, RUNNING becomes RETRY, WAITING becomes QUEUED and the delay is cleared; for a task with a cadence (indigo_scheduler_header_cadence()) the saved missed windows are restored, also for a finished task, and, unless it is finished, the saved window, a REPEAT task waits again for the earliest start of its window. The task ID is not applied, the agent reads it with scheduler_status_id() before it creates the task; a next run number below 1 is ignored.
  */
 extern void apply_status(scheduler_task *task, const char *status);
 

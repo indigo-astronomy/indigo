@@ -378,7 +378,7 @@ def main():
 	run = None
 	error = None
 	records = os.environ.get("INDIGO_TEST_RESULTS")
-	cases = ["library loaded by the scheduler", "guider calibration task", "slew, guiding and capture task", "urgent task preempts a guided capture", "urgent task fails a preempted capture", "target below the horizon waits", "shutdown hook parks the mount", "night hooks prepare and put away the devices", "LRGB filters, frame types and pointing in the frames", "targets run in priority order and point the mount", "failing device steps are retried and the next task runs", "unsafe weather holds the scheduler and the hooks run", "task folder is a subfolder of the Imager Agent folder", "comet task tracks its motion and the offset is cleared"]
+	cases = ["library loaded by the scheduler", "guider calibration task", "slew, guiding and capture task", "urgent task preempts a guided capture", "urgent task fails a preempted capture", "target below the horizon waits", "shutdown hook parks the mount", "night hooks prepare and put away the devices", "LRGB filters, frame types and pointing in the frames", "targets run in priority order and point the mount", "failing device steps are retried and the next task runs", "unsafe weather holds the scheduler and the hooks run", "task folder is a subfolder of the Imager Agent folder", "comet task tracks its motion and the offset is cleared", "cadence series misses a window and the frames skip its run number"]
 	only = [n.strip() for n in os.environ.get("SCHEDULER_SIMULATORS_ONLY", "").split(",") if n.strip()]
 	unknown = [n for n in only if n not in cases]
 	if unknown:
@@ -913,6 +913,48 @@ def main():
 				client.change_text(AGENT, "AGENT_SCHEDULER_DELETE_TASK", {"NAME": "Comet"})
 
 			run.case(cases[13], comet_motion, comet_cleanup)
+
+			def cadence_series():
+				# a series of three captures of about a minute, each starting within a minute after the run before; a task of a higher class runs over the second window for 90 s, which is missed and counted as a run of the series
+				fresh_start()
+				# the labels of a run are set only while the Imager Agent has its camera, also when the case runs alone
+				client.change_switch("Imager Agent", "FILTER_CCD_LIST", {"CCD Imager Simulator": True})
+				client.wait(lambda: client.value("Imager Agent", "CCD_LOCAL_MODE", "DIR") is not None, 30, "CCD_LOCAL_MODE of the Imager Agent")
+				# the first run waits 20 s more before its end, so Blocker is uploaded and estimated while it runs: with every 0 the second run could start at once otherwise
+				body = capture_body(images, "cadence", 1, 0.2, False).replace("sequence.start();\n", "if (scheduler_task.run == 1) {\n\tsequence.wait(20);\n}\nsequence.start();\n")
+				run.upload("// @task Cadence\n// @target " + zenith(0) + "\n// @twilight none\n// @repeat 3 every 0 tolerance 1\n// @duration 1\n\n" + body)
+				run.wait_task("Cadence", "RUNNING", 60)
+				blocker = "var sequence = new Sequence(scheduler_task.name);\nsequence.wait(90);\nsequence.start();\n"
+				run.upload("// @task Blocker\n// @priority high\n// @duration 2\n\n" + blocker, False)
+				client.wait(lambda: client.task_row("Blocker").get("DURATION", "") != "" and client.task_row("Blocker").get("STATE") in ("PLANNED", "QUEUED", "UNPLANNED"), 15, "Blocker listed (row '" + client.task_text("Blocker") + "')")
+				assert client.task_shown("Cadence") == "RUNNING" and client.message_count("Task 'Cadence' completed run 1 of 3") == 0, "the first run ended before Blocker was uploaded: " + client.task_text("Cadence")
+				client.wait(lambda: client.message_count("Task 'Cadence' completed run 1 of 3") == 1, 120, "first run of the series")
+				client.wait(lambda: client.message_count("Starting task 'Blocker'") == 1, 30, "the task of the higher class")
+				client.wait(lambda: client.message_count("Task 'Cadence' missed the window of run 2 of 3") == 1, 120, "the missed window")
+				assert client.message_count("the series continues") == 1, "the series does not continue: " + str(client.device_messages(AGENT)[-5:])
+				client.wait(lambda: client.task_row("Cadence").get("REASON", "").endswith(", 1 missed"), 30, "the missed window in REASON (row '" + client.task_text("Cadence") + "')")
+				client.wait(lambda: client.message_count("Task 'Blocker' completed") == 1, 120, "the task of the higher class completed")
+				run.wait_task("Cadence", "DONE", 180)
+				row = client.task_row("Cadence")
+				assert row.get("RUNS") == "2/3" and row.get("REASON") == "1 missed", "row of the finished series: " + client.task_text("Cadence")
+				def history():
+					return [(row["ID"], row["STATE"], row["REPEAT"]) for row in client.view_rows("AGENT_SCHEDULER_HISTORY") if row.get("NAME") == "Cadence"]
+				client.wait(lambda: len(history()) == 3, 10, "history of Cadence (" + str(history()) + ")")
+				rows = sorted(history(), key=lambda r: int(r[0].split(".")[1]))
+				task_id = rows[0][0].split(".")[0]
+				assert rows == [(task_id + ".1", "SUCCEEDED", "1/3"), (task_id + ".2", "MISSED", "1/3"), (task_id + ".3", "SUCCEEDED", "2/3")], "history of Cadence: " + str(rows)
+				# the frames carry the run IDs of the two runs made, the missed window has a number but no frame
+				frames = sorted(run.frames("cadence"))
+				assert len(frames) == 2, "expected 2 frames, found %d" % len(frames)
+				runs = sorted(str(fits_header(path).get("SCHRUN")) for path in frames)
+				assert runs == [task_id + ".1", task_id + ".3"], "SCHRUN of the frames: " + str(runs)
+				assert all(fits_header(path).get("SCHTASK") == "Cadence" for path in frames), "SCHTASK of the frames"
+
+			def cadence_cleanup():
+				for name in ("Cadence", "Blocker"):
+					client.change_text(AGENT, "AGENT_SCHEDULER_DELETE_TASK", {"NAME": name})
+
+			run.case(cases[14], cadence_series, cadence_cleanup)
 	except (OSError, RuntimeError, TimeoutError, ValueError, StopIteration) as exception:
 		error = str(exception)
 		print(error, file=sys.stderr)

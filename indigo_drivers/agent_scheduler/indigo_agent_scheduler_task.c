@@ -420,6 +420,8 @@ static scheduler_task_outcome task_missed(scheduler_task *task, time_t now, unsi
 			message = TASK_MESSAGE_MISSED_RESTARTED;
 			break;
 		case SCHEDULER_MISSED_FAIL:
+			// the window is counted for the task list of the finished series
+			task->cadence_missed++;
 			task->cadence_from = task->cadence_until = 0;
 			task->state = TASK_FAILED;
 			message = TASK_MESSAGE_MISSED_FAILED;
@@ -563,11 +565,12 @@ void apply_status(scheduler_task *task, const char *status) {
 		task->state = TASK_QUEUED;
 	}
 	task->delay_until = 0;
+	// the missed windows of a series survive a restart, also of a finished one, whose task list row tells them
+	if (indigo_scheduler_header_cadence(&task->header) && status_value(status, "missed", value, sizeof(value)) && atoi(value) > 0) {
+		task->cadence_missed = atoi(value);
+	}
 	// the window of a waiting run of a series survives a restart, a repeat delay waits again for the earliest start of the window; a window missed meanwhile is told at the next pass
 	if (indigo_scheduler_header_cadence(&task->header) && !is_terminal_state(task->state)) {
-		if (status_value(status, "missed", value, sizeof(value)) && atoi(value) > 0) {
-			task->cadence_missed = atoi(value);
-		}
 		time_t window_from = status_value(status, "cadence_from", value, sizeof(value)) ? (time_t)atoll(value) : 0;
 		time_t window_until = status_value(status, "cadence_until", value, sizeof(value)) ? (time_t)atoll(value) : 0;
 		if (window_from > 0 && window_until >= window_from) {

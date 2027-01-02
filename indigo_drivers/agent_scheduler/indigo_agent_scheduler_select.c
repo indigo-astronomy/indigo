@@ -567,7 +567,7 @@ const char *scheduler_task_status(const scheduler_model *model, scheduler_task *
 void scheduler_task_row(const scheduler_model *model, scheduler_task *task, const char *next, const char *last, char *row, size_t size) {
 	bool hook = scheduler_is_hook(model, task);
 	bool planned = next != NULL && *next;
-	// the reason column is filled only for an unreachable, unplanned or waiting task, a task waiting for a cadence window, and for a running task while the scheduler is paused
+	// the reason column is filled only for an unreachable, unplanned or waiting task, a task waiting for a cadence window, a finished series that missed windows, and for a running task while the scheduler is paused
 	char account_reason[INDIGO_VALUE_SIZE];
 	bool account_blocked = shown_block(model, task, account_reason, sizeof(account_reason)) != ACCOUNT_OK;
 	const char *reason = hook ? "" : task->state == TASK_RUNNING && model->paused ? "paused" : task->script_error ? "" : is_unreachable(task) ? task->unreachable : !is_enabled(task) ? "" : account_blocked ? account_reason : is_unplanned(task) ? task->unplanned_reason : task->state == TASK_WAITING ? task->waiting_reason : "";
@@ -582,6 +582,16 @@ void scheduler_task_row(const scheduler_model *model, scheduler_task *task, cons
 			snprintf(window, sizeof(window), "next window %s", text);
 		}
 		reason = window;
+	} else if (!hook && *reason == 0 && task->cadence_missed > 0 && is_terminal_state(task->state) && indigo_scheduler_header_cadence(&task->header)) {
+		// a finished series keeps telling how many windows it missed, RUNS counts the runs made only
+		snprintf(window, sizeof(window), "%d missed", task->cadence_missed);
+		reason = window;
+	}
+	// another reason of a series that missed windows, such as why it cannot fit tonight, keeps the count after it
+	char with_missed[INDIGO_VALUE_SIZE];
+	if (!hook && *reason && reason != window && task->cadence_missed > 0 && indigo_scheduler_header_cadence(&task->header)) {
+		snprintf(with_missed, sizeof(with_missed), "%s, %d missed", reason, task->cadence_missed);
+		reason = with_missed;
 	}
 	char flags[96], priority[48], runs[32] = "-", retries[32] = "-", duration[48];
 	const char *source;
