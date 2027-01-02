@@ -1,0 +1,1002 @@
+{
+  "schema_version": 1,
+  "ticket_id": "055e03df-8e38-44d4-aa69-c99e7ba5becd",
+  "revision": 52,
+  "title": "indigo_agent_scheduler: @repeat every ... tolerance: a cadence of runs with a latest start, missed windows continue, restart or fail (compact strategy)",
+  "description": "Add a cadence to @repeat in the Scheduler Agent, branch cadence.\n\nDesign agreed with the owner (2027-01-02), researched against LCO cadence (period +/- jitter, fixed grid, missed epochs dropped) and ESO time links (earliest/latest after the start of the previous run, a failed OB continues the chain as if it had run mid-window):\n- Syntax: `@repeat N every M tolerance T [missed continue|restart|fail]`. `every M` keeps its meaning, the minimum pause from the END of a run to the start of the next; `tolerance T` adds the latest start: the next run must start within [end + M, end + M + T]. Without tolerance nothing changes (minimum pause, no upper bound).\n- A missed window (clouds, a higher priority task, preemption, constraints, unsafe hold): `continue` (default, like ESO): the run is skipped and the next window is counted as if the missed run had run (define the assumed time precisely, e.g. at the latest start, and document it); `restart`: the series starts again from run 1 (runs already made stay in the history); `fail`: the task fails.\n- The first run of a series starts only when the whole series fits: the constraints of the task hold and the scheduler night lasts for all the planned windows.\n- A retry (`@retry after`) inside a series is allowed only when it still starts within the window of that run; otherwise the window counts as missed.\n- The window of a waiting series run survives a server restart (today repeat delays are not saved).\n- Not in scope: an anchored LCO-like grid (`missed skip`), possibly later.\n\nScope of this ticket (the agent, compact strategy and the night plan forecast):\n- header.c/.h: parse tolerance and missed, reject them for hook tasks; error texts.\n- task.c/.h, phase.c: a waiting REPEAT run has an earliest and a latest start; a window-missed event with continue/restart/fail; retries inside the window; transition table and messages.\n- exec.c: missed windows checked at each pass like delays and expiry; history record and message for a missed run.\n- persist.c: the window of a waiting series run is saved and restored.\n- select.c: do not start a task that would run over a pending cadence window of an equal or higher priority task (reuse the urgent-start reservation, indigo_scheduler_run_interrupted()); a small priority pull as the window closes; the first run only when the whole series fits.\n- plan.c: the forecast (COMPACT plan) keeps the upper bound and the whole-series rule and forecasts missed windows. The VISIBILITY optimiser is ticket 2; until then VISIBILITY must at least not plan a run outside its window (validate orders against the upper bound) even if it is not optimal.\n- publish.c: the REPEAT column and reasons (e.g. 'window 20:10-20:40 missed').\n- Check indigo_drivers/agent_scheduler/proofs (EarliestStart.lean) for assumptions of a lower bound only, and update the proofs if needed.\n- Tests: unit and integration for each missed option, retry inside the window, the whole-series rule, urgent preemption of a series run, a restart in the middle of a series. Docs: SCHEDULER.md (header keys, state table, selection, plan) and INDIGO_SCHEDULER_GUIDE.md (Repeats, retries and the history, header reference). Bump the agent version. Plan performance must not degrade noticeably.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2027-01-02T00:47:29.469455Z",
+  "status": "closed",
+  "branch": "ticket/055e03df-8e38-44d4-aa69-c99e7ba5becd",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "cadence"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "bf2e2263-d4a8-4e93-8251-8209bf4bca57",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "cfb49f8f-bf5e-4717-88ca-9984dddf750c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2027-01-02T00:59:23.399357Z",
+          "last_activity_at": "2027-01-02T01:58:32.234204Z",
+          "ended_at": "2027-01-02T01:58:32.234204Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3548834.847,
+          "tokens": null
+        },
+        {
+          "attempt_id": "9449848e-53b5-4809-a2f5-e97a1eb041c2",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2027-01-02T02:06:04.168408Z",
+          "last_activity_at": "2027-01-02T02:20:36.085629Z",
+          "ended_at": "2027-01-02T02:20:36.085629Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 871917.221,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-02T00:59:23.399357Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/055e03df-8e38-44d4-aa69-c99e7ba5becd"
+        },
+        {
+          "at": "2027-01-02T01:58:32.234204Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2027-01-02T02:06:04.168408Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2027-01-02T02:20:36.085629Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 4420752.068,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "2cc4086c-1397-4a05-aaaa-cb2c85f281d9",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d40fdd2c-5002-41e4-bcbb-32c006891427",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2027-01-02T01:58:32.234239Z",
+          "last_activity_at": "2027-01-02T02:06:04.168322Z",
+          "ended_at": "2027-01-02T02:06:04.168322Z",
+          "outcome": {
+            "summary": "1) Endless loop (agent hang) in indigo_scheduler_next_start(), indigo_agent_scheduler_plan.c:239-251. For the first run of a cadence whose series never fits, the loop advances start by one grid step and calls next_sky_start(), which has no upper bound: for a task without sky constraints (no @target, no @twilight) indigo_scheduler_points_next() is called with limit 0, so search_end() is from + 2 days relative to each new start and it always finds the next opening of a nightly @window. Reproduced with a probe linked against build/drivers/indigo_agent_scheduler.a: header '@window 20:00 .. 21:00, @duration 30, @repeat 2 every 600 tolerance 60' (run 2 window 06:30-07:30 lies outside the nightly window), selectable, runs_left 2, invalid sky grid: indigo_scheduler_next_start() did not return within 5 s (it walks night after night forever). Reachable in the agent: update_plan() (indigo_agent_scheduler_publish.c:609) calls indigo_scheduler_next_start() for an unplanned cadence task whose points_next() start tonight is > 0, i.e. exactly this task, and urgent_start() in the plan also calls it; the timer thread hangs. It also breaks the documented contract 'up to the end of the search of indigo_scheduler_next_eligible()'. Fix: bound the search (stop once start passes the search end of indigo_scheduler_next_eligible(): sky grid end for sky tasks, from + 2 days otherwise, or pass that limit to next_sky_start()/points_next()), and add a unit test with a nightly-window-only cadence whose series does not fit. 2) Plan/selection mismatch for the window hold: cadence_reserve() (indigo_agent_scheduler_plan.c:349-362) reserves the window of a task whose account is spent in the simulation (budget_spent() is not checked), while the selection's cadence_reservations() (indigo_agent_scheduler_select.c:217-233) excludes deferred() tasks. Scenario: accounted series task B whose project hours run out in the simulated night still holds back a longer equal-priority task A in the COMPACT plan (cade",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 451934.083,
+          "tokens": null
+        },
+        {
+          "attempt_id": "32467475-f848-4614-a0fd-b2c85ddfef0f",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2027-01-02T02:20:36.085641Z",
+          "last_activity_at": "2027-01-02T02:20:36.085666Z",
+          "ended_at": "2027-01-02T02:20:36.085666Z",
+          "outcome": {
+            "summary": "Recheck of 005b39e9a against the three findings of the first round. (1) next_sky_start() gets a limit; the cadence fits loop in indigo_scheduler_next_start() is bounded by indigo_scheduler_search_end() of the origin and advances at least one grid step per iteration, so it terminates; the no-cadence call passes limit 0 and is byte-for-byte the old path. My earlier hang probe, rebuilt in scratch against the current build/drivers/indigo_agent_scheduler.a (contains the new symbol), now returns 0 for the never-fitting nightly-window series, 20:00 for a fitting series (every 1410 tolerance 60) and 20:00 for the same task without tolerance. The new unit test uses a task without sky constraints (add_task has no target, twilight set to none), so it exercises the formerly endless path. (2) cadence_reserve() skips budget_spent() tasks; budget_spent() only moved; test reads correctly. (3) Guide, SCHEDULER.md and SCHEDULER_DATA_MODEL.md describe the run-ID gaps consistently. No suites rerun (unit flow check passed on this tree); integration is the coordinator's run.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.025,
+          "tokens": null
+        },
+        {
+          "attempt_id": "bb6599f8-39e9-4d3b-808d-b9e75148c8cb",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2027-01-02T04:38:18.076960Z",
+          "last_activity_at": "2027-01-02T04:38:18.076985Z",
+          "ended_at": "2027-01-02T04:38:18.076985Z",
+          "outcome": {
+            "summary": "Combined-tree review at 814c16d74 on top of the reviewed 005b39e9a; the sub-tickets 4c9d78f8 (9b8d2ad64, web page) and a07e2f58 (814c16d74, VISIBILITY optimiser) were reviewed in depth on their own trees and were only skimmed here. Checked: INDIGO_SCHEDULER_GUIDE.md and SCHEDULER.md after both landings, with no lost, duplicated or contradictory text. The Cadence 'Plans.' paragraph, the Repeats 'The plan' bullet, the VISIBILITY list items, 'Start times for a fixed order', 'Budget' and the test lists all describe the final behaviour (keep every window first, then follow the COMPACT forecast, fall back to COMPACT with NO_ARRANGEMENT only rarely); no leftover of the earlier 'a COMPACT plan that misses a window falls back' wording remains. A single '### Cadence' section. DRIVER_VERSION 0x72 on cadence -> 0x74 (bumped once per ticket), monotonic. The web page changes (the @repeat field with tolerance/missed validation matching the agent parser; MISSED history rows with a failure light in the tables, a dashed window in the timeline and left out of the chart Tonight) depend only on the history STATE and REASON strings, which the VISIBILITY commit does not change. No suites rerun: flow check (whitespace, unit) and the page tests (89/89) passed on this tree; the integration suite is the coordinator's run.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.025,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-02T01:58:32.234239Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-02T02:06:04.168322Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1) Endless loop (agent hang) in indigo_scheduler_next_start(), indigo_agent_scheduler_plan.c:239-251. For the first run of a cadence whose series never fits, the loop advances start by one grid step and calls next_sky_start(), which has no upper bound: for a task without sky constraints (no @target, no @twilight) indigo_scheduler_points_next() is called with limit 0, so search_end() is from + 2 days relative to each new start and it always finds the next opening of a nightly @window. Reproduced with a probe linked against build/drivers/indigo_agent_scheduler.a: header '@window 20:00 .. 21:00, @duration 30, @repeat 2 every 600 tolerance 60' (run 2 window 06:30-07:30 lies outside the nightly window), selectable, runs_left 2, invalid sky grid: indigo_scheduler_next_start() did not return within 5 s (it walks night after night forever). Reachable in the agent: update_plan() (indigo_agent_scheduler_publish.c:609) calls indigo_scheduler_next_start() for an unplanned cadence task whose points_next() start tonight is > 0, i.e. exactly this task, and urgent_start() in the plan also calls it; the timer thread hangs. It also breaks the documented contract 'up to the end of the search of indigo_scheduler_next_eligible()'. Fix: bound the search (stop once start passes the search end of indigo_scheduler_next_eligible(): sky grid end for sky tasks, from + 2 days otherwise, or pass that limit to next_sky_start()/points_next()), and add a unit test with a nightly-window-only cadence whose series does not fit. 2) Plan/selection mismatch for the window hold: cadence_reserve() (indigo_agent_scheduler_plan.c:349-362) reserves the window of a task whose account is spent in the simulation (budget_spent() is not checked), while the selection's cadence_reservations() (indigo_agent_scheduler_select.c:217-233) excludes deferred() tasks. Scenario: accounted series task B whose project hours run out in the simulated night still holds back a longer equal-priority task A in the COMPACT plan (cade"
+        },
+        {
+          "at": "2027-01-02T02:20:36.085641Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-02T02:20:36.085666Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of 005b39e9a against the three findings of the first round. (1) next_sky_start() gets a limit; the cadence fits loop in indigo_scheduler_next_start() is bounded by indigo_scheduler_search_end() of the origin and advances at least one grid step per iteration, so it terminates; the no-cadence call passes limit 0 and is byte-for-byte the old path. My earlier hang probe, rebuilt in scratch against the current build/drivers/indigo_agent_scheduler.a (contains the new symbol), now returns 0 for the never-fitting nightly-window series, 20:00 for a fitting series (every 1410 tolerance 60) and 20:00 for the same task without tolerance. The new unit test uses a task without sky constraints (add_task has no target, twilight set to none), so it exercises the formerly endless path. (2) cadence_reserve() skips budget_spent() tasks; budget_spent() only moved; test reads correctly. (3) Guide, SCHEDULER.md and SCHEDULER_DATA_MODEL.md describe the run-ID gaps consistently. No suites rerun (unit flow check passed on this tree); integration is the coordinator's run."
+        },
+        {
+          "at": "2027-01-02T04:38:18.076960Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2027-01-02T04:38:18.076985Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Combined-tree review at 814c16d74 on top of the reviewed 005b39e9a; the sub-tickets 4c9d78f8 (9b8d2ad64, web page) and a07e2f58 (814c16d74, VISIBILITY optimiser) were reviewed in depth on their own trees and were only skimmed here. Checked: INDIGO_SCHEDULER_GUIDE.md and SCHEDULER.md after both landings, with no lost, duplicated or contradictory text. The Cadence 'Plans.' paragraph, the Repeats 'The plan' bullet, the VISIBILITY list items, 'Start times for a fixed order', 'Budget' and the test lists all describe the final behaviour (keep every window first, then follow the COMPACT forecast, fall back to COMPACT with NO_ARRANGEMENT only rarely); no leftover of the earlier 'a COMPACT plan that misses a window falls back' wording remains. A single '### Cadence' section. DRIVER_VERSION 0x72 on cadence -> 0x74 (bumped once per ticket), monotonic. The web page changes (the @repeat field with tolerance/missed validation matching the agent parser; MISSED history rows with a failure light in the tables, a dashed window in the timeline and left out of the chart Tonight) depend only on the history STATE and REASON strings, which the VISIBILITY commit does not change. No suites rerun: flow check (whitespace, unit) and the page tests (89/89) passed on this tree; the integration suite is the coordinator's run."
+        }
+      ],
+      "result": {
+        "summary": "Combined-tree review at 814c16d74 on top of the reviewed 005b39e9a; the sub-tickets 4c9d78f8 (9b8d2ad64, web page) and a07e2f58 (814c16d74, VISIBILITY optimiser) were reviewed in depth on their own trees and were only skimmed here. Checked: INDIGO_SCHEDULER_GUIDE.md and SCHEDULER.md after both landings, with no lost, duplicated or contradictory text. The Cadence 'Plans.' paragraph, the Repeats 'The plan' bullet, the VISIBILITY list items, 'Start times for a fixed order', 'Budget' and the test lists all describe the final behaviour (keep every window first, then follow the COMPACT forecast, fall back to COMPACT with NO_ARRANGEMENT only rarely); no leftover of the earlier 'a COMPACT plan that misses a window falls back' wording remains. A single '### Cadence' section. DRIVER_VERSION 0x72 on cadence -> 0x74 (bumped once per ticket), monotonic. The web page changes (the @repeat field with tolerance/missed validation matching the agent parser; MISSED history rows with a failure light in the tables, a dashed window in the timeline and left out of the chart Tonight) depend only on the history STATE and REASON strings, which the VISIBILITY commit does not change. No suites rerun: flow check (whitespace, unit) and the page tests (89/89) passed on this tree; the integration suite is the coordinator's run.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 451934.133,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "0d23cd05-dcc9-4b61-9c73-e409bdf9d0d9",
+      "event": "ticket/created",
+      "at": "2027-01-02T00:47:29.470507Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "c196bcb3-759a-4d3d-9b3e-a58772242f6e",
+      "event": "ticket/note",
+      "at": "2027-01-02T00:59:12.700018Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions (2027-01-02): (1) \"The whole series fits\" means: for every later run of the series there is at least one start within its window at which all constraints of the task hold for the whole run (@altitude, @airmass, @ha, @moon, @illumination, @twilight; darkness comes from @twilight, not from the scheduler night) and which lies inside the absolute @window. It does NOT consider other tasks, urgent tasks or the weather (that is what missed continue|restart|fail is for), and it does NOT require the project hours for the whole series (the accounting only gates each start). Tonight uses the fine sky grid, later nights the 30-minute lookahead grid (60 nights). (2) `every` keeps counting from the END of a run; a daily series of ~60 min runs is `@repeat 3 every 1380 tolerance 60`; document this example (and a wide tolerance such as every 600 tolerance 840 meaning \"some time the next night\") in the guide. No start-to-start keyword.",
+      "tokens": null
+    },
+    {
+      "event_id": "5dadae25-0a08-479a-868a-396bc74e578f",
+      "event": "ticket/confirmed",
+      "at": "2027-01-02T00:59:12.823142Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "59463d75-bb6d-4510-b36e-d0aa6b99de76",
+      "event": "task/progress",
+      "at": "2027-01-02T00:59:23.399456Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf2e2263-d4a8-4e93-8251-8209bf4bca57",
+      "text": "Implementation started on branch ticket/055e03df-8e38-44d4-aa69-c99e7ba5becd"
+    },
+    {
+      "event_id": "51f6815c-0a6c-4256-8d04-3b9d4ac8d976",
+      "event": "ticket/started",
+      "at": "2027-01-02T00:59:23.400088Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/055e03df-8e38-44d4-aa69-c99e7ba5becd",
+      "base": "cadence"
+    },
+    {
+      "event_id": "b1d7b52b-feeb-4961-9fa1-ec003f6c7ff2",
+      "event": "task/progress",
+      "at": "2027-01-02T00:59:55.856125Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf2e2263-d4a8-4e93-8251-8209bf4bca57",
+      "text": "Implementer launched: @repeat cadence in the agent",
+      "attempt_id": "cfb49f8f-bf5e-4717-88ca-9984dddf750c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "03b86e3a-5415-4083-b1fa-684d702cf6f3",
+      "event": "task/progress",
+      "at": "2027-01-02T01:05:50.780092Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf2e2263-d4a8-4e93-8251-8209bf4bca57",
+      "text": "Read design docs and code; implementing header parsing and task window state"
+    },
+    {
+      "event_id": "0380ced1-6edc-4a99-a9df-d41754bda452",
+      "event": "task/progress",
+      "at": "2027-01-02T01:15:41.394412Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf2e2263-d4a8-4e93-8251-8209bf4bca57",
+      "text": "Running existing scheduler unit tests after the core change (make test-unit)"
+    },
+    {
+      "event_id": "3834c1f7-a115-4e09-8c75-999de2fc70df",
+      "event": "task/progress",
+      "at": "2027-01-02T01:26:22.370175Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf2e2263-d4a8-4e93-8251-8209bf4bca57",
+      "text": "Selection unit tests for the whole-series rule and the cadence hold; fixed: a task in REPEAT/RETRY now keeps its pending window in the selection"
+    },
+    {
+      "event_id": "5dc2d750-8985-4c3b-be53-c7b777737d79",
+      "event": "task/progress",
+      "at": "2027-01-02T01:44:32.237129Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf2e2263-d4a8-4e93-8251-8209bf4bca57",
+      "text": "Integration tests (6 cadence cases) pass; docs SCHEDULER.md (Cadence section), DATA_MODEL, COMPARISON and user guide updated; unplanned cadence reasons in publish.c"
+    },
+    {
+      "event_id": "8df71540-b562-483a-b62c-8939ec6ff554",
+      "event": "task/progress",
+      "at": "2027-01-02T01:44:32.350077Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf2e2263-d4a8-4e93-8251-8209bf4bca57",
+      "text": "Docs and integration tests done; checking proofs"
+    },
+    {
+      "event_id": "f0560fd3-733e-4d19-a028-ed001892bfab",
+      "event": "ticket/note",
+      "at": "2027-01-02T01:46:43.313763Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Decision (syntax): @repeat N every M tolerance T [missed continue|restart|fail]. tolerance 1-100000 min, needs every; missed only after tolerance; repeat 1 with tolerance is accepted and has no cadence; hooks reject @repeat as before; one-off urgent tasks are removed after their first run, so no window.",
+      "tokens": null
+    },
+    {
+      "event_id": "ea941443-f13c-4687-8058-7bb498230fab",
+      "event": "ticket/note",
+      "at": "2027-01-02T01:46:43.426160Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Decision (window): window of the next run = [end + M, end + M + T] of the previous successful run; delay_until = window start; a run that started in time may run past the latest start. The window survives every transition except success (opens the next), last success and reset (cleared), and an edit to a header without cadence (cleared with the missed count).",
+      "tokens": null
+    },
+    {
+      "event_id": "9ef2bcaa-ec70-44d6-a163-97c14bc1df84",
+      "event": "ticket/note",
+      "at": "2027-01-02T01:46:43.545680Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Decision (missed detection): at each timer pass, one window per pass: QUEUED/WAITING/RETRY/REPEAT task whose latest start passed, or RETRY/REPEAT whose delay ends after the latest start (retry outside the window is missed at once; the retry counts as used). RUNNING and terminal (incl. ABORTED) tasks never miss.",
+      "tokens": null
+    },
+    {
+      "event_id": "fc8922a2-1e2d-44cb-9a1d-3165b9f0e406",
+      "event": "ticket/note",
+      "at": "2027-01-02T01:46:43.658216Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Decision (missed continue): the missed run is assumed to have started at the latest start and lasted its duration; next window = latest start + duration + M. Missed windows count toward N: DONE when runs + missed >= N (message '..., and completed'). RUNS column and history REPEAT count successful runs only; the task list REASON shows ', k missed'. scheduler_task.run = runs + missed + 1 so it matches 'run n of m'.",
+      "tokens": null
+    },
+    {
+      "event_id": "8ec06cc5-b001-4bea-9d92-1375ad4aaf9f",
+      "event": "ticket/note",
+      "at": "2027-01-02T01:46:43.771882Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Decision (missed restart/fail): restart clears runs, missed windows, window and delay, QUEUED at once with a new urgent order, retries_used kept, runs stay in history, first run needs the whole series again. fail: FAILED. Each missed window is a history/log row state MISSED with the next run ID, START/END = window, REPEAT = successful runs before, reason 'window HH:MM-HH:MM UTC missed'.",
+      "tokens": null
+    },
+    {
+      "event_id": "59ca0f8d-3072-454c-a9a3-8ae90b73655b",
+      "event": "ticket/note",
+      "at": "2027-01-02T01:46:43.887472Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Decision (whole series): greedy earliest start per window (what COMPACT does), so a series that fits only with late starts may be rejected. Fine sky grid exact; beyond it the lookahead grid (30 min points, allocated per cadence task ~12 KB); windows beyond the lookahead or with unknown site assumed to fit; tasks without sky constraints checked against @window only. Applied while runs == 0 and missed == 0 (also retries of run 1 and after restart).",
+      "tokens": null
+    },
+    {
+      "event_id": "dcc4ab08-e86b-454c-968e-0e27fb643b60",
+      "event": "ticket/note",
+      "at": "2027-01-02T01:46:44.007198Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Decision (protecting a window): reservation = min(latest start, forecast start + time the constraints keep holding - duration). A non-urgent run still in progress then is held when the window's task outranks it: higher class, higher level, else earlier reservation or the held task has no window, tie lower ID. Urgent tasks neither hold nor are held; a higher class runs over and may cause a miss. Tasks in REPEAT/RETRY also keep their pending window. Pull: up to 50 score points, linear across the open window.",
+      "tokens": null
+    },
+    {
+      "event_id": "a5661923-4fbf-4162-9621-4f4a51df05d7",
+      "event": "ticket/note",
+      "at": "2027-01-02T01:46:44.119015Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Decision (plan and reasons): COMPACT simulates latest start, whole series, reservations and pull, and forecasts missed windows per missed action (no MISSED rows in plan views). Unplanned cadence tasks get 'next window <w>' (window after the plan end), 'no start in the window <w>' or 'the series does not fit, run n cannot start in <w>' instead of 'no time left tonight'.",
+      "tokens": null
+    },
+    {
+      "event_id": "dfa62e00-5306-45c8-97a9-119f8d380d32",
+      "event": "ticket/note",
+      "at": "2027-01-02T01:46:44.234317Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "VISIBILITY limitation for a07e2f58: the DP checks each start against its window and the whole series, and a final exact check rejects any arrangement with a run outside its window; such a night, and a COMPACT plan with a forecast missed window, falls back to the COMPACT plan (NO_ARRANGEMENT). VISIBILITY never plans/starts outside a window, but it does not optimise windows itself (no search that trades one window against another).",
+      "tokens": null
+    },
+    {
+      "event_id": "4b135a31-a3cb-4104-afe0-d82812ff4da1",
+      "event": "ticket/note",
+      "at": "2027-01-02T01:46:44.346194Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Decision (persistence): STATUS gets ' missed=k cadence_from=t cadence_until=t' only while nonzero; restored for cadence headers and non-terminal states; a REPEAT task waits again for cadence_from; a window whose latest start passed while down is missed at the first pass. Performance: bench_scheduler_plan 100 nights before/after gives identical plans and the same times within noise (VISIBILITY mean 1.99 vs 1.99 ms, 1024-task VISIBILITY 36-38 ms both); the 128-task cadence unit test plans in 0.013 s, slowest VISIBILITY plan 0.048 s. Lean proofs verified (3 modules), modelled functions unchanged.",
+      "tokens": null
+    },
+    {
+      "event_id": "bec1767a-bfb5-4002-90f5-a56e8eb193f0",
+      "event": "task/progress",
+      "at": "2027-01-02T01:46:52.136268Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf2e2263-d4a8-4e93-8251-8209bf4bca57",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "660bcf52-063f-47e0-b0c0-ecc5fd3689a9",
+      "event": "task/progress",
+      "at": "2027-01-02T01:46:52.207369Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf2e2263-d4a8-4e93-8251-8209bf4bca57",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "44cf9d97-b7db-4013-a06f-0075c104bb6b",
+      "event": "task/progress",
+      "at": "2027-01-02T01:46:52.212646Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf2e2263-d4a8-4e93-8251-8209bf4bca57",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "363007d7-0769-4fdd-bc65-6d47868701ef",
+      "event": "ticket/note",
+      "at": "2027-01-02T01:48:28.440915Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner (2027-01-02, going to bed): wants the full feature (all three cadence tickets) done by the morning; clearance to start the follow-up tickets and to commit/merge them with flow close into branch cadence (no push). Every decision the owner would have had to make is recorded in ticket notes and reported, so it can be redone if the owner disagrees.",
+      "tokens": null
+    },
+    {
+      "event_id": "602a2e7d-075f-4934-9ca0-5ac2650e0e83",
+      "event": "task/progress",
+      "at": "2027-01-02T01:54:09.746214Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf2e2263-d4a8-4e93-8251-8209bf4bca57",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "8dd42533-0276-4aea-ac01-9a923b87a401",
+      "event": "check/passed",
+      "at": "2027-01-02T01:54:09.753798Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "eed23881fb22424601ebd1f5853142935b4f889c",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "f3df8d2c-6362-46d3-bf1d-296f40e33482",
+      "event": "task/progress",
+      "at": "2027-01-02T01:58:32.224969Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf2e2263-d4a8-4e93-8251-8209bf4bca57",
+      "text": "Coordinator: running the full scheduler integration suite (make -C indigo_test test-agent-scheduler)"
+    },
+    {
+      "event_id": "93aa24dc-1747-4920-945c-56924924eb64",
+      "event": "task/progress",
+      "at": "2027-01-02T01:58:32.234304Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2cc4086c-1397-4a05-aaaa-cb2c85f281d9",
+      "text": "Review started"
+    },
+    {
+      "event_id": "456b667d-9702-4f40-b074-ce6eb3aae138",
+      "event": "review/started",
+      "at": "2027-01-02T01:58:32.234931Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "88b66d5c-b8e2-4827-ba66-fcdc82efca20",
+      "event": "task/progress",
+      "at": "2027-01-02T01:58:51.842191Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2cc4086c-1397-4a05-aaaa-cb2c85f281d9",
+      "text": "Reviewer launched",
+      "attempt_id": "d40fdd2c-5002-41e4-bcbb-32c006891427",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "394c2ab5-0fa6-418b-bb67-b200bdd513cd",
+      "event": "task/progress",
+      "at": "2027-01-02T02:05:24.576561Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2cc4086c-1397-4a05-aaaa-cb2c85f281d9",
+      "text": "Probe: next_start of a nightly-window cadence whose series never fits (suspected endless loop)"
+    },
+    {
+      "event_id": "2620c4df-7d0f-4202-a5bf-52740585b27e",
+      "event": "task/progress",
+      "at": "2027-01-02T02:06:04.168399Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2cc4086c-1397-4a05-aaaa-cb2c85f281d9",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "5d013b9c-b8f3-46c0-adf0-6bc57e95ee13",
+      "event": "task/progress",
+      "at": "2027-01-02T02:06:04.168437Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf2e2263-d4a8-4e93-8251-8209bf4bca57",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "3ab39d87-2af6-460c-ae9d-3617beaba120",
+      "event": "review/changes_requested",
+      "at": "2027-01-02T02:06:04.169137Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2cc4086c-1397-4a05-aaaa-cb2c85f281d9",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "eed23881fb22424601ebd1f5853142935b4f889c",
+      "returned": 0
+    },
+    {
+      "event_id": "23de101f-43b3-4856-b4af-ff5229306ff7",
+      "event": "ticket/note",
+      "at": "2027-01-02T02:10:23.019843Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review fixes: (1) indigo_scheduler_next_start() bounds the whole-series search by the search end from its origin (new indigo_scheduler_search_end(); next_sky_start() takes a limit), no more unbounded walk over nightly windows; other new loops audited (cadence_start, series_fits, lookahead loop bounded by until/runs). (2) the plan's cadence_reserve() skips tasks whose project budget is spent, matching the live rule for deferred tasks. (3) the guide, SCHEDULER.md and SCHEDULER_DATA_MODEL.md say a missed window takes a run number without a start or frames. Tests: cadence_series_never_fits_in_a_nightly_window, cadence_spent_budget_keeps_no_window.",
+      "tokens": null
+    },
+    {
+      "event_id": "cfa1a3d5-59ed-4b11-bb11-3d1489c9d6ee",
+      "event": "task/progress",
+      "at": "2027-01-02T02:10:28.729984Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf2e2263-d4a8-4e93-8251-8209bf4bca57",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "473368ac-05b2-40c4-b09b-28e9cb324582",
+      "event": "task/progress",
+      "at": "2027-01-02T02:10:28.800919Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf2e2263-d4a8-4e93-8251-8209bf4bca57",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "3b53b27c-6ac2-4be0-9201-d134cc4f808d",
+      "event": "task/progress",
+      "at": "2027-01-02T02:10:28.807496Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf2e2263-d4a8-4e93-8251-8209bf4bca57",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "3e3993e3-3076-408b-b675-93fce9e3929d",
+      "event": "task/progress",
+      "at": "2027-01-02T02:17:44.379213Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf2e2263-d4a8-4e93-8251-8209bf4bca57",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "50e9a77e-e1a6-4b19-8133-8f09846a2fd1",
+      "event": "check/passed",
+      "at": "2027-01-02T02:17:44.385730Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "005b39e9ac63f4f58b20dd9d9ddf56ce97e6e865",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "98af5d8d-472a-41ca-bf10-d0156dce5fac",
+      "event": "task/progress",
+      "at": "2027-01-02T02:19:58.505557Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf2e2263-d4a8-4e93-8251-8209bf4bca57",
+      "text": "Coordinator: full scheduler integration suite on 005b39e9a"
+    },
+    {
+      "event_id": "0edb7c5e-bdae-42c9-a340-684f435d388f",
+      "event": "task/progress",
+      "at": "2027-01-02T02:20:36.085733Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2cc4086c-1397-4a05-aaaa-cb2c85f281d9",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "7477b9d6-6bf1-4e56-9e3e-335354647bc3",
+      "event": "review/passed",
+      "at": "2027-01-02T02:20:36.086550Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2cc4086c-1397-4a05-aaaa-cb2c85f281d9",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "005b39e9ac63f4f58b20dd9d9ddf56ce97e6e865",
+      "returned": 0
+    },
+    {
+      "event_id": "36fd6cbd-7fc9-405e-a643-a88f6d279481",
+      "event": "ticket/note",
+      "at": "2027-01-02T02:32:50.396377Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Coordinator: full scheduler integration suite (make -C indigo_test test-agent-scheduler) on 005b39e9a: 427 run, 427 passed, 0 failed, including the 6 cadence_ cases.",
+      "tokens": null
+    },
+    {
+      "event_id": "7a552a73-e6ae-4710-bdee-e500d013d20a",
+      "event": "sub_ticket/merged",
+      "at": "2027-01-02T03:03:36.120780Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "sub_ticket_id": "4c9d78f8-9532-4eff-bb62-d7828ac48608",
+      "commit": "9b8d2ad64955889f41568ee781e87f77c549c86a"
+    },
+    {
+      "event_id": "dea2262b-3b8a-45d6-9c43-9e0a7bc3462d",
+      "event": "sub_ticket/merged",
+      "at": "2027-01-02T04:29:49.856162Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "sub_ticket_id": "a07e2f58-e7ac-41d4-a5fc-b7da97b689da",
+      "commit": "814c16d742a2ea97a0bae071ac744a8911fd7291"
+    },
+    {
+      "event_id": "e0c7c25d-6e0b-474a-a84c-d521255e5094",
+      "event": "task/progress",
+      "at": "2027-01-02T04:30:01.540896Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "ab302cae-0e3a-44f6-a4c0-255da9008fec",
+      "event": "task/progress",
+      "at": "2027-01-02T04:30:01.613211Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ae2f6212-a353-4cc4-9cd5-fca6634c8f30",
+      "event": "task/progress",
+      "at": "2027-01-02T04:30:01.619573Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "f78dd326-72bf-4d54-8707-a9022ddb52aa",
+      "event": "task/progress",
+      "at": "2027-01-02T04:37:23.750836Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "bdfb943a-06d7-4b8f-8d35-5478a78f4b1f",
+      "event": "check/passed",
+      "at": "2027-01-02T04:37:23.757692Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "814c16d742a2ea97a0bae071ac744a8911fd7291",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "e51c1626-0e7f-4f5c-8dba-9dc684dd01af",
+      "event": "task/progress",
+      "at": "2027-01-02T04:37:44.683910Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Coordinator: full scheduler integration suite on the combined tree (with sub-tickets)"
+    },
+    {
+      "event_id": "8d37155a-5c58-4fa7-be23-e96d16a7fb33",
+      "event": "task/progress",
+      "at": "2027-01-02T04:38:18.077049Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2cc4086c-1397-4a05-aaaa-cb2c85f281d9",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "f4943401-387f-4909-ab34-95171c379588",
+      "event": "review/passed",
+      "at": "2027-01-02T04:38:18.077867Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2cc4086c-1397-4a05-aaaa-cb2c85f281d9",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "814c16d742a2ea97a0bae071ac744a8911fd7291",
+      "returned": 0
+    },
+    {
+      "event_id": "9d34a649-8e4d-4965-85d4-93d2f3517d0b",
+      "event": "ticket/note",
+      "at": "2027-01-02T04:49:51.158806Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Coordinator: full scheduler integration suite on the combined tree 814c16d74: 431 run, 431 passed, 0 failed; page tests 89/89.",
+      "tokens": null
+    },
+    {
+      "event_id": "58247f33-5c68-4d99-b471-dc5e81e0d155",
+      "event": "ticket/closed",
+      "at": "2027-01-02T04:49:51.449675Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2027-01-02T04:49:51.449651Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "355e9acee006b091f46227deb693a8cf09e015e8"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "cadence",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "eed23881fb22424601ebd1f5853142935b4f889c",
+        "tree": "69082a26a4e3b7cf61ce5e80cc9c41ee0547996c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-02T01:46:52.206484Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/055e03df-8e38-44d4-aa69-c99e7ba5becd/69082a26a4e3-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "eed23881fb22424601ebd1f5853142935b4f889c",
+        "tree": "69082a26a4e3b7cf61ce5e80cc9c41ee0547996c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-02T01:54:09.745343Z",
+        "duration_s": 437.5,
+        "log": "/tmp/factory-flow/055e03df-8e38-44d4-aa69-c99e7ba5becd/69082a26a4e3-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "005b39e9ac63f4f58b20dd9d9ddf56ce97e6e865",
+        "tree": "f5b3de81c08e00c02b707f3b5209c746327aa4b7",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-02T02:10:28.799801Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/055e03df-8e38-44d4-aa69-c99e7ba5becd/f5b3de81c08e-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "005b39e9ac63f4f58b20dd9d9ddf56ce97e6e865",
+        "tree": "f5b3de81c08e00c02b707f3b5209c746327aa4b7",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-02T02:17:44.378103Z",
+        "duration_s": 435.6,
+        "log": "/tmp/factory-flow/055e03df-8e38-44d4-aa69-c99e7ba5becd/f5b3de81c08e-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "814c16d742a2ea97a0bae071ac744a8911fd7291",
+        "tree": "3b6174488faa0eaf066f760bb8ab6a82c9d82f43",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-02T04:30:01.612065Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/055e03df-8e38-44d4-aa69-c99e7ba5becd/3b6174488faa-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "814c16d742a2ea97a0bae071ac744a8911fd7291",
+        "tree": "3b6174488faa0eaf066f760bb8ab6a82c9d82f43",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2027-01-02T04:37:23.749677Z",
+        "duration_s": 442.1,
+        "log": "/tmp/factory-flow/055e03df-8e38-44d4-aa69-c99e7ba5becd/3b6174488faa-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1) Endless loop (agent hang) in indigo_scheduler_next_start(), indigo_agent_scheduler_plan.c:239-251. For the first run of a cadence whose series never fits, the loop advances start by one grid step and calls next_sky_start(), which has no upper bound: for a task without sky constraints (no @target, no @twilight) indigo_scheduler_points_next() is called with limit 0, so search_end() is from + 2 days relative to each new start and it always finds the next opening of a nightly @window. Reproduced with a probe linked against build/drivers/indigo_agent_scheduler.a: header '@window 20:00 .. 21:00, @duration 30, @repeat 2 every 600 tolerance 60' (run 2 window 06:30-07:30 lies outside the nightly window), selectable, runs_left 2, invalid sky grid: indigo_scheduler_next_start() did not return within 5 s (it walks night after night forever). Reachable in the agent: update_plan() (indigo_agent_scheduler_publish.c:609) calls indigo_scheduler_next_start() for an unplanned cadence task whose points_next() start tonight is > 0, i.e. exactly this task, and urgent_start() in the plan also calls it; the timer thread hangs. It also breaks the documented contract 'up to the end of the search of indigo_scheduler_next_eligible()'. Fix: bound the search (stop once start passes the search end of indigo_scheduler_next_eligible(): sky grid end for sky tasks, from + 2 days otherwise, or pass that limit to next_sky_start()/points_next()), and add a unit test with a nightly-window-only cadence whose series does not fit. 2) Plan/selection mismatch for the window hold: cadence_reserve() (indigo_agent_scheduler_plan.c:349-362) reserves the window of a task whose account is spent in the simulation (budget_spent() is not checked), while the selection's cadence_reservations() (indigo_agent_scheduler_select.c:217-233) excludes deferred() tasks. Scenario: accounted series task B whose project hours run out in the simulated night still holds back a longer equal-priority task A in the COMPACT plan (cadence_held()), although the selection would start A then, so the forecast differs from what runs. Skip tasks with budget_spent(ctx, state, i) in cadence_reserve() (and in the restart/continue forecast nothing else changes). 3) Documentation: INDIGO_SCHEDULER_GUIDE.md, FITS keywords paragraph, still says the SCHRUN run number 'counts every start of the task ... so every frame leads to exactly one run'; a MISSED history row now also takes the next run ID (missed_window(), indigo_agent_scheduler_exec.c:1029-1032), so run IDs of a series have gaps without a start. State that missed windows of a cadence also take a run ID.",
+        "coverage": "Read the full C diff (header, task, exec, persist/apply_status, sky, plan COMPACT and VISIBILITY guard, select, publish, records), the docs diff and the new unit/integration tests; no-cadence paths checked for unchanged behaviour (runs_left, cadence_next clearing, pull 0, ctx->cadence gating). One targeted probe run for finding 1; no suites rerun (flow check unit passed at eed23881fb; integration run by the coordinator). Lean not used: the defects found are not ones a model proof would have settled faster than the probe.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "eed23881fb22424601ebd1f5853142935b4f889c",
+        "tree": "69082a26a4e3b7cf61ce5e80cc9c41ee0547996c",
+        "at": "2027-01-02T02:06:04.168296Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck of 005b39e9a against the three findings of the first round. (1) next_sky_start() gets a limit; the cadence fits loop in indigo_scheduler_next_start() is bounded by indigo_scheduler_search_end() of the origin and advances at least one grid step per iteration, so it terminates; the no-cadence call passes limit 0 and is byte-for-byte the old path. My earlier hang probe, rebuilt in scratch against the current build/drivers/indigo_agent_scheduler.a (contains the new symbol), now returns 0 for the never-fitting nightly-window series, 20:00 for a fitting series (every 1410 tolerance 60) and 20:00 for the same task without tolerance. The new unit test uses a task without sky constraints (add_task has no target, twilight set to none), so it exercises the formerly endless path. (2) cadence_reserve() skips budget_spent() tasks; budget_spent() only moved; test reads correctly. (3) Guide, SCHEDULER.md and SCHEDULER_DATA_MODEL.md describe the run-ID gaps consistently. No suites rerun (unit flow check passed on this tree); integration is the coordinator's run.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "005b39e9ac63f4f58b20dd9d9ddf56ce97e6e865",
+        "tree": "f5b3de81c08e00c02b707f3b5209c746327aa4b7",
+        "at": "2027-01-02T02:20:36.085604Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Combined-tree review at 814c16d74 on top of the reviewed 005b39e9a; the sub-tickets 4c9d78f8 (9b8d2ad64, web page) and a07e2f58 (814c16d74, VISIBILITY optimiser) were reviewed in depth on their own trees and were only skimmed here. Checked: INDIGO_SCHEDULER_GUIDE.md and SCHEDULER.md after both landings, with no lost, duplicated or contradictory text. The Cadence 'Plans.' paragraph, the Repeats 'The plan' bullet, the VISIBILITY list items, 'Start times for a fixed order', 'Budget' and the test lists all describe the final behaviour (keep every window first, then follow the COMPACT forecast, fall back to COMPACT with NO_ARRANGEMENT only rarely); no leftover of the earlier 'a COMPACT plan that misses a window falls back' wording remains. A single '### Cadence' section. DRIVER_VERSION 0x72 on cadence -> 0x74 (bumped once per ticket), monotonic. The web page changes (the @repeat field with tolerance/missed validation matching the agent parser; MISSED history rows with a failure light in the tables, a dashed window in the timeline and left out of the chart Tonight) depend only on the history STATE and REASON strings, which the VISIBILITY commit does not change. No suites rerun: flow check (whitespace, unit) and the page tests (89/89) passed on this tree; the integration suite is the coordinator's run.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "814c16d742a2ea97a0bae071ac744a8911fd7291",
+        "tree": "3b6174488faa0eaf066f760bb8ab6a82c9d82f43",
+        "at": "2027-01-02T04:38:18.076935Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2027-01-02T00:59:12.699467Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions (2027-01-02): (1) \"The whole series fits\" means: for every later run of the series there is at least one start within its window at which all constraints of the task hold for the whole run (@altitude, @airmass, @ha, @moon, @illumination, @twilight; darkness comes from @twilight, not from the scheduler night) and which lies inside the absolute @window. It does NOT consider other tasks, urgent tasks or the weather (that is what missed continue|restart|fail is for), and it does NOT require the project hours for the whole series (the accounting only gates each start). Tonight uses the fine sky grid, later nights the 30-minute lookahead grid (60 nights). (2) `every` keeps counting from the END of a run; a daily series of ~60 min runs is `@repeat 3 every 1380 tolerance 60`; document this example (and a wide tolerance such as every 600 tolerance 840 meaning \"some time the next night\") in the guide. No start-to-start keyword.",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-02T01:46:43.313227Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Decision (syntax): @repeat N every M tolerance T [missed continue|restart|fail]. tolerance 1-100000 min, needs every; missed only after tolerance; repeat 1 with tolerance is accepted and has no cadence; hooks reject @repeat as before; one-off urgent tasks are removed after their first run, so no window.",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-02T01:46:43.425627Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Decision (window): window of the next run = [end + M, end + M + T] of the previous successful run; delay_until = window start; a run that started in time may run past the latest start. The window survives every transition except success (opens the next), last success and reset (cleared), and an edit to a header without cadence (cleared with the missed count).",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-02T01:46:43.545131Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Decision (missed detection): at each timer pass, one window per pass: QUEUED/WAITING/RETRY/REPEAT task whose latest start passed, or RETRY/REPEAT whose delay ends after the latest start (retry outside the window is missed at once; the retry counts as used). RUNNING and terminal (incl. ABORTED) tasks never miss.",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-02T01:46:43.657640Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Decision (missed continue): the missed run is assumed to have started at the latest start and lasted its duration; next window = latest start + duration + M. Missed windows count toward N: DONE when runs + missed >= N (message '..., and completed'). RUNS column and history REPEAT count successful runs only; the task list REASON shows ', k missed'. scheduler_task.run = runs + missed + 1 so it matches 'run n of m'.",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-02T01:46:43.771308Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Decision (missed restart/fail): restart clears runs, missed windows, window and delay, QUEUED at once with a new urgent order, retries_used kept, runs stay in history, first run needs the whole series again. fail: FAILED. Each missed window is a history/log row state MISSED with the next run ID, START/END = window, REPEAT = successful runs before, reason 'window HH:MM-HH:MM UTC missed'.",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-02T01:46:43.886911Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Decision (whole series): greedy earliest start per window (what COMPACT does), so a series that fits only with late starts may be rejected. Fine sky grid exact; beyond it the lookahead grid (30 min points, allocated per cadence task ~12 KB); windows beyond the lookahead or with unknown site assumed to fit; tasks without sky constraints checked against @window only. Applied while runs == 0 and missed == 0 (also retries of run 1 and after restart).",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-02T01:46:44.006589Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Decision (protecting a window): reservation = min(latest start, forecast start + time the constraints keep holding - duration). A non-urgent run still in progress then is held when the window's task outranks it: higher class, higher level, else earlier reservation or the held task has no window, tie lower ID. Urgent tasks neither hold nor are held; a higher class runs over and may cause a miss. Tasks in REPEAT/RETRY also keep their pending window. Pull: up to 50 score points, linear across the open window.",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-02T01:46:44.118429Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Decision (plan and reasons): COMPACT simulates latest start, whole series, reservations and pull, and forecasts missed windows per missed action (no MISSED rows in plan views). Unplanned cadence tasks get 'next window <w>' (window after the plan end), 'no start in the window <w>' or 'the series does not fit, run n cannot start in <w>' instead of 'no time left tonight'.",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-02T01:46:44.233738Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "VISIBILITY limitation for a07e2f58: the DP checks each start against its window and the whole series, and a final exact check rejects any arrangement with a run outside its window; such a night, and a COMPACT plan with a forecast missed window, falls back to the COMPACT plan (NO_ARRANGEMENT). VISIBILITY never plans/starts outside a window, but it does not optimise windows itself (no search that trades one window against another).",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-02T01:46:44.345608Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Decision (persistence): STATUS gets ' missed=k cadence_from=t cadence_until=t' only while nonzero; restored for cadence headers and non-terminal states; a REPEAT task waits again for cadence_from; a window whose latest start passed while down is missed at the first pass. Performance: bench_scheduler_plan 100 nights before/after gives identical plans and the same times within noise (VISIBILITY mean 1.99 vs 1.99 ms, 1024-task VISIBILITY 36-38 ms both); the 128-task cadence unit test plans in 0.013 s, slowest VISIBILITY plan 0.048 s. Lean proofs verified (3 modules), modelled functions unchanged.",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-02T01:48:28.440224Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner (2027-01-02, going to bed): wants the full feature (all three cadence tickets) done by the morning; clearance to start the follow-up tickets and to commit/merge them with flow close into branch cadence (no push). Every decision the owner would have had to make is recorded in ticket notes and reported, so it can be redone if the owner disagrees.",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-02T02:10:23.019163Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review fixes: (1) indigo_scheduler_next_start() bounds the whole-series search by the search end from its origin (new indigo_scheduler_search_end(); next_sky_start() takes a limit), no more unbounded walk over nightly windows; other new loops audited (cadence_start, series_fits, lookahead loop bounded by until/runs). (2) the plan's cadence_reserve() skips tasks whose project budget is spent, matching the live rule for deferred tasks. (3) the guide, SCHEDULER.md and SCHEDULER_DATA_MODEL.md say a missed window takes a run number without a start or frames. Tests: cadence_series_never_fits_in_a_nightly_window, cadence_spent_budget_keeps_no_window.",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-02T02:32:50.395645Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Coordinator: full scheduler integration suite (make -C indigo_test test-agent-scheduler) on 005b39e9a: 427 run, 427 passed, 0 failed, including the 6 cadence_ cases.",
+        "tokens": null
+      },
+      {
+        "at": "2027-01-02T04:49:51.158040Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Coordinator: full scheduler integration suite on the combined tree 814c16d74: 431 run, 431 passed, 0 failed; page tests 89/89.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "sub_ticket_merged_at": "2027-01-02T04:29:49.855443Z",
+    "landing": {
+      "commit": "355e9acee006b091f46227deb693a8cf09e015e8",
+      "tree": "3b6174488faa0eaf066f760bb8ab6a82c9d82f43",
+      "base": "cadence",
+      "at": "2027-01-02T04:49:51.349653Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2027-01-02T00:47:29.469455Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2027-01-02T00:59:12.823108Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 4872686.201,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 5
+    }
+  },
+  "journal": {
+    "entries": 65,
+    "sha256": "7b7c3e508865a861123212160f1383c6a062512231c526aaa7854b1cc27a500c"
+  }
+}
